@@ -51,6 +51,8 @@ public:
     std::unique_ptr<SonoChoiceButton> autosizeButton;
     std::unique_ptr<SonoChoiceButton> formatChoiceButton;
     std::unique_ptr<ToggleButton> changeAllFormatButton;
+    std::unique_ptr<Label>  staticSendDelayLabel;
+    std::unique_ptr<Slider> sendDelaySlider;  // per-peer extra send delay
     std::unique_ptr<TextButton> optionsResetDropButton;
     std::unique_ptr<TextButton> optionsRemoveButton;
     std::unique_ptr<TextButton> optionsBlockButton;
@@ -131,6 +133,7 @@ public:
     FlexBox sendOptionsBox;
     FlexBox optionsSendQualBox;
     FlexBox optionsChangeAllQualBox;
+    FlexBox optionsSendDelayBox;
     FlexBox optionsSendMutedBox;
     
     

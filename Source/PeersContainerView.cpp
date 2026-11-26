@@ -561,6 +561,28 @@ PeerViewInfo * PeersContainerView::createPeerViewInfo()
     pvf->staticFormatChoiceLabel->setAccessible(false);
     configLabel(pvf->staticFormatChoiceLabel.get(), LabelTypeRegular);
 
+    // per-peer send delay: drag the slider, or click the number to type a value
+    pvf->staticSendDelayLabel = std::make_unique<Label>("senddelayst", TRANS("Send Delay"));
+    pvf->staticSendDelayLabel->setAccessible(false);
+    configLabel(pvf->staticSendDelayLabel.get(), LabelTypeRegular);
+
+    pvf->sendDelaySlider = std::make_unique<Slider>(Slider::LinearHorizontal, Slider::TextBoxRight);
+    pvf->sendDelaySlider->setName("senddelay");
+    pvf->sendDelaySlider->setTitle(TRANS("Send Delay"));
+    pvf->sendDelaySlider->setTooltip(TRANS("Extra delay added only to the audio you send to this user. Drag, or click the number to type it. Double-click to reset to 0."));
+    pvf->sendDelaySlider->setRange(0, 200, 1);
+    pvf->sendDelaySlider->setTextValueSuffix(" ms");
+    pvf->sendDelaySlider->setTextBoxStyle(Slider::TextBoxRight, false, 60, 24);
+    pvf->sendDelaySlider->setTextBoxIsEditable(true);
+    pvf->sendDelaySlider->setDoubleClickReturnValue(true, 0.0);
+    pvf->sendDelaySlider->setSliderSnapsToMousePosition(false);
+    // apply when the drag ends (or Return is pressed), so dragging doesn't cause a string of fades
+    pvf->sendDelaySlider->setChangeNotificationOnlyOnRelease(true);
+    pvf->sendDelaySlider->setScrollWheelEnabled(false);
+    pvf->sendDelaySlider->setPopupDisplayEnabled(true, false, this);
+    pvf->sendDelaySlider->setValue(0.0, dontSendNotification);
+    pvf->sendDelaySlider->addListener(this);
+
 
     pvf->remoteSendFormatChoiceButton = std::make_unique<SonoChoiceButton>();
     pvf->remoteSendFormatChoiceButton->addChoiceListener(this);
@@ -894,6 +916,8 @@ void PeersContainerView::rebuildPeerViews()
         pvf->sendOptionsContainer->addAndMakeVisible(pvf->formatChoiceButton.get());
         pvf->sendOptionsContainer->addAndMakeVisible(pvf->changeAllFormatButton.get());
         pvf->sendOptionsContainer->addAndMakeVisible(pvf->staticFormatChoiceLabel.get());
+        pvf->sendOptionsContainer->addAndMakeVisible(pvf->staticSendDelayLabel.get());
+        pvf->sendOptionsContainer->addAndMakeVisible(pvf->sendDelaySlider.get());
         pvf->sendOptionsContainer->addAndMakeVisible(pvf->sendMutedButton.get());
         pvf->sendOptionsContainer->addAndMakeVisible(pvf->optionsRemoveButton.get());
         pvf->sendOptionsContainer->addAndMakeVisible(pvf->optionsBlockButton.get());
@@ -1202,6 +1226,11 @@ void PeersContainerView::updateLayout()
         pvf->optionsChangeAllQualBox.items.add(FlexItem(150, minitemheight-10, *pvf->changeAllFormatButton).withMargin(0).withFlex(0));
 
         
+        pvf->optionsSendDelayBox.items.clear();
+        pvf->optionsSendDelayBox.flexDirection = FlexBox::Direction::row;
+        pvf->optionsSendDelayBox.items.add(FlexItem(100, minitemheight, *pvf->staticSendDelayLabel).withMargin(0).withFlex(0));
+        pvf->optionsSendDelayBox.items.add(FlexItem(minButtonWidth, minitemheight, *pvf->sendDelaySlider).withMargin(0).withFlex(2));
+
         pvf->optionsbuttbox.items.clear();
         pvf->optionsbuttbox.flexDirection = FlexBox::Direction::row;
         pvf->optionsbuttbox.items.add(FlexItem(12, 12).withFlex(1));
@@ -1232,6 +1261,8 @@ void PeersContainerView::updateLayout()
         pvf->sendOptionsBox.items.add(FlexItem(4, 4));
         pvf->sendOptionsBox.items.add(FlexItem(100, minitemheight,  pvf->optionsSendQualBox).withMargin(2).withFlex(0));
         pvf->sendOptionsBox.items.add(FlexItem(100, minitemheight-10,  pvf->optionsChangeAllQualBox).withMargin(2).withFlex(0));
+        pvf->sendOptionsBox.items.add(FlexItem(4, 4));
+        pvf->sendOptionsBox.items.add(FlexItem(100, minitemheight,  pvf->optionsSendDelayBox).withMargin(2).withFlex(0));
         pvf->sendOptionsBox.items.add(FlexItem(4, 4));
         pvf->sendOptionsBox.items.add(FlexItem(100, minitemheight, pvf->optionsSendMutedBox).withMargin(0).withFlex(0));
 
@@ -1803,6 +1834,11 @@ void PeersContainerView::updatePeerViews(int specific)
             pvf->bufferTimeSlider->setValue(buftimeMs, dontSendNotification);
         }
 
+        // keep the send delay slider showing the real value, unless the user is dragging or typing in it
+        if (!pvf->sendDelaySlider->isMouseButtonDown() && !pvf->sendDelaySlider->hasKeyboardFocus(true)) {
+            pvf->sendDelaySlider->setValue(processor.getRemotePeerSendDelay(i), dontSendNotification);
+        }
+
         pvf->remoteSendFormatChoiceButton->setSelectedId(processor.getRequestRemotePeerSendAudioCodecFormat(i), dontSendNotification);
         
         
@@ -2268,10 +2304,11 @@ void PeersContainerView::showSendOptions(int dindex, bool flag, Component * from
         }
         
         const int defWidth = 245;
+        // heights include an extra row for the Send Delay slider
 #if JUCE_IOS || JUCE_ANDROID
-        const int defHeight = 144;
+        const int defHeight = 144 + 52;
 #else
-        const int defHeight = 116;
+        const int defHeight = 116 + 44;
 #endif
         
         
@@ -2422,6 +2459,10 @@ void PeersContainerView::sliderValueChanged (Slider* slider)
            float buftime = pvf->bufferTimeSlider->getValue();
            processor.setRemotePeerBufferTime(i, buftime);
            pvf->bufferTimeSlider->setValue(buftime, dontSendNotification);
+           break;
+       }
+       else if (pvf->sendDelaySlider.get() == slider) {
+           processor.setRemotePeerSendDelay(i, (float) pvf->sendDelaySlider->getValue());
            break;
        }
    }
