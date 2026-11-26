@@ -410,6 +410,10 @@ public:
     void setRemotePeerBufferTime(int index, float bufferMs);
     float getRemotePeerBufferTime(int index) const;
 
+    // extra delay (0-200 ms) applied only to the audio we send to this peer
+    void setRemotePeerSendDelay(int index, float delayMs);
+    float getRemotePeerSendDelay(int index) const;
+
     void setRemotePeerAutoresizeBufferMode(int index, AutoNetBufferMode flag);
     AutoNetBufferMode getRemotePeerAutoresizeBufferMode(int index, bool & initCompleted) const;
 

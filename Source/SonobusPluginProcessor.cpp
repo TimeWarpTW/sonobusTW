@@ -5338,6 +5338,26 @@ float SonobusAudioProcessor::getRemotePeerBufferTime(int index) const
     return buftimeMs;    
 }
 
+void SonobusAudioProcessor::setRemotePeerSendDelay(int index, float delayMs)
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index >= 0 && index < mRemotePeers.size()) {
+        RemotePeer * remote = mRemotePeers.getUnchecked(index);
+        remote->sendDelayMs = jlimit(0.0f, MAX_SEND_DELAY_MS, delayMs);
+        // set up the delay memory now (on this thread, not the audio thread)
+        ensureSendDelayBuffer(remote);
+    }
+}
+
+float SonobusAudioProcessor::getRemotePeerSendDelay(int index) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index >= 0 && index < mRemotePeers.size()) {
+        return mRemotePeers.getUnchecked(index)->sendDelayMs.load();
+    }
+    return 0.0f;
+}
+
 void SonobusAudioProcessor::setRemotePeerAutoresizeBufferMode(int index, SonobusAudioProcessor::AutoNetBufferMode flag)
 {
     const ScopedReadLock sl (mCoreLock);        
