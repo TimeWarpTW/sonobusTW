@@ -153,6 +153,7 @@ static String peerNetbufKey("netbuf");
 static String peerNetbufAutoKey("netbufauto");
 static String peerSendFormatKey("sendformat");
 static String peerOrderPriorityKey("orderpriority");
+static String peerSendDelayKey("senddelay");
 
 
 #define METER_RMS_SEC 0.03
@@ -6189,6 +6190,7 @@ void SonobusAudioProcessor::commitCacheForPeer(RemotePeer * retpeer)
     newcache.numMultiChanGroups = retpeer->lastMultiNumChanGroups;
     newcache.modifiedChanGroups = retpeer->modifiedMultiChanGroups;
     newcache.orderPriority = retpeer->orderPriority;
+    newcache.sendDelayMs = retpeer->sendDelayMs.load();
 
     for (int i=0; i < retpeer->numChanGroups && i < MAX_CHANGROUPS; ++i) {
         newcache.channelGroupParams[i] = retpeer->chanGroups[i].params;
@@ -6248,6 +6250,8 @@ bool SonobusAudioProcessor::findAndLoadCacheForPeer(RemotePeer * retpeer)
         retpeer->lastMultiNumChanGroups = cache.numMultiChanGroups;
         retpeer->modifiedChanGroups = retpeer->modifiedMultiChanGroups = cache.modifiedChanGroups;
         retpeer->orderPriority  = cache.orderPriority;
+        retpeer->sendDelayMs = jlimit(0.0f, MAX_SEND_DELAY_MS, cache.sendDelayMs);
+        ensureSendDelayBuffer(retpeer); // set up delay memory now if a delay was remembered
 
 
         for (int i=0; i < retpeer->numChanGroups  && i < MAX_CHANGROUPS; ++i) {
@@ -7148,7 +7152,8 @@ void SonobusAudioProcessor::ensureSendDelayBuffer(RemotePeer * peer)
 
     const int maxDelaySamples = (int) std::ceil(MAX_SEND_DELAY_MS * sampleRate / 1000.0);
     const int ringLength = maxDelaySamples + 1;
-    const int numChans = jmax(2, peer->sendChannels);
+    // big enough for any channel count we might send to this peer
+    const int numChans = jmax(2, peer->sendChannels, (int) mActiveSendChannels, getMainBusNumOutputChannels());
 
     if (peer->sendDelayBuffer.getNumSamples() != ringLength
         || peer->sendDelayBuffer.getNumChannels() < numChans
@@ -9053,6 +9058,7 @@ ValueTree SonobusAudioProcessor::PeerStateCache::getValueTree() const
     item.setProperty(numChanGroupsKey, numChanGroups, nullptr);
     item.setProperty(peerLevelKey, mainGain, nullptr);
     item.setProperty(peerOrderPriorityKey, orderPriority, nullptr);
+    item.setProperty(peerSendDelayKey, sendDelayMs, nullptr);
 
     ValueTree channelGroupsTree(channelGroupsStateKey);
 
@@ -9086,6 +9092,7 @@ void SonobusAudioProcessor::PeerStateCache::setFromValueTree(const ValueTree & i
 
     mainGain = item.getProperty(peerLevelKey, mainGain);
     orderPriority = item.getProperty(peerOrderPriorityKey, orderPriority);
+    sendDelayMs = item.getProperty(peerSendDelayKey, sendDelayMs); // older saved settings have none: stays 0
 
     // backwards compat
     channelGroupParams[0].pan[0] = item.getProperty(peerMonoPanKey, channelGroupParams[0].pan[0]);

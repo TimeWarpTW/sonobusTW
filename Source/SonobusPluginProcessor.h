@@ -854,6 +854,7 @@ private:
         int numMultiChanGroups = 0;
         bool modifiedChanGroups = false;
         int orderPriority = -1;
+        float sendDelayMs = 0.0f;
     };
 
     // key is peer name
