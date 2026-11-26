@@ -40,6 +40,9 @@ typedef int socklen_t;
 #define MAX_DELAY_SAMPLES 192000
 #define SENDBUFSIZE_SCALAR 2.0f
 #define PEER_PING_INTERVAL_MS 2000.0
+// per-peer send delay limits
+#define MAX_SEND_DELAY_MS 200.0f
+#define SEND_DELAY_FADE_MS 5.0
 
 String SonobusAudioProcessor::paramInGain     ("ingain");
 String SonobusAudioProcessor::paramDry     ("dry");
@@ -367,6 +370,20 @@ struct SonobusAudioProcessor::RemotePeer {
     std::unique_ptr<AudioFormatWriter::ThreadedWriter> fileWriter;
 
     ReadWriteLock    sinkLock;
+
+    // ---- per-peer send delay ----
+    // Extra delay applied only to the audio we SEND to this peer.
+    // sendDelayMs is set from the UI thread; everything else below is
+    // used by the audio thread (and reallocated only while holding sendDelayLock).
+    std::atomic<float> sendDelayMs { 0.0f };
+    AudioBuffer<float> sendDelayBuffer;     // ring buffer of recent outgoing audio (empty until first used)
+    double sendDelaySampleRate = 0.0;       // sample rate the ring buffer was sized for
+    int    sendDelayMaxSamples = 0;         // longest delay the ring buffer can hold
+    int    sendDelayWritePos = 0;           // where the next sample gets written
+    int    sendDelayCurrSamples = 0;        // delay currently being applied
+    int    sendDelayFadeState = 0;          // 0 = steady, -1 = fading out, +1 = fading in
+    float  sendDelayFadeGain = 1.0f;        // current fade level (0..1)
+    CriticalSection sendDelayLock;
 };
 
 
@@ -7093,6 +7110,131 @@ void SonobusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     sendRemotePeerInfoUpdate();
 }
 
+// Make sure a peer's send-delay ring buffer exists and matches the current
+// sample rate and send channel count. Does nothing for peers that have never
+// had a send delay set, so their audio path stays exactly as before.
+// Not called from the audio thread in normal operation.
+void SonobusAudioProcessor::ensureSendDelayBuffer(RemotePeer * peer)
+{
+    if (!peer) return;
+
+    const bool everUsed = peer->sendDelayBuffer.getNumSamples() > 0;
+    if (!everUsed && peer->sendDelayMs.load() <= 0.0f) {
+        return;
+    }
+
+    double sampleRate = getSampleRate();
+    if (sampleRate <= 0.0) sampleRate = 48000.0;
+
+    const int maxDelaySamples = (int) std::ceil(MAX_SEND_DELAY_MS * sampleRate / 1000.0);
+    const int ringLength = maxDelaySamples + 1;
+    const int numChans = jmax(2, peer->sendChannels);
+
+    if (peer->sendDelayBuffer.getNumSamples() != ringLength
+        || peer->sendDelayBuffer.getNumChannels() < numChans
+        || peer->sendDelaySampleRate != sampleRate)
+    {
+        const ScopedLock lock (peer->sendDelayLock);
+
+        peer->sendDelayBuffer.setSize(numChans, ringLength, false, true, false);
+        peer->sendDelayBuffer.clear();
+        peer->sendDelaySampleRate = sampleRate;
+        peer->sendDelayMaxSamples = maxDelaySamples;
+        peer->sendDelayWritePos = 0;
+        // start from no delay; processSendDelay will fade over to the requested delay
+        peer->sendDelayCurrSamples = 0;
+        peer->sendDelayFadeState = 0;
+        peer->sendDelayFadeGain = 1.0f;
+    }
+}
+
+// Runs on the audio thread, just before a peer's outgoing audio is encoded.
+// Delays the first numChannels channels of buf in place.
+// When the requested delay changes it fades out (5 ms), jumps to the new
+// delay while silent, then fades back in, so there's no click.
+void SonobusAudioProcessor::processSendDelay(RemotePeer * peer, AudioBuffer<float> & buf, int numChannels, int numSamples)
+{
+    // never used for this peer: leave the audio completely untouched
+    if (peer->sendDelayBuffer.getNumSamples() == 0) {
+        return;
+    }
+
+    const ScopedTryLock lock (peer->sendDelayLock);
+    if (!lock.isLocked()) {
+        // buffer is being resized right now (rare); send silence for this one block
+        for (int ch = 0; ch < numChannels && ch < buf.getNumChannels(); ++ch) {
+            buf.clear(ch, 0, numSamples);
+        }
+        return;
+    }
+
+    auto & ring = peer->sendDelayBuffer;
+    const int ringLength = ring.getNumSamples();
+    const int chans = jmin(numChannels, buf.getNumChannels(), ring.getNumChannels());
+
+    const int target = jlimit(0, peer->sendDelayMaxSamples,
+                              (int) std::lround(peer->sendDelayMs.load() * peer->sendDelaySampleRate / 1000.0));
+
+    // fast path: no delay wanted or active, just keep recording history so a
+    // later change has real audio to read from
+    if (target == 0 && peer->sendDelayCurrSamples == 0 && peer->sendDelayFadeState == 0) {
+        int wpos = peer->sendDelayWritePos;
+        for (int i = 0; i < numSamples; ++i) {
+            for (int ch = 0; ch < chans; ++ch) {
+                ring.setSample(ch, wpos, buf.getSample(ch, i));
+            }
+            if (++wpos >= ringLength) wpos = 0;
+        }
+        peer->sendDelayWritePos = wpos;
+        return;
+    }
+
+    if (peer->sendDelayFadeState == 0 && target != peer->sendDelayCurrSamples) {
+        peer->sendDelayFadeState = -1; // start fading out
+    }
+
+    const float fadeStep = (float) (1.0 / jmax(1.0, SEND_DELAY_FADE_MS * peer->sendDelaySampleRate / 1000.0));
+
+    int wpos = peer->sendDelayWritePos;
+    int delay = peer->sendDelayCurrSamples;
+    float gain = peer->sendDelayFadeGain;
+    int fadeState = peer->sendDelayFadeState;
+
+    for (int i = 0; i < numSamples; ++i) {
+        if (fadeState < 0) {
+            gain -= fadeStep;
+            if (gain <= 0.0f) {
+                // silent now: safe to jump to the new delay time
+                gain = 0.0f;
+                delay = target;
+                fadeState = 1;
+            }
+        }
+        else if (fadeState > 0) {
+            gain += fadeStep;
+            if (gain >= 1.0f) {
+                gain = 1.0f;
+                fadeState = 0;
+            }
+        }
+
+        int rpos = wpos - delay;
+        if (rpos < 0) rpos += ringLength;
+
+        for (int ch = 0; ch < chans; ++ch) {
+            ring.setSample(ch, wpos, buf.getSample(ch, i));
+            buf.setSample(ch, i, ring.getSample(ch, rpos) * gain);
+        }
+
+        if (++wpos >= ringLength) wpos = 0;
+    }
+
+    peer->sendDelayWritePos = wpos;
+    peer->sendDelayCurrSamples = delay;
+    peer->sendDelayFadeGain = gain;
+    peer->sendDelayFadeState = fadeState;
+}
+
 void SonobusAudioProcessor::setupSourceFormatsForAll()
 {
     const ScopedReadLock sl (mCoreLock);
@@ -7112,6 +7254,9 @@ void SonobusAudioProcessor::setupSourceFormatsForAll()
         if (s->sendChannelsOverride > 0) {
             s->sendChannels = jmin(outchannels, s->sendChannelsOverride);
         }
+
+        // keep the send delay buffer matched to sample rate / channel count
+        ensureSendDelayBuffer(s);
 
         if (s->oursource) {
             setupSourceFormat(s, s->oursource.get());
@@ -8018,7 +8163,10 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
                     ++j;
                 }
                 
-                
+
+                // apply this peer's extra send delay (no-op unless it has been used)
+                processSendDelay(remote, workBuffer, remote->sendChannels, numSamples);
+
                 remote->oursource->process((const float **)workBuffer.getArrayOfReadPointers(), numSamples, t);
                 
                 //remote->sendMeterSource.measureBlock (workBuffer);

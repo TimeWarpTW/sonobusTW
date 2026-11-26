@@ -869,6 +869,10 @@ private:
 
     int32_t sendPeerMessage(RemotePeer * peer, const char *msg, int32_t n);
 
+    // per-peer send delay helpers
+    void ensureSendDelayBuffer(RemotePeer * peer);
+    void processSendDelay(RemotePeer * peer, AudioBuffer<float> & buf, int numChannels, int numSamples);
+
     void handleRemotePeerInfoUpdate(RemotePeer * peer, const juce::var & infodata);
     void sendRemotePeerInfoUpdate(int peerindex = -1, RemotePeer * topeer = nullptr);
 
