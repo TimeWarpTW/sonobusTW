@@ -47,6 +47,17 @@ LatestVersionCheckerAndUpdater::~LatestVersionCheckerAndUpdater()
 
 void LatestVersionCheckerAndUpdater::checkForNewVersion (bool showAlerts)
 {
+    // SonobusTW is a custom build: an "update" from sonobus.net would replace it
+    // with the official SonoBus (without the custom changes), so updates are off.
+    if (showAlerts) {
+        AlertWindow::showMessageBoxAsync (AlertWindow::InfoIcon,
+                                          "Updates Turned Off",
+                                          "SonobusTW is a custom build, so it doesn't check sonobus.net for updates.\n\n"
+                                          "Installing an official SonoBus update would replace it with the regular "
+                                          "SonoBus, without the SonobusTW changes.");
+    }
+    return;
+
     if (! isThreadRunning())
     {
         showAlertWindows = showAlerts;
