@@ -33,6 +33,7 @@ class ChannelGroupsView;
 class MonitorDelayView;
 class ChatView;
 class SoundboardView;
+class SessionsView;
 class LatencyMatchView;
 class SuggestNewGroupView;
 
@@ -253,6 +254,7 @@ private:
 
     void showChatPanel(bool show, bool allowresize=true);
     void showSoundboardPanel(bool show, bool allowresize=true);
+    void showSessionsPanel(bool show);
 
     // This reference is provided as a quick way for your editor to
     // access the processor object that created it.
@@ -513,6 +515,10 @@ private:
     bool mChatWasVisible = false;
     bool mChatOverlay  = false;
     volatile bool mIgnoreResize = false;
+
+   // SonobusTW: open sessions (public groups) side panel
+   std::unique_ptr<SessionsView> mSessionsView;
+   std::unique_ptr<SonoDrawableButton> mSessionsButton;
 
    std::unique_ptr<SoundboardView> mSoundboardView;
    std::unique_ptr<SonoDrawableButton> mSoundboardButton;

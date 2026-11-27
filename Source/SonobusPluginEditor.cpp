@@ -17,6 +17,7 @@
 #include "MonitorDelayView.h"
 #include "ChatView.h"
 #include "SoundboardView.h"
+#include "SessionsView.h"
 #include "AutoUpdater.h"
 #include "LatencyMatchView.h"
 #include "SuggestNewGroupView.h"
@@ -839,6 +840,19 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     //mChatButton->setColour(DrawableButton::backgroundColourId, Colours::transparentBlack);
     mChatButton->setTooltip(TRANS("Show/Hide Chat"));
 
+    // SonobusTW: open sessions side panel
+    mSessionsView = std::make_unique<SessionsView>(processor);
+    mSessionsView->setVisible(false);
+    mSessionsView->onCloseRequested = [this]() { showSessionsPanel(false); };
+
+    mSessionsButton = std::make_unique<SonoDrawableButton>("sessions", DrawableButton::ButtonStyle::ImageOnButtonBackground);
+    std::unique_ptr<Drawable> sessionsimg(Drawable::createFromImageData(BinaryData::people_svg, BinaryData::people_svgSize));
+    mSessionsButton->setImages(sessionsimg.get());
+    mSessionsButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.7));
+    mSessionsButton->setTooltip(TRANS("Show/Hide Open Sessions"));
+    mSessionsButton->setTitle(TRANS("Open Sessions"));
+    mSessionsButton->onClick = [this]() { showSessionsPanel(!mSessionsView->isVisible()); };
+
 
 
     mChatSizeConstrainer = std::make_unique<ComponentBoundsConstrainer>();
@@ -1224,6 +1238,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
     mTopLevelContainer->addAndMakeVisible(mChatButton.get());
     mTopLevelContainer->addAndMakeVisible(mSoundboardButton.get());
+    mTopLevelContainer->addAndMakeVisible(mSessionsButton.get());
 
     
 
@@ -1263,6 +1278,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
     mTopLevelContainer->addChildComponent(mSoundboardView.get());
     mSoundboardView->addAndMakeVisible(mSoundboardEdgeResizer.get());
+
+    mTopLevelContainer->addChildComponent(mSessionsView.get()); // added last so it sits on top when overlaid
 
 
     addAndMakeVisible(mTopLevelContainer.get());
@@ -4022,9 +4039,11 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
         }
         else if (ev.type == ClientEvent::PublicGroupModifiedEvent) {
             mConnectView->updatePublicGroups();
+            if (mSessionsView->isVisible()) mSessionsView->updateGroups();
         }
         else if (ev.type == ClientEvent::PublicGroupDeletedEvent) {
             mConnectView->updatePublicGroups();
+            if (mSessionsView->isVisible()) mSessionsView->updateGroups();
         }
         else if (ev.type == ClientEvent::PeerJoinEvent) {
             DBG("Peer " << ev.user << "joined doing full update");
@@ -4341,6 +4360,29 @@ void SonobusAudioProcessorEditor::showSuggestedGroupPrompt(const String &name, c
 }
 
 
+// SonobusTW: show/hide the open sessions (public groups) panel
+void SonobusAudioProcessorEditor::showSessionsPanel(bool show)
+{
+    if (show == mSessionsView->isVisible()) return;
+
+    mSessionsView->setVisible(show);
+    mSessionsButton->setToggleState(show, dontSendNotification);
+
+    if (!show && !mConnectView->isVisible()) {
+        // stop asking the server for the public group list
+        if (processor.getWatchPublicGroups()) {
+            processor.setWatchPublicGroups(false);
+        }
+        // if we left our group while the panel was open, don't stay connected to the server with no group
+        if (processor.isConnectedToServer() && processor.getCurrentJoinedGroup().isEmpty()) {
+            processor.disconnectFromServer();
+        }
+        updateState();
+    }
+
+    resized();
+}
+
 void SonobusAudioProcessorEditor::showChatPanel(bool show, bool allowresize)
 {
 
@@ -4449,6 +4491,10 @@ void SonobusAudioProcessorEditor::resized()
        narrowthresh += mSoundboardView->getWidth();
     }
 
+    if (mSessionsView->isVisible()) {
+       narrowthresh += mSessionsView->getWidth();
+    }
+
     bool nownarrow = getWidth() < narrowthresh;
     if (nownarrow != isNarrow) {
         isNarrow = nownarrow;
@@ -4500,6 +4546,16 @@ void SonobusAudioProcessorEditor::resized()
         if (!isNarrow) {
             mSoundboardView->setBounds(mainBounds.removeFromRight(soundboardwidth));
         }
+    }
+
+    // SonobusTW: sessions panel takes space on the right, or overlays it when the window is narrow
+    const int sessionswidth = 260;
+    if (isNarrow) {
+        mSessionsView->setBounds(mainBounds.withLeft(mainBounds.getRight() - sessionswidth));
+    } else if (mSessionsView->isVisible()) {
+        mSessionsView->setBounds(mainBounds.removeFromRight(sessionswidth));
+    } else {
+        mSessionsView->setBounds(mainBounds.withLeft(mainBounds.getRight() - sessionswidth));
     }
 
     mIgnoreResize = false;
@@ -4707,6 +4763,8 @@ void SonobusAudioProcessorEditor::updateLayout()
     inputButtonBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0.2));
     //inputButtonBox.items.add(FlexItem(mutew, minitemheight, *mMonDelayButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(3, 4));
+    inputButtonBox.items.add(FlexItem(toolwidth, minitemheight, *mSessionsButton).withMargin(0).withFlex(0) );
+    inputButtonBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
     inputButtonBox.items.add(FlexItem(toolwidth, minitemheight, *mSoundboardButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
     inputButtonBox.items.add(FlexItem(toolwidth, minitemheight, *mChatButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
