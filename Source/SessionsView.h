@@ -58,6 +58,8 @@ private:
     std::unique_ptr<TextButton> closeButton;
     std::unique_ptr<ListBox> listBox;
 
+    double shownSinceMs = 0.0;   // when the panel was last shown (to say "Looking..." at first)
+    String lastCurrentGroup;     // to redraw the highlight when you switch groups
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SessionsView)
 };

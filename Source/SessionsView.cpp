@@ -151,6 +151,7 @@ void SessionsView::resized()
 void SessionsView::visibilityChanged()
 {
     if (isVisible()) {
+        shownSinceMs = Time::getMillisecondCounterHiRes();
         timerCallback(); // refresh right away
         startTimer(1000);
     } else {
@@ -172,12 +173,6 @@ void SessionsView::timerCallback()
 
 void SessionsView::updateGroups()
 {
-    String selectedName;
-    const int selrow = listBox->getSelectedRow();
-    if (selrow >= 0 && selrow < listModel.groups.size()) {
-        selectedName = listModel.groups.getReference(selrow).groupName;
-    }
-
     Array<AooPublicGroupInfo> newgroups;
     if (processor.isConnectedToServer()) {
         processor.getPublicGroupInfos(newgroups);
@@ -188,6 +183,27 @@ void SessionsView::updateGroups()
         if (a.activeCount != b.activeCount) return a.activeCount > b.activeCount;
         return a.groupName.compareIgnoreCase(b.groupName) < 0;
     });
+
+    // only touch the list when something changed, so clicks aren't disturbed
+    const String currentGroup = processor.isConnectedToServer() ? processor.getCurrentJoinedGroup() : String();
+    bool changed = newgroups.size() != listModel.groups.size() || currentGroup != lastCurrentGroup;
+    for (int i = 0; !changed && i < newgroups.size(); ++i) {
+        const auto & a = newgroups.getReference(i);
+        const auto & b = listModel.groups.getReference(i);
+        changed = a.groupName != b.groupName || a.activeCount != b.activeCount;
+    }
+    lastCurrentGroup = currentGroup;
+
+    if (!changed) {
+        updateStatusText();
+        return;
+    }
+
+    String selectedName;
+    const int selrow = listBox->getSelectedRow();
+    if (selrow >= 0 && selrow < listModel.groups.size()) {
+        selectedName = listModel.groups.getReference(selrow).groupName;
+    }
 
     listModel.groups = newgroups;
     listBox->updateContent();
@@ -215,7 +231,12 @@ void SessionsView::updateStatusText()
         status = TRANS("Join a group to see the other public sessions that are open.");
     }
     else if (listModel.groups.isEmpty()) {
-        status = TRANS("No public sessions are open right now.");
+        // the server takes a moment to send the list after we ask for it
+        if (Time::getMillisecondCounterHiRes() - shownSinceMs < 5000.0) {
+            status = TRANS("Looking for open sessions...");
+        } else {
+            status = TRANS("No public sessions are open right now.");
+        }
     }
 
     statusLabel->setText(status, dontSendNotification);
