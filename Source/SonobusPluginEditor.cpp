@@ -844,6 +844,22 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSessionsView = std::make_unique<SessionsView>(processor);
     mSessionsView->setVisible(false);
     mSessionsView->onCloseRequested = [this]() { showSessionsPanel(false); };
+    mSessionsView->onJoinGroup = [this](const String & group) {
+        // same steps as joining from the Connect page's Public Groups list
+        if (!processor.isConnectedToServer()) return;
+
+        currConnectionInfo.groupName = group;
+        currConnectionInfo.groupPassword.clear();
+        currConnectionInfo.groupIsPublic = true;
+        currConnectionInfo.timestamp = Time::getCurrentTime().toMilliseconds();
+        processor.addRecentServerConnectionInfo(currConnectionInfo);
+
+        if (processor.getCurrentJoinedGroup().isNotEmpty()) {
+            processor.leaveServerGroup(processor.getCurrentJoinedGroup());
+        }
+        processor.joinServerGroup(group, {}, true);
+        updateState();
+    };
 
     mSessionsButton = std::make_unique<SonoDrawableButton>("sessions", DrawableButton::ButtonStyle::ImageOnButtonBackground);
     std::unique_ptr<Drawable> sessionsimg(Drawable::createFromImageData(BinaryData::people_svg, BinaryData::people_svgSize));
