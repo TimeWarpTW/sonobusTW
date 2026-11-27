@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
+// SonobusTW: side panel listing the public groups (sessions) that are open,
+// visible while you stay in your own session.
+
+#pragma once
+
+#include <JuceHeader.h>
+
+#include "SonobusPluginProcessor.h"
+
+class SessionsView : public Component, public Timer
+{
+public:
+    explicit SessionsView(SonobusAudioProcessor & proc);
+    ~SessionsView() override;
+
+    void paint (Graphics &) override;
+    void resized() override;
+    void visibilityChanged() override;
+    void timerCallback() override;
+
+    // refresh the list from the processor (call when public groups change)
+    void updateGroups();
+
+    // called when the user confirms joining another group
+    std::function<void(const String & groupName)> onJoinGroup;
+    // called when the panel's close button is pressed
+    std::function<void()> onCloseRequested;
+
+private:
+    class GroupsListModel : public ListBoxModel
+    {
+    public:
+        explicit GroupsListModel(SessionsView & parent_);
+        int getNumRows() override;
+        void paintListBoxItem (int rowNumber, Graphics & g, int width, int height, bool rowIsSelected) override;
+        void listBoxItemDoubleClicked (int rowNumber, const MouseEvent &) override;
+        void returnKeyPressed (int rowNumber) override;
+        String getNameForRow (int rowNumber) override;
+
+        Array<AooPublicGroupInfo> groups;
+
+    private:
+        SessionsView & parent;
+        Image groupImage;
+        Image personImage;
+    };
+
+    void askToJoin (int rowNumber);
+    void updateStatusText();
+
+    SonobusAudioProcessor & processor;
+
+    GroupsListModel listModel;
+    std::unique_ptr<Label> titleLabel;
+    std::unique_ptr<Label> hintLabel;
+    std::unique_ptr<Label> statusLabel;
+    std::unique_ptr<TextButton> closeButton;
+    std::unique_ptr<ListBox> listBox;
+
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SessionsView)
+};

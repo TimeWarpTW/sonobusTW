@@ -313,6 +313,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/SoundboardEditView.h
         Source/SoundboardProcessor.cpp
         Source/SoundboardProcessor.h
+        Source/SessionsView.cpp
+        Source/SessionsView.h
         Source/SoundboardView.cpp
         Source/SoundboardView.h
         Source/SoundSampleButtonColourPicker.cpp
