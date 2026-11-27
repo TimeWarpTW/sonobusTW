@@ -40,6 +40,32 @@ project(SonoBus VERSION 1.7.2)
 
 set(BUILDVERSION 80)
 
+# ---- SonobusTW build number ----
+# Build number = number of SonobusTW commits on top of the official SonoBus 1.7.2
+# release (commit 35f1062d), so it goes up by one with every committed change.
+set(TW_BASE_COMMIT 35f1062d)
+execute_process(COMMAND git rev-list --count ${TW_BASE_COMMIT}..HEAD
+                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                OUTPUT_VARIABLE TW_BUILD_NUMBER OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+execute_process(COMMAND git rev-parse --short=8 HEAD
+                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                OUTPUT_VARIABLE TW_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+execute_process(COMMAND git status --porcelain --untracked-files=no
+                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                OUTPUT_VARIABLE TW_DIRTY OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if (NOT TW_BUILD_NUMBER)
+    set(TW_BUILD_NUMBER 0)
+endif()
+if (NOT TW_COMMIT)
+    set(TW_COMMIT "unknown")
+endif()
+if (TW_DIRTY)
+    set(TW_COMMIT "${TW_COMMIT}+changes")
+endif()
+set(TW_VERSION_STRING "${PROJECT_VERSION}-TW${TW_BUILD_NUMBER}")
+configure_file(Source/TWVersion.h.in ${CMAKE_BINARY_DIR}/generated/TWVersion.h)
+message(STATUS "SonobusTW version: ${TW_VERSION_STRING} (${TW_COMMIT})")
+
 
 # If you've installed JUCE somehow (via a package manager, or directly using the CMake install
 # target), you'll need to tell this project that it depends on the installed copy of JUCE. If you've
@@ -118,7 +144,9 @@ endif()
 set (MacPList "<plist version=\"1.0\">
 <dict>
 <key>CFBundleVersion</key>
-<string>${BUILDVERSION}</string>
+<string>${BUILDVERSION}.${TW_BUILD_NUMBER}</string>
+<key>CFBundleShortVersionString</key>
+<string>${TW_VERSION_STRING}</string>
 <key>CFBundleURLTypes</key>
 <array>
      <dict>
@@ -409,6 +437,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
     target_include_directories("${target_name}"
         PUBLIC
         ${HEADER_INCLUDES}
+        ${CMAKE_BINARY_DIR}/generated
     )
 
 

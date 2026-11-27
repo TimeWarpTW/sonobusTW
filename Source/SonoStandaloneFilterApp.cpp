@@ -32,6 +32,7 @@
 
 
 #include "JuceHeader.h"
+#include "TWVersion.h"  // SonobusTW build version
 
 #include "juce_core/system/juce_TargetPlatform.h"
 #include "juce_audio_plugin_client/detail/juce_CheckSettingMacros.h"
@@ -113,7 +114,7 @@ public:
     }
 
     const String getApplicationName() override              { return JucePlugin_Name; }
-    const String getApplicationVersion() override           { return JucePlugin_VersionString; }
+    const String getApplicationVersion() override           { return String(SONOBUSTW_VERSION) + " (" + SONOBUSTW_COMMIT + ")"; }
     bool moreThanOneInstanceAllowed() override              { return true; }
 
     SonoLookAndFeel  sonoLNF;
