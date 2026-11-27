@@ -349,7 +349,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mTitleLabel = std::make_unique<Label>("title", TRANS("SonobusTW"));
     mTitleLabel->setFont(20);
     mTitleLabel->setAccessible(false);
-    mTitleLabel->setColour(Label::textColourId, Colour(0xff47b0f8));
+    mTitleLabel->setColour(Label::textColourId, Colour(0xff48f773)); // green, matches the SonobusTW icon
     mTitleLabel->setInterceptsMouseClicks(true, false);
     mTitleLabel->addMouseListener(this, false);
 
