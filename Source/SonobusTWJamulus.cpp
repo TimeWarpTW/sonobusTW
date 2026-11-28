@@ -22,7 +22,7 @@
 
 namespace {
     const float jamMarginMs     = 1.0f;     // a little headroom on top of the slowest path
-    const float maxSendDelayMs  = 200.0f;   // same limit as the Send Delay slider
+    const float maxSendDelayMs  = 500.0f;   // (the Send Delay slider itself goes to 200 ms)
     const char * const jamMarkerKey = "twJamulusSaved";
 
     var delayToVar (const SonoAudio::DelayParams & d)
@@ -159,13 +159,40 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
         }
     }
 
-    // shared T = the biggest need of everyone in Jamulus Mode (us included)
-    float T = mJamMyNeedMs;
+    // automatic T = the biggest need of everyone in Jamulus Mode (us included)
+    float autoT = mJamMyNeedMs;
     int shared = 0;
     for (auto & p : paths) {
-        if (p.jamNeed > 0.0f) { T = jmax(T, p.jamNeed); ++shared; }
+        if (p.jamNeed > 0.0f) { autoT = jmax(autoT, p.jamNeed); ++shared; }
     }
     mJamSharedCount = shared;
+
+    // "delay set by": take the newest choice anyone in Jamulus Mode has made
+    for (auto & p : paths) {
+        if (p.jamNeed <= 0.0f) continue;
+        JamSelection sel;
+        if (getRemotePeerJamSelection(p.index, sel) && sel.version > mJamSel.version) {
+            const ScopedLock tl (mTwIdentityLock);
+            mJamSel = sel;
+        }
+    }
+    float T = autoT;
+    mJamSelNote.clear();
+    if (mJamSel.mode == JamSelPerson) {
+        if (mJamSel.who == getCurrentUsername()) {
+            T = mJamMyNeedMs;
+        } else {
+            bool found = false;
+            for (auto & p : paths) {
+                if (p.name == mJamSel.who && p.jamNeed > 0.0f) { T = p.jamNeed; found = true; break; }
+            }
+            if (!found) mJamSelNote = mJamSel.who + TRANS(" isn't in Jamulus Mode any more - using automatic for now.");
+        }
+    }
+    else if (mJamSel.mode == JamSelCustom && mJamSel.ms > 0.0f) {
+        T = mJamSel.ms;
+    }
+    T = jmax(T, std::ceil(2.0f * blockMs + jamMarginMs));   // can't be quicker than your own input + output
     const bool tChanged = std::abs(T - mJamTargetMs) >= 0.5f;
     mJamTargetMs = T;
 
@@ -192,8 +219,11 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
             setRemotePeerSendDelay(p.index, sd);
     }
 
-    // you hear yourself (and your metronome / file playback) after T too
-    const float monMs = jmax(0.0f, T - 2.0f * blockMs);
+    // you hear yourself (and your metronome / file playback) after T too - or, if
+    // your own connection is slower than T (you're the one left behind), after your
+    // own delay, so you stay in time with what you hear
+    const float selfMs = jmax(T, mJamMyNeedMs);
+    const float monMs = jmax(0.0f, selfMs - 2.0f * blockMs);
     SonoAudio::DelayParams cur;
     getInputMonitorDelayParams(0, cur);
     if (force || !cur.enabled || std::abs(cur.delayTimeMs - monMs) >= 0.5f) {
@@ -252,9 +282,40 @@ void SonobusAudioProcessor::stopJamulusMode()
     mJamTargetMs = 0.0f;
     mJamMyNeedMs = 0.0f;
     mJamSharedCount = 0;
-    { const ScopedLock tl (mTwIdentityLock); mJamNeedForSend = 0.0f; }
+    mJamSelNote.clear();
+    { const ScopedLock tl (mTwIdentityLock); mJamNeedForSend = 0.0f; mJamSel = JamSelection(); }
     sendRemotePeerInfoUpdate(-1);   // tell the others we're out of Jamulus Mode
     mState.state.removeProperty(jamMarkerKey, nullptr);
+}
+
+void SonobusAudioProcessor::setJamulusSelection (int mode, const String & who, float ms)
+{
+    {
+        const ScopedLock tl (mTwIdentityLock);
+        JamSelection sel;
+        sel.mode = jlimit(0, 2, mode);
+        sel.who = who;
+        sel.ms = ms;
+        // newest wins: a time stamp, and always newer than what we had
+        sel.version = jmax(Time::currentTimeMillis(), mJamSel.version + 1);
+        mJamSel = sel;
+    }
+    mJamSelNote.clear();
+    sendRemotePeerInfoUpdate(-1);              // tell the others
+    if (mJamActive) applyJamulusMode(false, nullptr);
+}
+
+Array<SonobusAudioProcessor::JamCandidate> SonobusAudioProcessor::getJamulusCandidates() const
+{
+    Array<JamCandidate> list;
+    if (!mJamActive) return list;
+    list.add({ getCurrentUsername(), mJamMyNeedMs, true });
+    const int n = getNumberRemotePeers();
+    for (int i = 0; i < n; ++i) {
+        const float need = getRemotePeerJamNeed(i);
+        if (need > 0.0f) list.add({ getRemotePeerUserName(i), need, false });
+    }
+    return list;
 }
 
 void SonobusAudioProcessor::saveJamulusMarker()

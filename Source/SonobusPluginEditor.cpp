@@ -477,6 +477,12 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mJamulusButton->setTooltip(TRANS("Jamulus Mode: you hear everyone, including yourself, with the same delay, and everyone hears you with that delay too - like playing through a Jamulus server. Turn off your audio interface's direct monitoring while it's on."));
     mJamulusButton->onClick = [this]() { toggleJamulusMode(); };
 
+    mJamulusMenuButton = std::make_unique<TextButton>(CharPointer_UTF8("\xe2\x96\xbe"));   // small down arrow
+    mJamulusMenuButton->setTitle(TRANS("Jamulus Mode delay set by"));
+    mJamulusMenuButton->setLookAndFeel(&smallLNF);
+    mJamulusMenuButton->setTooltip(TRANS("Choose who sets the shared Jamulus Mode delay: automatic (slowest connection), a person, or a number you type."));
+    mJamulusMenuButton->onClick = [this]() { showJamulusMenu(); };
+
 
     mMonDelayButton = std::make_unique<TextButton>("mondel");
     mMonDelayButton->setButtonText(TRANS("MON DELAY"));
@@ -1253,6 +1259,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mTopLevelContainer->addAndMakeVisible(mInMuteButton.get());
     mTopLevelContainer->addAndMakeVisible(mInSoloButton.get());
     mTopLevelContainer->addAndMakeVisible(mJamulusButton.get());
+    mTopLevelContainer->addChildComponent(mJamulusMenuButton.get());
     //addAndMakeVisible(mMonDelayButton.get());
 
     mTopLevelContainer->addAndMakeVisible(mPatchbayButton.get());
@@ -2994,15 +3001,100 @@ void SonobusAudioProcessorEditor::updateJamulusButton()
     if (!mJamulusButton) return;
     const bool on = processor.isJamulusModeActive();
     mJamulusButton->setToggleState(on, dontSendNotification);
-    mJamulusButton->setButtonText(on ? (TRANS("JAM ") + String((int) processor.getJamulusModeTargetMs()) + "ms") : TRANS("JAMULUS"));
+    const auto sel = processor.getJamulusSelection();
+    // a "*" shows the delay isn't automatic (set by a person or a custom number)
+    mJamulusButton->setButtonText(on ? (TRANS("JAM ") + String((int) processor.getJamulusModeTargetMs()) + "ms"
+                                        + (sel.mode != SonobusAudioProcessor::JamSelAuto ? "*" : ""))
+                                     : TRANS("JAMULUS"));
+    if (mJamulusMenuButton && mJamulusMenuButton->isVisible() != on) {
+        mJamulusMenuButton->setVisible(on);
+        resized();
+    }
     if (on) {
         const int shared = processor.getJamulusModeSharedCount();
+        String setby;
+        if (sel.mode == SonobusAudioProcessor::JamSelPerson)      setby = TRANS("Delay set by ") + sel.who + ". ";
+        else if (sel.mode == SonobusAudioProcessor::JamSelCustom) setby = TRANS("Custom delay. ");
+        else                                                      setby = TRANS("Delay set automatically (slowest connection). ");
+        if (processor.getJamulusSelectionNote().isNotEmpty()) setby << processor.getJamulusSelectionNote() << " ";
         mJamulusButton->setTooltip(TRANS("Jamulus Mode is on: everyone, including you, is heard about ") + String((int) processor.getJamulusModeTargetMs())
                                    + TRANS(" ms after playing.") + (shared > 0 ? " " + String(shared) + TRANS(" other SonobusTW user(s) in Jamulus Mode share this delay.") : String())
-                                   + " " + TRANS("Click to turn it off."));
+                                   + " " + setby + TRANS("Click to turn it off; use the arrow next to it to choose who sets the delay."));
     } else {
         mJamulusButton->setTooltip(TRANS("Jamulus Mode: you hear everyone, including yourself, with the same delay, and everyone hears you with that delay too - like playing through a Jamulus server. If others in the room also turn it on (SonobusTW), you all share one delay automatically. Turn off your audio interface's direct monitoring while it's on."));
     }
+}
+
+void SonobusAudioProcessorEditor::showJamulusMenu()
+{
+    if (!processor.isJamulusModeActive()) return;
+
+    auto cands = processor.getJamulusCandidates();
+    const auto sel = processor.getJamulusSelection();
+    // who would be left behind (and by how much) if the delay were T
+    auto behindText = [&cands](float T, const String & except) {
+        StringArray parts;
+        for (auto & c : cands) {
+            if (c.name == except) continue;
+            const int behind = (int) std::lround(c.needMs - T);
+            if (behind >= 1) parts.add((c.isMe ? TRANS("you") : c.name) + " ~" + String(behind) + " ms");
+        }
+        return parts.isEmpty() ? String() : ("  (" + TRANS("behind: ") + parts.joinIntoString(", ") + ")");
+    };
+
+    String slowest; float slowestNeed = 0.0f;
+    for (auto & c : cands) if (c.needMs > slowestNeed) { slowestNeed = c.needMs; slowest = c.isMe ? TRANS("you") : c.name; }
+
+    PopupMenu menu;
+    menu.addSectionHeader(TRANS("Jamulus Mode delay set by:"));
+    menu.addItem(1, TRANS("Automatic - slowest connection") + (slowest.isNotEmpty() ? " (" + slowest + ", " + String((int) slowestNeed) + " ms)" : String()),
+                 true, sel.mode == SonobusAudioProcessor::JamSelAuto);
+    for (int i = 0; i < cands.size(); ++i) {
+        const auto & c = cands.getReference(i);
+        const String label = (c.isMe ? c.name + " (" + TRANS("you") + ")" : c.name) + " - " + String((int) c.needMs) + " ms" + behindText(c.needMs, c.name);
+        menu.addItem(100 + i, label, true, sel.mode == SonobusAudioProcessor::JamSelPerson && sel.who == c.name);
+    }
+    menu.addItem(2, TRANS("Custom...") + (sel.mode == SonobusAudioProcessor::JamSelCustom ? " (" + String((int) sel.ms) + " ms)" : String()),
+                 true, sel.mode == SonobusAudioProcessor::JamSelCustom);
+    menu.addSeparator();
+    menu.addItem(3, TRANS("Anyone in Jamulus Mode can change this; everyone uses the latest choice."), false, false);
+
+    Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(mJamulusMenuButton.get()), [safeThis, cands](int result) {
+        if (!safeThis || result == 0) return;
+        auto & proc = safeThis->processor;
+        if (result == 1) proc.setJamulusSelection(SonobusAudioProcessor::JamSelAuto, {}, 0.0f);
+        else if (result == 2) { safeThis->askJamulusCustomDelay(); return; }
+        else if (result >= 100 && result - 100 < cands.size()) proc.setJamulusSelection(SonobusAudioProcessor::JamSelPerson, cands[result - 100].name, 0.0f);
+        safeThis->updateJamulusButton();
+    });
+}
+
+void SonobusAudioProcessorEditor::askJamulusCustomDelay()
+{
+    auto cands = processor.getJamulusCandidates();
+    String info = TRANS("Type the delay everyone should hear each other (and themselves) with, in ms.");
+    float slowest = 0.0f;
+    for (auto & c : cands) slowest = jmax(slowest, c.needMs);
+    if (slowest > 0.0f) info << "\n\n" << TRANS("The slowest connection needs ") << (int) slowest << " ms. "
+                             << TRANS("Less than that leaves the slower people behind; more is fine (steadier).");
+
+    auto * aw = new AlertWindow(TRANS("Custom Jamulus Mode delay"), info, MessageBoxIconType::NoIcon, this);
+    const auto sel = processor.getJamulusSelection();
+    aw->addTextEditor("ms", String((int) (sel.mode == SonobusAudioProcessor::JamSelCustom ? sel.ms : processor.getJamulusModeTargetMs())), TRANS("Delay (ms):"));
+    if (auto * ed = aw->getTextEditor("ms")) { ed->setInputRestrictions(3, "0123456789"); ed->selectAll(); }
+    aw->addButton(TRANS("Use it"), 1, KeyPress(KeyPress::returnKey));
+    aw->addButton(TRANS("Cancel"), 0, KeyPress(KeyPress::escapeKey));
+
+    Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+    aw->enterModalState(true, ModalCallbackFunction::create([safeThis, aw] (int result) {
+        if (result != 1 || safeThis == nullptr) return;
+        const int ms = aw->getTextEditorContents("ms").getIntValue();
+        if (ms > 0) {
+            safeThis->processor.setJamulusSelection(SonobusAudioProcessor::JamSelCustom, {}, (float) jlimit(1, 500, ms));
+            safeThis->updateJamulusButton();
+        }
+    }), true);   // the window deletes itself after this callback
 }
 
 bool SonobusAudioProcessorEditor::changeNameInSession(const String & newName)
@@ -4914,6 +5006,8 @@ void SonobusAudioProcessorEditor::updateLayout()
     inputButtonBox.items.add(FlexItem(mutew, minitemheight, *mInSoloButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(3, 4));
     inputButtonBox.items.add(FlexItem(mutew + 26, minitemheight, *mJamulusButton).withMargin(0).withFlex(0) );
+    if (mJamulusMenuButton->isVisible())
+        inputButtonBox.items.add(FlexItem(20, minitemheight, *mJamulusMenuButton).withMargin(0).withFlex(0) );
     inputButtonBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0.2));
     //inputButtonBox.items.add(FlexItem(mutew, minitemheight, *mMonDelayButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(3, 4));

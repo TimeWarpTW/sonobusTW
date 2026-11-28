@@ -126,6 +126,7 @@ public:
     bool doInitialConnect = false;
     String testRenameName;   // SonobusTW test option --test-rename <name>
     bool testJamulus = false; // SonobusTW test option --test-jamulus
+    String testJamChoose;     // SonobusTW test option --test-jam-choose custom:40 | person:<name> | auto
     bool doImmediateQuit = false;
     bool doHeadless = false;
     String loadSetupFilename;
@@ -485,6 +486,11 @@ public:
         if (arglist.containsOption("--test-jamulus")) {
             testJamulus = true;
         }
+        if (arglist.containsOption("--test-jam-choose")) {
+            const int idx = arglist.indexOfOption("--test-jam-choose");
+            testJamChoose = arglist.getValueForOption("--test-jam-choose").trim();
+            if (testJamChoose.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) testJamChoose = arglist[idx + 1].text.trim();
+        }
 
         // SonobusTW test option: --public  (join the -g group as a public group)
         if (arglist.containsOption("--public")) {
@@ -576,7 +582,9 @@ public:
                         if (testJamulus) {
                             auto * proc = sonoproc;
                             auto dump = [proc](const char * when) {
-                                std::cout << "[" << when << "] T " << proc->getJamulusModeTargetMs() << " ms, shared with " << proc->getJamulusModeSharedCount()
+                                const auto sel = proc->getJamulusSelection();
+                                std::cout << "[" << when << "] T " << proc->getJamulusModeTargetMs() << " ms (set by " << (sel.mode == 0 ? String("auto") : sel.mode == 1 ? sel.who : String("custom ") + String(sel.ms)) << ")"
+                                          << ", my need " << proc->getJamulusMyNeedMs() << ", shared with " << proc->getJamulusModeSharedCount()
                                           << ", monitor level " << proc->getValueTreeState().getRawParameterValue(SonobusAudioProcessor::paramDry)->load();
                                 SonoAudio::DelayParams d; proc->getInputMonitorDelayParams(0, d);
                                 std::cout << ", monitor delay " << (d.enabled ? String(d.delayTimeMs, 1) + " ms" : String("off")) << std::endl;
@@ -596,8 +604,20 @@ public:
                                 std::cout << "Jamulus Mode " << (ok ? "ON" : "not started") << ": " << summary << std::endl;
                                 dump("on");
                             });
+                            const String choose = testJamChoose;
+                            if (choose.isNotEmpty()) {
+                                Timer::callAfterDelay(20000, [proc, choose] {
+                                    const String kind = choose.upToFirstOccurrenceOf(":", false, false);
+                                    const String val  = choose.fromFirstOccurrenceOf(":", false, false);
+                                    if (kind == "custom")      proc->setJamulusSelection(SonobusAudioProcessor::JamSelCustom, {}, val.getFloatValue());
+                                    else if (kind == "person") proc->setJamulusSelection(SonobusAudioProcessor::JamSelPerson, val, 0.0f);
+                                    else                       proc->setJamulusSelection(SonobusAudioProcessor::JamSelAuto, {}, 0.0f);
+                                    std::cout << "chose: " << choose << std::endl;
+                                });
+                            }
                             Timer::callAfterDelay(27000, [dump] { dump("12 s later"); });
-                            Timer::callAfterDelay(40000, [proc, dump] {
+                            Timer::callAfterDelay(36000, [dump] { dump("21 s later"); });
+                            Timer::callAfterDelay(45000, [proc, dump] {
                                 proc->stopJamulusMode();
                                 dump("off again");
                             });

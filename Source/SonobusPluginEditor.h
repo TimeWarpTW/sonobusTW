@@ -317,6 +317,9 @@ private:
     std::unique_ptr<TextButton> mInSoloButton;
     // SonobusTW Jamulus Mode
     std::unique_ptr<TextButton> mJamulusButton;
+    std::unique_ptr<TextButton> mJamulusMenuButton;   // "delay set by" menu
+    void showJamulusMenu();
+    void askJamulusCustomDelay();
     void toggleJamulusMode();
     void updateJamulusButton();
     double mJamRemeasureAtMs = 0.0;       // next Jamulus Mode re-check

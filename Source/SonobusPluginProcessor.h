@@ -344,6 +344,19 @@ public:
     // >0 if that person is in Jamulus Mode (SonobusTW), = the delay they need
     float getRemotePeerJamNeed(int index) const;
 
+    // Who sets the shared delay T: automatic (slowest connection), a person's need,
+    // or a custom number. Shared between SonobusTW users in Jamulus Mode; newest wins.
+    enum JamSelMode { JamSelAuto = 0, JamSelPerson = 1, JamSelCustom = 2 };
+    struct JamSelection { int mode = JamSelAuto; String who; float ms = 0.0f; int64 version = 0; };
+    void setJamulusSelection (int mode, const String & who, float ms);   // by you (becomes the newest)
+    JamSelection getJamulusSelection() const { return mJamSel; }
+    bool getRemotePeerJamSelection(int index, JamSelection & sel) const;
+    // people the delay could be set by: you + everyone in Jamulus Mode, with the delay each needs
+    struct JamCandidate { String name; float needMs = 0.0f; bool isMe = false; };
+    Array<JamCandidate> getJamulusCandidates() const;
+    float getJamulusMyNeedMs() const { return mJamMyNeedMs; }
+    String getJamulusSelectionNote() const { return mJamSelNote; }   // e.g. "Ana left - back to automatic"
+
     // what another person picked (SonobusTW users only; empty if none / unknown)
     bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
 
@@ -927,6 +940,8 @@ private:
     bool  mJamActive = false;
     float mJamTargetMs = 0.0f;
     float mJamNeedForSend = 0.0f;   // what we tell others (0 = off); guarded by mTwIdentityLock
+    JamSelection mJamSel;           // current "delay set by" choice (also sent to others)
+    String mJamSelNote;
     float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)
     int   mJamSharedCount = 0;
     void applyJamulusMode (bool force, String * summary);
