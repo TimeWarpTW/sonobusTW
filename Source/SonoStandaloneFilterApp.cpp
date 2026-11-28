@@ -586,13 +586,18 @@ public:
                         if (testJamStay) {
                             // keep trying every 5 s until someone is there to play with, then stay on
                             auto * proc = sonoproc;
+                            const String stayChoose = testJamChoose;   // optional vote once it's on
                             auto tryStart = std::make_shared<std::function<void()>>();
-                            *tryStart = [proc, tryStart] {
+                            *tryStart = [proc, tryStart, stayChoose] {
                                 if (proc->isJamulusModeActive()) return;
                                 String summary;
                                 const bool ok = proc->startJamulusMode(summary);
                                 std::cout << "Jamulus Mode " << (ok ? "ON: " : "not yet: ") << summary << std::endl;
-                                if (!ok) Timer::callAfterDelay(5000, [tryStart] { (*tryStart)(); });
+                                if (!ok) { Timer::callAfterDelay(5000, [tryStart] { (*tryStart)(); }); return; }
+                                if (stayChoose.startsWith("custom:"))
+                                    proc->setJamulusSelection(SonobusAudioProcessor::JamSelCustom, {}, stayChoose.fromFirstOccurrenceOf(":", false, false).getFloatValue());
+                                else if (stayChoose.startsWith("person:"))
+                                    proc->setJamulusSelection(SonobusAudioProcessor::JamSelPerson, stayChoose.fromFirstOccurrenceOf(":", false, false), 0.0f);
                             };
                             Timer::callAfterDelay(15000, [tryStart] { (*tryStart)(); });
                         }
