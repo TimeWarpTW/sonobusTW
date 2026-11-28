@@ -106,7 +106,7 @@ bool PeekClient::startJob (const String & serverHost, int serverPort,
 
     host = serverHost;
     port = serverPort;
-    baseName = peekName.trim().isNotEmpty() ? peekName.trim() : String("SonobusTW peek");
+    baseName = peekName.trim().isNotEmpty() ? peekName.trim() : String("SonobusTW (from another session)");
     group = groupName;
     callback = std::move(onDone);
     resultOnMessageThread = callOnMessageThread;

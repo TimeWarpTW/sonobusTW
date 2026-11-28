@@ -209,16 +209,16 @@ SessionsView::SessionsView(SonobusAudioProcessor & proc, AooServerConnectionInfo
     listBox->setColour(ListBox::outlineColourId, Colours::transparentBlack);
     addAndMakeVisible(listBox.get());
 
-    // the name the peek connection uses when you ask "Who's here?"
-    peekNameLabel = std::make_unique<Label>("peeknamelab", TRANS("Peek name:"));
+    // the name others see when you check "Who's here?" or send a message to another room
+    peekNameLabel = std::make_unique<Label>("peeknamelab", TRANS("Name shown in other rooms:"));
     peekNameLabel->setFont(Font(13.0f));
     peekNameLabel->setColour(Label::textColourId, Colours::whitesmoke.withAlpha(0.75f));
     addAndMakeVisible(peekNameLabel.get());
 
     peekNameEditor = std::make_unique<TextEditor>("peekname");
     peekNameEditor->setFont(Font(14.0f));
-    peekNameEditor->setTitle(TRANS("Peek name"));
-    peekNameEditor->setTooltip(TRANS("The name people see briefly join and leave their room when you check who's there."));
+    peekNameEditor->setTitle(TRANS("Name shown in other rooms"));
+    peekNameEditor->setTooltip(TRANS("The name people see briefly join and leave their room when you check who's there or send them a message."));
     peekNameEditor->setSelectAllWhenFocused(true);
     peekNameEditor->setText(defaultPeekName(), false);
     peekNameEditor->onTextChange = [this]() { processor.setPeekName(peekNameEditor->getText()); };
@@ -232,7 +232,7 @@ SessionsView::SessionsView(SonobusAudioProcessor & proc, AooServerConnectionInfo
     addChildComponent(detailsTitleLabel.get());
 
     whoButton = std::make_unique<TextButton>(TRANS("Who's here?"));
-    whoButton->setTooltip(TRANS("Briefly joins this room under your peek name (muted, no audio) to see who is in it. People in the room will see your peek name join and leave."));
+    whoButton->setTooltip(TRANS("Briefly joins this room (muted, no audio) to see who is in it. People in the room will see your \"Name shown in other rooms\" join and leave."));
     whoButton->onClick = [this]() { startPeekForSelected(); };
     addChildComponent(whoButton.get());
 
@@ -252,7 +252,7 @@ SessionsView::SessionsView(SonobusAudioProcessor & proc, AooServerConnectionInfo
     addChildComponent(peopleListBox.get());
 
     messageButton = std::make_unique<TextButton>(TRANS("Message...")); 
-    messageButton->setTooltip(TRANS("Send a private chat message to the selected person. Your peek name briefly joins their room to deliver it."));
+    messageButton->setTooltip(TRANS("Send a private chat message to the selected person. Your \"Name shown in other rooms\" briefly joins their room to deliver it."));
     messageButton->onClick = [this]() { askToMessage(peopleListBox->getSelectedRow()); };
     addChildComponent(messageButton.get());
 
@@ -289,9 +289,8 @@ void SessionsView::resized()
     hintLabel->setBounds(area.removeFromTop(32));
     area.removeFromTop(2);
 
-    auto namerow = area.removeFromTop(26);
-    peekNameLabel->setBounds(namerow.removeFromLeft(78));
-    peekNameEditor->setBounds(namerow);
+    peekNameLabel->setBounds(area.removeFromTop(18));
+    peekNameEditor->setBounds(area.removeFromTop(26));
     area.removeFromTop(6);
 
     // details area at the bottom, when a room is selected
@@ -626,7 +625,7 @@ void SessionsView::updateDetails()
             }
         }
         else {
-            text = TRANS("Press \"Who's here?\" to see who is in this room. They'll see your peek name join and leave.");
+            text = TRANS("Press \"Who's here?\" to see who is in this room. They'll see your \"Name shown in other rooms\" join and leave.");
         }
 
         if (selectedGroupCount() <= 0) {
@@ -737,7 +736,7 @@ void SessionsView::askToMessage (int personRow)
 
     auto * aw = new AlertWindow(TRANS("Message ") + toUser,
                                 TRANS("Sends a private chat message to ") + toUser + TRANS(" in \"") + group + "\". "
-                                + TRANS("Your peek name (") + peekname + TRANS(") briefly joins their room to deliver it, so others there see it join and leave. ")
+                                + TRANS("Your name shown in other rooms (") + peekname + TRANS(") briefly joins their room to deliver it, so others there see it join and leave. ")
                                 + TRANS("Your name and room are added at the end. They can't reply to you unless you're in the same room."),
                                 MessageBoxIconType::NoIcon, this);
     aw->addTextEditor("msg", "", TRANS("Message:"));

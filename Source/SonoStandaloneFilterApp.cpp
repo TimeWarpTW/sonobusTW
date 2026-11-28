@@ -384,7 +384,7 @@ public:
                 if (idx >= 0 && idx + 1 < arglist.size()) peekgroup = arglist[idx + 1].text.trim();
             }
             String peekname = arglist.getValueForOption(userNameSpec).trim();
-            if (peekname.isEmpty()) peekname = "SonobusTW peek test";
+            if (peekname.isEmpty()) peekname = "SonobusTW test";
 
             if (peekgroup.isEmpty()) {
                 std::cout << "Usage: --peek <group name> [-n <peek name>]" << std::endl;
@@ -428,7 +428,7 @@ public:
             const String mto    = optval("--to");
             const String mtext  = optval("--text");
             String mname = arglist.getValueForOption(userNameSpec).trim();
-            if (mname.isEmpty()) mname = "SonobusTW message test";
+            if (mname.isEmpty()) mname = "SonobusTW test";
 
             if (mgroup.isEmpty() || mto.isEmpty() || mtext.isEmpty()) {
                 std::cout << "Usage: --peek-message <group> --to <name> --text <message> [-n <name>] [--peek-private]" << std::endl;
