@@ -308,51 +308,71 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
         if (people.getReference(b).jam) d = jmax(d, look(people.getReference(b).paths, people.getReference(a).name));
         return d;
     };
-    // R = how much the non-volunteers' share can shrink.
+    // ---- shares -----------------------------------------------------------------
+    // Everyone has a "share" of the delay: you hear someone after your share + theirs,
+    // yourself after twice yours. The starting (base) share is
+    //   everyone equal: half the shared delay T
+    //   server (hub):   your connection to the server (the server's own base share is 0)
+    int h = -1;
+    if (hubMode)
+        for (int i = 0; i < people.size(); ++i) if (people.getReference(i).name == hub) { h = i; break; }
+    if (hubMode && h < 0) h = 0;
+    Array<float> base;
+    for (int i = 0; i < people.size(); ++i) {
+        if (!hubMode) base.add(T * 0.5f);
+        else {
+            const float d = i == h ? 0.0f : pathBetween(i, h);
+            base.add(d >= 0.0f ? d : T * 0.5f);   // unknown: half the shared delay
+        }
+    }
+    // Volunteering: a volunteer's share grows by their amount X, everyone else's shrinks by R.
+    // With a server, only the server's volunteering counts (everyone else is held in place by
+    // their own connection to the server, so nobody else's extra delay could help anyone).
+    mJamCanVolunteer = !hubMode || h == 0;
+    if (hubMode)
+        for (int i = 0; i < people.size(); ++i) if (i != h) people.getReference(i).volMs = 0.0f;
+
+    // R = how much the non-volunteers' share can shrink. Limits:
+    //   two non-volunteers can't get below their real connection:  R <= (b_i + b_j - P_ij) / 2
+    //   nobody can hear themselves sooner than their own minimum:   R <= b_i - selfMin_i / 2
+    //   a volunteer can't get below their real connection to a non-volunteer: R <= X_v + b_v + b_j - P_vj
+    //   and not more than the smallest volunteer amount.
     // asVolunteer: index of a person to treat as volunteering asVolMs instead (-1 = as they are)
-    auto computeR = [&] (int asVolunteer, float asVolMs, float * capOut, float * dmeOut) {
+    auto computeR = [&] (int asVolunteer, float asVolMs, float * capOut, float * slackOut) {
         auto volOf = [&] (int i) { return i == asVolunteer ? asVolMs : people.getReference(i).volMs; };
-        float Dn = 0.0f; bool anyVol = false; float minVol = 1.0e9f;
+        auto P = [&] (int i, int j) { return jmax(0.0f, pathBetween(i, j)); };   // unknown counts as 0
+        float cap = 1.0e9f; bool anyVol = false; float minVol = 1.0e9f;
         for (int i = 0; i < people.size(); ++i) {
             if (volOf(i) > 0.0f) { anyVol = true; minVol = jmin(minVol, volOf(i)); continue; }
-            if (people.getReference(i).jam) Dn = jmax(Dn, people.getReference(i).selfMin);
+            cap = jmin(cap, base[i] - people.getReference(i).selfMin * 0.5f);
             for (int j = i + 1; j < people.size(); ++j)
-                if (volOf(j) <= 0.0f) Dn = jmax(Dn, pathBetween(i, j));
+                if (volOf(j) <= 0.0f) cap = jmin(cap, (base[i] + base[j] - P(i, j)) * 0.5f);
         }
-        float cap = (T - Dn) * 0.5f;                  // others can't go below their own slowest connection
-        float R = anyVol ? jmin(cap, minVol) : 0.0f;  // and not by more than the smallest volunteer amount
+        float R = anyVol ? jmin(cap, minVol) : 0.0f;
         for (int v = 0; v < people.size(); ++v) {
             if (volOf(v) <= 0.0f) continue;
-            float Dv = 0.0f;
-            for (int j = 0; j < people.size(); ++j) if (j != v && volOf(j) <= 0.0f) Dv = jmax(Dv, pathBetween(v, j));
-            R = jmin(R, volOf(v) + T - Dv);           // a volunteer can't get below their real connection
-            if (v != asVolunteer) cap = jmin(cap, volOf(v), volOf(v) + T - Dv);
-            else if (dmeOut) *dmeOut = Dv;
+            float slack = 1.0e9f;
+            for (int j = 0; j < people.size(); ++j)
+                if (j != v && volOf(j) <= 0.0f) slack = jmin(slack, base[v] + base[j] - P(v, j));
+            R = jmin(R, volOf(v) + slack);
+            if (v != asVolunteer) cap = jmin(cap, volOf(v), volOf(v) + slack);
+            else if (slackOut) *slackOut = slack;
         }
         if (capOut) *capOut = jmax(0.0f, cap);
         return jmax(0.0f, R);
     };
     const float R = computeR(-1, 0.0f, nullptr, nullptr);
     mJamR = R;
+    mJamMyBase = base[0];
     {   // for the slider preview: what R could reach if WE volunteered
-        float cap = 0.0f, dme = 0.0f;
-        computeR(0, 1.0e6f, &cap, &dme);
-        mJamVolCap = cap; mJamVolDme = dme;
+        float cap = 0.0f, slack = 1.0e9f;
+        if (mJamCanVolunteer) computeR(0, 1.0e6f, &cap, &slack);
+        mJamVolCap = cap; mJamVolSlack = slack;
     }
     std::map<String, float> shareByName;
-    if (!hubMode) {
-        for (auto & q : people) shareByName[q.name] = q.volMs > 0.0f ? T * 0.5f + q.volMs : T * 0.5f - R;
-    } else {
-        // Like a Jamulus server: your share = your connection to the hub (the hub's own share is 0).
-        // You hear someone after your share + theirs (as if through the hub), yourself after twice yours.
-        // (Volunteering isn't used while there's a hub.)
-        mJamR = 0.0f; mJamVolCap = 0.0f; mJamVolDme = 0.0f;
-        int h = 0;
-        for (int i = 0; i < people.size(); ++i) if (people.getReference(i).name == hub) { h = i; break; }
-        for (int i = 0; i < people.size(); ++i) {
-            const float d = i == h ? 0.0f : pathBetween(i, h);
-            shareByName[people.getReference(i).name] = d >= 0.0f ? d : T * 0.5f;   // unknown: half the shared delay
-        }
+    for (int i = 0; i < people.size(); ++i) {
+        const auto & q = people.getReference(i);
+        shareByName[q.name] = q.volMs > 0.0f ? base[i] + q.volMs : base[i] - R;
     }
     const float myShare = shareByName[myName];
 
@@ -456,7 +476,7 @@ void SonobusAudioProcessor::stopJamulusMode()
     mJamEffSel = JamSelection();
     mJamHub.clear(); mJamHubPrev.clear(); mJamDefaultHub.clear();
     mJamVotes.clearQuick();
-    mJamSelfMs = 0.0f; mJamR = 0.0f; mJamRPrev = 0.0f; mJamVolCap = 0.0f; mJamVolDme = 0.0f;
+    mJamSelfMs = 0.0f; mJamR = 0.0f; mJamRPrev = 0.0f; mJamVolCap = 0.0f; mJamVolSlack = 0.0f; mJamMyBase = 0.0f; mJamCanVolunteer = false;
     { const ScopedLock tl (mTwIdentityLock); mJamNeedForSend = 0.0f; mJamSel = JamSelection();
       mJamVolunteerMs = 0.0f; mJamMyPaths = var(); mJamMySelfMin = 0.0f; }
     sendRemotePeerInfoUpdate(-1);   // tell the others we're out of Jamulus Mode
@@ -503,17 +523,22 @@ void SonobusAudioProcessor::setJamulusVolunteerMs (float extraMs)
 SonobusAudioProcessor::JamVolunteerPreview SonobusAudioProcessor::previewJamulusVolunteer (float X) const
 {
     JamVolunteerPreview pv;
-    if (!mJamActive || mJamTargetMs <= 0.0f) return pv;
-    const float T = mJamTargetMs;
+    if (!mJamActive || mJamTargetMs <= 0.0f || !mJamCanVolunteer) return pv;
     // R if we volunteer X: at most the cap the others allow, at most X, and we can't get
-    // below our own real connection to the non-volunteers (X + T - Dme)
-    const float R = jmax(0.0f, jmin(mJamVolCap, X, X + T - mJamVolDme));
+    // below our own real connection to the non-volunteers (X + slack)
+    const float R = jmax(0.0f, jmin(mJamVolCap, X, X + mJamVolSlack));
+    const double sr = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
+    const float selfMin = std::ceil(2.0f * (float) (1e3 * currSamplesPerBlock / sr) + 1.0f);
     pv.valid = true;
-    pv.T = T;
-    pv.maxUsefulMs = std::ceil(jmax(0.0f, mJamVolCap + jmax(0.0f, mJamVolDme - T)));
-    pv.selfMs   = T + 2.0f * X;        // 2 x (T/2 + X)
-    pv.othersMs = T - 2.0f * R;        // 2 x (T/2 - R)
-    pv.crossMs  = T + X - R;           // (T/2 + X) + (T/2 - R)
+    pv.hubMode = mJamHub.isNotEmpty();
+    pv.T = mJamTargetMs;
+    pv.maxUsefulMs  = std::ceil(jmax(0.0f, mJamVolCap + jmax(0.0f, -mJamVolSlack)));
+    pv.selfMs       = jmax(2.0f * (mJamMyBase + X), selfMin);
+    pv.selfNowMs    = jmax(2.0f * mJamMyBase, selfMin);
+    pv.othersLessMs = 2.0f * R;              // everyone else: 2 x their share shrinks by R
+    pv.crossMoreMs  = X - R;                 // you and them: your share +X, theirs -R
+    pv.othersMs = mJamTargetMs - 2.0f * R;   // (everyone equal) 2 x (T/2 - R)
+    pv.crossMs  = mJamTargetMs + X - R;      // (everyone equal) (T/2 + X) + (T/2 - R)
     return pv;
 }
 

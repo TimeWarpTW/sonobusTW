@@ -370,7 +370,9 @@ public:
     // (at most the smallest volunteer amount, and never below their own connections).
     void setJamulusVolunteerMs (float extraMs);
     float getJamulusVolunteerMs() const { return mJamVolunteerMs; }
-    struct JamVolunteerPreview { bool valid = false; float maxUsefulMs = 0.0f; float selfMs = 0.0f; float othersMs = 0.0f; float crossMs = 0.0f; float T = 0.0f; };
+    struct JamVolunteerPreview { bool valid = false; bool hubMode = false; float maxUsefulMs = 0.0f; float selfMs = 0.0f; float selfNowMs = 0.0f;
+                                 float othersMs = 0.0f; float crossMs = 0.0f; float othersLessMs = 0.0f; float crossMoreMs = 0.0f; float T = 0.0f; };
+    bool getJamulusCanVolunteer() const { return mJamCanVolunteer; }   // false with a server, unless you are the server
     JamVolunteerPreview previewJamulusVolunteer (float extraMs) const;   // what volunteering extraMs would do
     float getJamulusSelfMs() const { return mJamSelfMs; }        // when you hear yourself now
     float getJamulusOthersReductionMs() const { return mJamR; }  // how much the non-volunteers' share is reduced
@@ -977,7 +979,8 @@ private:
     float mJamSelfMs = 0.0f;        // when we hear ourselves (2 x our share)
     float mJamR = 0.0f;             // current reduction of the non-volunteers' share
     // for the slider preview: what R could reach if WE volunteered (cap), and our slowest path to non-volunteers
-    float mJamVolCap = 0.0f, mJamVolDme = 0.0f;
+    float mJamVolCap = 0.0f, mJamVolSlack = 0.0f, mJamMyBase = 0.0f;
+    bool mJamCanVolunteer = false;
     float mJamRPrev = 0.0f;
     Array<JamVoteInfo> mJamVotes;   // current proposals with their voters
     String mJamSelNote;

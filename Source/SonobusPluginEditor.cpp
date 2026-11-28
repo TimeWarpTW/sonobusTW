@@ -3126,8 +3126,8 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
     menu.addSeparator();
     const float myVol = processor.getJamulusVolunteerMs();
     menu.addItem(4, TRANS("Take extra delay so others have less...") + (myVol > 0.0f ? " (" + TRANS("now ") + String((int) myVol) + " ms)" : String())
-                    + (hubNow.isNotEmpty() ? " - " + TRANS("only when everyone is equal") : String()),
-                 hubNow.isEmpty(), myVol > 0.0f);
+                    + (processor.getJamulusCanVolunteer() ? String() : " - " + TRANS("in server mode only the server can")),
+                 processor.getJamulusCanVolunteer(), myVol > 0.0f && processor.getJamulusCanVolunteer());
     menu.addSeparator();
     menu.addItem(3, TRANS("A choice other than the default is used when at least ") + String(needed) + TRANS(" people in Jamulus Mode vote for it."), false, false);
 
@@ -3184,10 +3184,19 @@ namespace {
             const auto now = proc.previewJamulusVolunteer(0.0f);
             if (!pv.valid) { preview.setText({}, dontSendNotification); return; }
             String t;
-            t << TRANS("You'd hear yourself after ") << (int) std::lround(pv.selfMs) << " ms.\n"
-              << TRANS("The others would hear each other and themselves after ") << (int) std::lround(pv.othersMs) << " ms"
-              << " (" << TRANS("without you volunteering: ") << (int) std::lround(now.othersMs) << " ms).\n"
-              << TRANS("You and they would hear each other after ") << (int) std::lround(pv.crossMs) << " ms.";
+            if (pv.hubMode) {
+                // server mode: everyone has their own delay, so show the changes
+                t << TRANS("You'd hear yourself after ") << (int) std::lround(pv.selfMs) << " ms"
+                  << " (" << TRANS("now ") << (int) std::lround(pv.selfNowMs) << " ms).\n"
+                  << TRANS("Everyone else would hear each other and themselves ") << (int) std::lround(pv.othersLessMs) << TRANS(" ms sooner") << ".\n"
+                  << (pv.crossMoreMs < 0.5f ? TRANS("You and they would hear each other the same as now.")
+                                            : TRANS("You and they would hear each other ") + String((int) std::lround(pv.crossMoreMs)) + TRANS(" ms later."));
+            } else {
+                t << TRANS("You'd hear yourself after ") << (int) std::lround(pv.selfMs) << " ms.\n"
+                  << TRANS("The others would hear each other and themselves after ") << (int) std::lround(pv.othersMs) << " ms"
+                  << " (" << TRANS("without you volunteering: ") << (int) std::lround(now.othersMs) << " ms).\n"
+                  << TRANS("You and they would hear each other after ") << (int) std::lround(pv.crossMs) << " ms.";
+            }
             preview.setText(t, dontSendNotification);
         }
         int getValue() const { return (int) slider.getValue(); }
@@ -3202,9 +3211,9 @@ namespace {
 void SonobusAudioProcessorEditor::showJamulusVolunteerDialog()
 {
     if (!processor.isJamulusModeActive()) return;
-    if (processor.getJamulusHub().isNotEmpty()) {
+    if (!processor.getJamulusCanVolunteer()) {
         AlertWindow::showMessageBoxAsync(AlertWindow::InfoIcon, TRANS("Take extra delay"),
-            TRANS("Volunteering is only used when everyone is equal. Right now there's a server (hub), so each person's delay depends on their connection to it."),
+            TRANS("In server mode only the server can take extra delay: everyone's delay is held in place by their own connection to the server, so only extra delay on the server's side lets the others have less."),
             {}, this);
         return;
     }

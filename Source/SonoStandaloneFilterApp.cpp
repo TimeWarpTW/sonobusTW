@@ -88,6 +88,12 @@ public:
         PropertiesFile::Options options;
 
         options.applicationName     = getApplicationName();
+        // SonobusTW: copies started with a test option (--test-..., --peek...) keep their own
+        // settings file ("SonobusTW-test.settings", first copied from yours), so testing never
+        // changes your real settings, and they skip the crash check (several run at once).
+        for (auto & a : getCommandLineParameterArray())
+            if (a.startsWith("--test-") || a.startsWith("--peek")) twTestCopy = true;
+        if (twTestCopy) options.applicationName = getApplicationName() + "-test";
         options.filenameSuffix      = ".settings";
         options.osxLibrarySubFolder = "Application Support/SonoBus";
        #if JUCE_LINUX
@@ -97,6 +103,12 @@ public:
        #endif
 
         appProperties.setStorageParameters (options);
+        if (twTestCopy) {
+            options.applicationName = getApplicationName();
+            const File real = options.getDefaultFile();
+            const File test = appProperties.getStorageParameters().getDefaultFile();
+            if (!test.existsAsFile() && real.existsAsFile()) real.copyFileTo(test);
+        }
 
 #if JUCE_LINUX
         // we moved linux settings location in 1.3.19, one time change
@@ -133,6 +145,7 @@ public:
     bool testJamStay = false; // SonobusTW test option --test-jam-stay (Jamulus Mode on after 15 s, stays on)
     String testJamChoose;     // SonobusTW test option --test-jam-choose custom:40 | person:<name> | auto
     float testJamVolunteer = 0.0f; // SonobusTW test option --test-jam-volunteer <ms>
+    bool twTestCopy = false;  // SonobusTW: started with a test option (own settings file, no crash check)
     String testAudioDevice;   // SonobusTW test option --test-audio <device name> (one device for in + out)
     String testInstruments;   // SonobusTW test option --test-inst <first>[,<second>] (not saved by test copies killed with TERM)
     bool doImmediateQuit = false;
@@ -158,8 +171,10 @@ public:
 #endif
 
         File settingsFile = appProperties.getStorageParameters().getDefaultFile();
-        File crashSentinelFile = settingsFile.getSiblingFile("SENTINEL");
-        if (crashSentinelFile.existsAsFile()) {
+        // SonobusTW: its own crash marker ("SonobusTW.SENTINEL"), not the one regular SonoBus uses;
+        // none for test copies
+        File crashSentinelFile = twTestCopy ? File() : settingsFile.getSiblingFile(getApplicationName() + ".SENTINEL");
+        if (crashSentinelFile != File() && crashSentinelFile.existsAsFile()) {
             DBG("CRASH SENTINEL STILL EXISTS, moving old settings away!");
             File oldfile = settingsFile.getSiblingFile(String("POSSIBLY_BAD_") + Time::getCurrentTime().formatted("%Y-%m-%d_%H.%M.%S"));
             settingsFile.moveFileTo(oldfile);
@@ -170,7 +185,7 @@ public:
                                                   TRANS("Looks like you crashed on launch last time, restoring default settings!"));
             });
         }
-        else {
+        else if (crashSentinelFile != File()) {
             crashSentinelFile.create();
         }
 
@@ -187,7 +202,7 @@ public:
 
 
         // if we got here, we didn't crash on initialization!
-        crashSentinelFile.deleteFile();
+        if (crashSentinelFile != File()) crashSentinelFile.deleteFile();
 
         return plugh;
     }
@@ -214,8 +229,10 @@ public:
 #endif
 
         File settingsFile = appProperties.getStorageParameters().getDefaultFile();
-        File crashSentinelFile = settingsFile.getSiblingFile("SENTINEL");
-        if (crashSentinelFile.existsAsFile()) {
+        // SonobusTW: its own crash marker ("SonobusTW.SENTINEL"), not the one regular SonoBus uses;
+        // none for test copies
+        File crashSentinelFile = twTestCopy ? File() : settingsFile.getSiblingFile(getApplicationName() + ".SENTINEL");
+        if (crashSentinelFile != File() && crashSentinelFile.existsAsFile()) {
             DBG("CRASH SENTINEL STILL EXISTS, moving old settings away!");
             File oldfile = settingsFile.getSiblingFile(String("POSSIBLY_BAD_") + Time::getCurrentTime().formatted("%Y-%m-%d_%H.%M.%S"));
             settingsFile.moveFileTo(oldfile);
@@ -226,7 +243,7 @@ public:
                                                   TRANS("Looks like you crashed on launch last time, restoring default settings!"));
             });
         }
-        else {
+        else if (crashSentinelFile != File()) {
             crashSentinelFile.create();
         }
 
@@ -247,7 +264,7 @@ public:
                                            );
 
         // if we got here, we didn't crash on initialization!
-        crashSentinelFile.deleteFile();
+        if (crashSentinelFile != File()) crashSentinelFile.deleteFile();
 
         return wind;
     }
