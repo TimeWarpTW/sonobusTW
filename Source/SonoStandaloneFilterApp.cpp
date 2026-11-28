@@ -489,6 +489,11 @@ public:
             copyInfo = true;
         }
 
+        // SonobusTW test option: --public  (join the -g group as a public group)
+        if (arglist.containsOption("--public")) {
+            cmdlineConnInfo.groupIsPublic = true;
+        }
+
         // SonobusTW test option: --test-rename <new name>
         // (renames you ~8 s after launch, while in the group given with -g)
         if (arglist.containsOption("--test-rename")) {

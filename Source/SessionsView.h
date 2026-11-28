@@ -56,9 +56,14 @@ private:
     class PeopleListModel : public ListBoxModel
     {
     public:
+        explicit PeopleListModel(SessionsView & parent_) : parent(parent_) {}
         int getNumRows() override { return people.size(); }
         void paintListBoxItem (int rowNumber, Graphics & g, int width, int height, bool rowIsSelected) override;
         String getNameForRow (int rowNumber) override;
+        void selectedRowsChanged (int lastRowSelected) override;
+        void listBoxItemDoubleClicked (int rowNumber, const MouseEvent &) override;
+        void returnKeyPressed (int rowNumber) override;
+        SessionsView & parent;
 
         Array<PeekClient::Result::Person> people;
         Array<float> roundTripMs;   // estimated total round trip per person (-1 unknown)
@@ -74,7 +79,13 @@ private:
     String selectedGroupName() const;
     int selectedGroupCount() const;
     void startPeekForSelected();
+
+    // sending a private message to someone found by "Who's here?"
+    void askToMessage (int personRow);
+    void sendMessage (const String & group, const String & toUser, const String & text);
+    String messageSignature() const;   // "— from <your name> (in room ...)" added to messages
     void updateDetails();
+    void updateDetailsSoon();   // updateDetails() after the current click is handled
     String defaultPeekName() const;
 
     SonobusAudioProcessor & processor;
@@ -94,7 +105,8 @@ private:
     std::unique_ptr<Label> peekResultLabel;    // status, e.g. "Checked 2 mins ago:"
     std::unique_ptr<ListBox> peopleListBox;
     std::unique_ptr<Label> peekCreditsLabel;   // ping/location notes and required credits
-    PeopleListModel peopleModel;
+    std::unique_ptr<TextButton> messageButton;
+    PeopleListModel peopleModel { *this };
     String shownPeopleKey;                     // which result the people list currently shows
 
     struct PeekInfo
@@ -108,6 +120,10 @@ private:
     std::map<String, PeekInfo> peekResults;   // by group name, kept while the app runs
     String peekingGroup;                      // group being checked right now
     PeekClient peekClient;
+
+    // last message status per room, shown in place of the "Checked..." line for a while
+    struct MessageStatus { String text; double atMs = 0.0; bool sending = false; };
+    std::map<String, MessageStatus> messageStatus;   // by group name
 
     double shownSinceMs = 0.0;   // when the panel was last shown (to say "Looking..." at first)
     double connectRequestedMs = 0.0; // when we last asked to connect to the server (0 = not yet)

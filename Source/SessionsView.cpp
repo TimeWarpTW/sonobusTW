@@ -12,6 +12,9 @@ namespace {
     const Colour accentColour    (0xff48f773);   // SonobusTW green
 
     const double peekCooldownMs  = 30000.0;      // don't re-check the same room within 30 s
+    const double messageCooldownMs = 10000.0;    // at most one message into the same room per 10 s
+    const double messageStatusShowMs = 12000.0;  // how long "Message delivered" etc. stays shown
+    const int    maxMessageLength  = 500;
 
     String agoText (double sinceMs)
     {
@@ -76,10 +79,12 @@ void SessionsView::GroupsListModel::paintListBoxItem (int rowNumber, Graphics & 
                      Justification::centredLeft, 1);
 }
 
-void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & g, int width, int height, bool)
+void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & g, int width, int height, bool rowIsSelected)
 {
     if (rowNumber < 0 || rowNumber >= people.size()) return;
     const auto & p = people.getReference(rowNumber);
+
+    if (rowIsSelected) g.fillAll(selRowColour);
 
     g.setColour(edgeColour.withAlpha(0.6f));
     g.drawLine(0, height - 0.5f, (float) width, height - 0.5f);
@@ -139,6 +144,21 @@ String SessionsView::PeopleListModel::getNameForRow (int rowNumber)
     return s;
 }
 
+void SessionsView::PeopleListModel::selectedRowsChanged (int)
+{
+    parent.updateDetailsSoon();   // enables the Message button
+}
+
+void SessionsView::PeopleListModel::listBoxItemDoubleClicked (int rowNumber, const MouseEvent &)
+{
+    parent.askToMessage(rowNumber);
+}
+
+void SessionsView::PeopleListModel::returnKeyPressed (int rowNumber)
+{
+    parent.askToMessage(rowNumber);
+}
+
 void SessionsView::GroupsListModel::listBoxItemDoubleClicked (int rowNumber, const MouseEvent &)
 {
     parent.askToJoin(rowNumber);
@@ -151,7 +171,7 @@ void SessionsView::GroupsListModel::returnKeyPressed (int rowNumber)
 
 void SessionsView::GroupsListModel::selectedRowsChanged (int)
 {
-    parent.updateDetails();
+    parent.updateDetailsSoon();
 }
 
 String SessionsView::GroupsListModel::getNameForRow (int rowNumber)
@@ -243,6 +263,11 @@ SessionsView::SessionsView(SonobusAudioProcessor & proc, AooServerConnectionInfo
     peopleListBox->setOutlineThickness(1);
     addChildComponent(peopleListBox.get());
 
+    messageButton = std::make_unique<TextButton>(TRANS("Message...")); 
+    messageButton->setTooltip(TRANS("Send a private chat message to the selected person. Your peek name briefly joins their room to deliver it."));
+    messageButton->onClick = [this]() { askToMessage(peopleListBox->getSelectedRow()); };
+    addChildComponent(messageButton.get());
+
     peekCreditsLabel = std::make_unique<Label>("peekcredits",
         String(CharPointer_UTF8("\xe2\x89\x88 ")) + TRANS("= estimated round trip if you joined (network + audio buffers). Locations are approximate.") + "\n" + GeoLocator::attribution() + "  " + String(CharPointer_UTF8("\xc2\xb7")) + "  " + GeoLocator::flagAttribution());
     peekCreditsLabel->setFont(Font(11.0f));
@@ -295,7 +320,9 @@ void SessionsView::resized()
 
         if (showPeople) {
             peekCreditsLabel->setBounds(details.removeFromBottom(30));
-            peekResultLabel->setBounds(details.removeFromTop(22));
+            auto resultrow = details.removeFromTop(24);
+            messageButton->setBounds(resultrow.removeFromRight(86).reduced(0, 1));
+            peekResultLabel->setBounds(resultrow);
             peopleListBox->setBounds(details.reduced(0, 2));
         } else {
             peekResultLabel->setBounds(details);
@@ -537,6 +564,17 @@ void SessionsView::startPeekForSelected()
     updateDetails();
 }
 
+void SessionsView::updateDetailsSoon()
+{
+    // Called from a list's selection change, which happens in the middle of the
+    // list handling a click. updateDetails() can resize the lists, which may
+    // delete the very row being clicked (crash), so wait until the click is done.
+    Component::SafePointer<SessionsView> safeThis(this);
+    MessageManager::callAsync([safeThis]() {
+        if (safeThis) safeThis->updateDetails();
+    });
+}
+
 void SessionsView::updateDetails()
 {
     const String group = selectedGroupName();
@@ -552,6 +590,7 @@ void SessionsView::updateDetails()
         if (peopleListBox->isVisible()) {
             peopleListBox->setVisible(false);
             peekCreditsLabel->setVisible(false);
+            messageButton->setVisible(false);
             resized();
         }
         return;
@@ -625,6 +664,7 @@ void SessionsView::updateDetails()
             peopleModel.roundTripMs.add(estimateRoundTrip(person));
         }
         peopleListBox->updateContent();
+        peopleListBox->deselectAllRows();
         peopleListBox->scrollToEnsureRowIsOnscreen(0);
         peopleListBox->repaint();
         shownPeopleKey = peopleKey;
@@ -634,8 +674,20 @@ void SessionsView::updateDetails()
     if (showPeople != peopleListBox->isVisible()) {
         peopleListBox->setVisible(showPeople);
         peekCreditsLabel->setVisible(showPeople);
+        messageButton->setVisible(showPeople);
         resized();
     }
+
+    // message status for this room replaces the "Checked..." line for a while
+    auto ms = messageStatus.find(group);
+    const bool msgRecent = ms != messageStatus.end()
+                           && (ms->second.sending || now - ms->second.atMs < messageStatusShowMs);
+    if (msgRecent) {
+        peekResultLabel->setText(ms->second.text, dontSendNotification);
+    }
+    const bool msgCooling = ms != messageStatus.end() && !ms->second.sending && now - ms->second.atMs < messageCooldownMs;
+    messageButton->setEnabled(showPeople && peopleListBox->getSelectedRow() >= 0
+                              && !peekClient.isBusy() && !msgCooling);
 }
 
 float SessionsView::estimateRoundTrip (const PeekClient::Result::Person & p) const
@@ -665,4 +717,93 @@ float SessionsView::estimateRoundTrip (const PeekClient::Result::Person & p) con
     const double theirJitter = p.remoteJitterMs >= 0.0f ? p.remoteJitterMs : myJitterMs;
 
     return (float) (p.pingMs + theirIn + theirOut + theirJitter + myJitterMs + sendCodecMs + recvCodecMs);
+}
+
+//==============================================================================
+// private messages to someone in another room
+
+String SessionsView::messageSignature() const
+{
+    String me = processor.isConnectedToServer() ? processor.getCurrentUsername().trim() : String();
+    if (me.isEmpty()) me = connectionInfo.userName.trim();
+    const String myroom = processor.isConnectedToServer() ? processor.getCurrentJoinedGroup() : String();
+
+    String sig = String(CharPointer_UTF8("\n\xe2\x80\x94 ")) + TRANS("from ") + (me.isNotEmpty() ? me : String("a SonobusTW user"));
+    if (myroom.isNotEmpty()) sig << " " << TRANS("in room") << " \"" << myroom << "\"";
+    sig << " " << TRANS("(sent from outside your room, replies won't reach me)");
+    return sig;
+}
+
+void SessionsView::askToMessage (int personRow)
+{
+    const String group = selectedGroupName();
+    if (group.isEmpty() || personRow < 0 || personRow >= peopleModel.people.size()) return;
+    if (peekClient.isBusy() || !messageButton->isEnabled()) return;
+
+    const String toUser = peopleModel.people.getReference(personRow).name;
+
+    String peekname = peekNameEditor->getText().trim();
+    if (peekname.isEmpty()) peekname = defaultPeekName();
+
+    auto * aw = new AlertWindow(TRANS("Message ") + toUser,
+                                TRANS("Sends a private chat message to ") + toUser + TRANS(" in \"") + group + "\". "
+                                + TRANS("Your peek name (") + peekname + TRANS(") briefly joins their room to deliver it, so others there see it join and leave. ")
+                                + TRANS("Your name and room are added at the end. They can't reply to you unless you're in the same room."),
+                                MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor("msg", "", TRANS("Message:"));
+    if (auto * ed = aw->getTextEditor("msg")) {
+        ed->setInputRestrictions(maxMessageLength);
+    }
+    aw->addButton(TRANS("Send"), 1, KeyPress(KeyPress::returnKey));
+    aw->addButton(TRANS("Cancel"), 0, KeyPress(KeyPress::escapeKey));
+
+    Component::SafePointer<SessionsView> safeThis (this);
+    aw->enterModalState(true, ModalCallbackFunction::create([safeThis, aw, group, toUser] (int result) {
+        if (result != 1 || safeThis == nullptr) return;
+        const String text = aw->getTextEditorContents("msg").trim();
+        if (text.isNotEmpty()) {
+            safeThis->sendMessage(group, toUser, text);
+        }
+    }), true);   // the window deletes itself after this callback
+}
+
+void SessionsView::sendMessage (const String & group, const String & toUser, const String & text)
+{
+    if (peekClient.isBusy()) return;
+
+    String peekname = peekNameEditor->getText().trim();
+    if (peekname.isEmpty()) {
+        peekname = defaultPeekName();
+        peekNameEditor->setText(peekname, false);
+    }
+
+    const String host = connectionInfo.serverHost.isNotEmpty() ? connectionInfo.serverHost : String(DEFAULT_SERVER_HOST);
+    const int port    = connectionInfo.serverPort > 0 ? connectionInfo.serverPort : DEFAULT_SERVER_PORT;
+
+    Component::SafePointer<SessionsView> safeThis(this);
+
+    const bool started = peekClient.startMessage(host, port, peekname, group, toUser, text + messageSignature(),
+        [safeThis, group, toUser](const PeekClient::Result & res) {
+            if (!safeThis) return;
+            auto & st = safeThis->messageStatus[group];
+            st.sending = false;
+            st.atMs = Time::getMillisecondCounterHiRes();
+            if (res.success && res.messageSent) {
+                st.text = String(CharPointer_UTF8("\xe2\x9c\x93 ")) + TRANS("Message delivered to ") + toUser;
+            } else {
+                st.text = TRANS("Couldn't send: ") + res.error;
+            }
+            safeThis->updateDetails();
+        });
+
+    auto & st = messageStatus[group];
+    st.atMs = Time::getMillisecondCounterHiRes();
+    if (started) {
+        st.sending = true;
+        st.text = TRANS("Sending to ") + toUser + "...";
+    } else {
+        st.sending = false;
+        st.text = TRANS("Couldn't send right now, try again in a moment.");
+    }
+    updateDetails();
 }
