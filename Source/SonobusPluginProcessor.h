@@ -322,6 +322,9 @@ public:
     void setPeekName(const String & name) { mState.state.setProperty("twPeekName", name.trim(), nullptr); }
     String getPeekName() const { return mState.state.getProperty("twPeekName", "").toString(); }
 
+    // SonobusTW: the jitter buffer new connections start with (ms), for round-trip estimates
+    float getDefaultJitterBufferMs() const { return (float) (mBufferTime.get() * 1000.0); }
+
     // peer stuff
     
     EndpointState * findOrAddEndpoint(const String & host, int port);

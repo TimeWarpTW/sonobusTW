@@ -58,7 +58,11 @@ private:
         String getNameForRow (int rowNumber) override;
 
         Array<PeekClient::Result::Person> people;
+        Array<float> roundTripMs;   // estimated total round trip per person (-1 unknown)
     };
+
+    // estimated total round trip (ms) if you joined, SonoBus-style; -1 if unknown
+    float estimateRoundTrip (const PeekClient::Result::Person & p) const;
 
     void askToJoin (int rowNumber);
     void updateStatusText();

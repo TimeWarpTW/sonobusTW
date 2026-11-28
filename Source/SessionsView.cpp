@@ -100,15 +100,15 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
         g.drawRect(flagRect, 1.0f);
     }
 
-    // ping on the right of the first line
-    String ping;
-    if (p.pingMs < 0.0f)      ping = TRANS("no reply");
-    else if (p.pingMs < 1.0f) ping = "<1 ms";
-    else                      ping = String((int) std::lround(p.pingMs)) + " ms";
-    g.setFont(Font(13.0f));
-    g.setColour(Colours::whitesmoke.withAlpha(0.7f));
-    const int pingW = 62;
-    g.drawText(ping, width - pingW - pad, 0, pingW, line1, Justification::centredRight, false);
+    // estimated total round trip on the right of the first line, e.g. "≈ 52 ms"
+    const float rtt = rowNumber < roundTripMs.size() ? roundTripMs[rowNumber] : -1.0f;
+    String total;
+    if (rtt < 0.0f) total = TRANS("no reply");
+    else            total = String(CharPointer_UTF8("\xe2\x89\x88 ")) + String((int) std::lround(rtt)) + " ms";
+    g.setFont(Font(14.0f, Font::bold));
+    g.setColour(Colours::whitesmoke.withAlpha(0.85f));
+    const int pingW = 70;
+    g.drawText(total, width - pingW - pad, 0, pingW, line1, Justification::centredRight, false);
 
     // name
     const int textX = pad + flagW + 6;
@@ -116,11 +116,15 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
     g.setColour(Colours::whitesmoke);
     g.drawFittedText(p.name, textX, 0, width - textX - pingW - pad - 4, line1, Justification::centredLeft, 1, 0.85f);
 
-    // location on the second line
+    // location and plain network ping on the second line, e.g. "US (Ohio) · ping 24 ms"
+    String line2 = p.location.isNotEmpty() ? p.location : TRANS("Location unknown");
+    if (p.pingMs >= 0.0f) {
+        line2 << "  " << String(CharPointer_UTF8("\xc2\xb7")) << "  " << TRANS("ping ")
+              << (p.pingMs < 1.0f ? String("<1") : String((int) std::lround(p.pingMs))) << " ms";
+    }
     g.setFont(Font(12.0f));
     g.setColour(Colours::whitesmoke.withAlpha(0.55f));
-    g.drawFittedText(p.location.isNotEmpty() ? p.location : TRANS("Location unknown"),
-                     textX, line1 - 2, width - textX - pad, height - line1, Justification::centredLeft, 1, 0.85f);
+    g.drawFittedText(line2, textX, line1 - 2, width - textX - pad, height - line1, Justification::centredLeft, 1, 0.85f);
 }
 
 String SessionsView::PeopleListModel::getNameForRow (int rowNumber)
@@ -128,7 +132,9 @@ String SessionsView::PeopleListModel::getNameForRow (int rowNumber)
     if (rowNumber < 0 || rowNumber >= people.size()) return {};
     const auto & p = people.getReference(rowNumber);
     String s = p.name;
-    if (p.pingMs >= 0.0f) s << ", " << (int) std::lround(p.pingMs) << " ms";
+    const float rtt = rowNumber < roundTripMs.size() ? roundTripMs[rowNumber] : -1.0f;
+    if (rtt >= 0.0f) s << ", " << TRANS("about ") << (int) std::lround(rtt) << TRANS(" ms round trip");
+    if (p.pingMs >= 0.0f) s << ", " << TRANS("ping ") << (int) std::lround(p.pingMs) << " ms";
     if (p.location.isNotEmpty()) s << ", " << p.location;
     return s;
 }
@@ -238,7 +244,7 @@ SessionsView::SessionsView(SonobusAudioProcessor & proc, AooServerConnectionInfo
     addChildComponent(peopleListBox.get());
 
     peekCreditsLabel = std::make_unique<Label>("peekcredits",
-        TRANS("Ping is from you. Locations are approximate.") + "\n" + GeoLocator::attribution() + "  " + String(CharPointer_UTF8("\xc2\xb7")) + "  " + GeoLocator::flagAttribution());
+        String(CharPointer_UTF8("\xe2\x89\x88 ")) + TRANS("= estimated round trip if you joined (network + audio buffers). Locations are approximate.") + "\n" + GeoLocator::attribution() + "  " + String(CharPointer_UTF8("\xc2\xb7")) + "  " + GeoLocator::flagAttribution());
     peekCreditsLabel->setFont(Font(11.0f));
     peekCreditsLabel->setJustificationType(Justification::topLeft);
     peekCreditsLabel->setColour(Label::textColourId, Colours::whitesmoke.withAlpha(0.45f));
@@ -592,6 +598,10 @@ void SessionsView::updateDetails()
     // the scrolling list of people (only rebuilt when the result changes)
     if (showPeople && peopleKey != shownPeopleKey) {
         peopleModel.people = peopleForList;
+        peopleModel.roundTripMs.clearQuick();
+        for (auto & person : peopleForList) {
+            peopleModel.roundTripMs.add(estimateRoundTrip(person));
+        }
         peopleListBox->updateContent();
         peopleListBox->scrollToEnsureRowIsOnscreen(0);
         peopleListBox->repaint();
@@ -604,4 +614,33 @@ void SessionsView::updateDetails()
         peekCreditsLabel->setVisible(showPeople);
         resized();
     }
+}
+
+float SessionsView::estimateRoundTrip (const PeekClient::Result::Person & p) const
+{
+    // Same idea as SonoBus's own latency estimate for a connected person:
+    //   round trip = ping + their input + their output latency
+    //              + their jitter buffer (for you) + your jitter buffer (for them)
+    //              + codec delay each way (Opus adds about 2.5 ms)
+    // You aren't connected to them yet, so your default jitter buffer is used.
+    if (p.pingMs < 0.0f) return -1.0f;
+
+    const double sr         = processor.getSampleRate() > 0.0 ? processor.getSampleRate() : 48000.0;
+    const double blockMs    = 1000.0 * processor.getCurrSamplesPerBlock() / sr;
+    const double myJitterMs = jmax((double) processor.getDefaultJitterBufferMs(), blockMs);
+
+    double sendCodecMs = 0.0;
+    SonobusAudioProcessor::AudioCodecFormatInfo fmt;
+    if (processor.getAudioCodeFormatInfo(processor.getDefaultAudioCodecFormat(), fmt)
+        && fmt.codec == SonobusAudioProcessor::CodecOpus) {
+        sendCodecMs = 2.5;
+    }
+    const double recvCodecMs = 2.5; // most people use SonoBus's default (Opus)
+
+    // if their app didn't report its settings, assume settings like yours
+    const double theirIn     = p.remoteInLatMs  >= 0.0f ? p.remoteInLatMs  : blockMs;
+    const double theirOut    = p.remoteOutLatMs >= 0.0f ? p.remoteOutLatMs : blockMs;
+    const double theirJitter = p.remoteJitterMs >= 0.0f ? p.remoteJitterMs : myJitterMs;
+
+    return (float) (p.pingMs + theirIn + theirOut + theirJitter + myJitterMs + sendCodecMs + recvCodecMs);
 }
