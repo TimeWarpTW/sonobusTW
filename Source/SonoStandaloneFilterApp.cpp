@@ -147,6 +147,9 @@ public:
     float testJamVolunteer = 0.0f; // SonobusTW test option --test-jam-volunteer <ms>
     bool twTestCopy = false;  // SonobusTW: started with a test option (own settings file, no crash check)
     String testAudioDevice;   // SonobusTW test option --test-audio <device name> (one device for in + out)
+    String testLead;          // SonobusTW test option --test-lead <name> [--test-lead-max <ms>] [--test-lead-cover]
+    float testLeadMax = -1.0f;
+    bool testLeadCover = false;
     String testInstruments;   // SonobusTW test option --test-inst <first>[,<second>] (not saved by test copies killed with TERM)
     bool doImmediateQuit = false;
     bool doHeadless = false;
@@ -528,6 +531,18 @@ public:
                 std::cout << std::unitbuf;
             }
         }
+        if (arglist.containsOption("--test-lead")) {
+            const int idx = arglist.indexOfOption("--test-lead");
+            testLead = arglist.getValueForOption("--test-lead").trim();
+            if (testLead.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) testLead = arglist[idx + 1].text.trim();
+        }
+        if (arglist.containsOption("--test-lead-max")) {
+            const int idx = arglist.indexOfOption("--test-lead-max");
+            String v = arglist.getValueForOption("--test-lead-max").trim();
+            if (v.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) v = arglist[idx + 1].text.trim();
+            testLeadMax = v.getFloatValue();
+        }
+        if (arglist.containsOption("--test-lead-cover")) testLeadCover = true;
         if (arglist.containsOption("--test-inst")) {
             const int idx = arglist.indexOfOption("--test-inst");
             testInstruments = arglist.getValueForOption("--test-inst").trim();
@@ -665,6 +680,37 @@ public:
                                     proc->setJamulusSelection(SonobusAudioProcessor::JamSelVirtual, {}, 0.0f);
                             };
                             Timer::callAfterDelay(15000, [tryStart] { (*tryStart)(); });
+                        }
+
+                        if (testLead.isNotEmpty()) {
+                            auto * proc = sonoproc;
+                            const String lead = testLead;
+                            if (testLeadMax >= 0.0f) proc->setLeaderMaxCushionMs(testLeadMax);
+                            proc->setLeaderCoversLeader(testLeadCover);
+                            auto dumpLead = [proc](const char * when) {
+                                const auto st = proc->getLeaderStatus();
+                                SonoAudio::DelayParams d; proc->getInputMonitorDelayParams(0, d);
+                                std::cout << "[" << when << "] lead " << proc->getLeaderName() << " here " << (int) st.leaderHere
+                                          << ", leader->me " << st.leaderToYouMs << ", cushion " << st.cushionMs << " (need " << st.neededMs << ")"
+                                          << ", I hear myself after " << st.selfMs << ", monitor delay " << (d.enabled ? String(d.delayTimeMs, 1) : String("off")) << std::endl;
+                                for (auto & m : st.misses) std::cout << "   miss " << m.name << " late " << m.lateMs << (m.unknown ? " (unknown)" : "") << std::endl;
+                                for (int i = 0; i < proc->getNumberRemotePeers(); ++i) {
+                                    const String n = proc->getRemotePeerUserName(i);
+                                    SonobusAudioProcessor::LatencyInfo li; proc->getRemotePeerLatencyInfo(i, li);
+                                    std::cout << "   " << n << ": buffer " << proc->getRemotePeerBufferTime(i) << ", send delay " << proc->getRemotePeerSendDelay(i)
+                                              << ", in " << li.incomingMs << ", out " << li.outgoingMs
+                                              << ", path me->them " << proc->getTwDirectedPath({}, n) << ", them->me " << proc->getTwDirectedPath(n, {}) << std::endl;
+                                }
+                            };
+                            Timer::callAfterDelay(20000, [proc, lead, dumpLead] {
+                                dumpLead("before");
+                                String summary;
+                                const bool ok = proc->startLeaderMode(lead, summary);
+                                std::cout << "Leader mode " << (ok ? "ON: " : "not started: ") << summary << std::endl;
+                            });
+                            Timer::callAfterDelay(32000, [dumpLead] { dumpLead("12 s later"); });
+                            Timer::callAfterDelay(42000, [dumpLead] { dumpLead("22 s later"); });
+                            Timer::callAfterDelay(50000, [proc, dumpLead] { proc->stopLeaderMode(); dumpLead("off again"); });
                         }
 
                         if (testJamulus) {

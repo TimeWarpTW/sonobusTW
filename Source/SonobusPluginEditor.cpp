@@ -291,6 +291,154 @@ namespace {
     };
 }
 
+namespace {
+    // The LEADER pop-up: pick who to follow, Max cushion, "leader hears me in time too",
+    // what's going on, and Stop following.
+    class LeaderPanel : public Component, private Timer
+    {
+    public:
+        LeaderPanel (SonobusAudioProcessor & p, std::function<void()> changed) : proc(p), onChanged(std::move(changed))
+        {
+            title.setText(TRANS("Follow a leader: stand right next to them"), dontSendNotification);
+            title.setFont(Font(15.0f, Font::bold));
+            addAndMakeVisible(title);
+            help.setText(TRANS("Pick a person. You hear yourself as late as their sound reaches you, so lining up with them makes you play ahead - and everyone else hears you right with them."), dontSendNotification);
+            help.setFont(Font(13.0f));
+            help.setJustificationType(Justification::topLeft);
+            addAndMakeVisible(help);
+
+            maxLabel.setText(TRANS("Max cushion (extra play-ahead):"), dontSendNotification);
+            maxLabel.setFont(Font(13.0f));
+            addAndMakeVisible(maxLabel);
+            maxSlider.setSliderStyle(Slider::LinearHorizontal);
+            maxSlider.setTextBoxStyle(Slider::TextBoxRight, false, 60, 20);
+            maxSlider.setRange(0.0, 100.0, 1.0);
+            maxSlider.setTextValueSuffix(" ms");
+            maxSlider.setValue(proc.getLeaderMaxCushionMs(), dontSendNotification);
+            maxSlider.onDragEnd = [this] { proc.setLeaderMaxCushionMs((float) maxSlider.getValue()); refresh(); };
+            maxSlider.onValueChange = [this] { if (!maxSlider.isMouseButtonDown()) { proc.setLeaderMaxCushionMs((float) maxSlider.getValue()); refresh(); } };
+            addAndMakeVisible(maxSlider);
+
+            coverLeader.setButtonText(TRANS("Leader hears me in time too"));
+            coverLeader.setToggleState(proc.getLeaderCoversLeader(), dontSendNotification);
+            coverLeader.onClick = [this] { proc.setLeaderCoversLeader(coverLeader.getToggleState()); refresh(); };
+            addAndMakeVisible(coverLeader);
+
+            status.setFont(Font(13.0f));
+            status.setJustificationType(Justification::topLeft);
+            status.setColour(Label::textColourId, Colours::whitesmoke);
+            addAndMakeVisible(status);
+
+            stopButton.setButtonText(TRANS("Stop following"));
+            stopButton.onClick = [this] { proc.stopLeaderMode(); lastSummary.clear(); refresh(); if (onChanged) onChanged(); };
+            addAndMakeVisible(stopButton);
+
+            rebuildPeople();
+            refresh();
+            startTimer(700);
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced(10);
+            title.setBounds(r.removeFromTop(22));
+            help.setBounds(r.removeFromTop(48));
+            for (auto * b : peopleButtons) { b->setBounds(r.removeFromTop(28).reduced(0, 2)); }
+            if (peopleButtons.isEmpty()) r.removeFromTop(4);
+            r.removeFromTop(6);
+            maxLabel.setBounds(r.removeFromTop(20));
+            maxSlider.setBounds(r.removeFromTop(26));
+            coverLeader.setBounds(r.removeFromTop(26));
+            stopButton.setBounds(r.removeFromBottom(30).removeFromRight(150).reduced(0, 2));
+            r.removeFromTop(4);
+            status.setBounds(r);
+        }
+
+    private:
+        StringArray currentPeople() const
+        {
+            StringArray names;
+            for (int i = 0; i < proc.getNumberRemotePeers(); ++i) {
+                const String n = proc.getRemotePeerUserName(i);
+                if (n.isNotEmpty() && proc.getRemotePeerConnected(i)) names.add(n);
+            }
+            return names;
+        }
+        void rebuildPeople()
+        {
+            peopleButtons.clear();
+            shownPeople = currentPeople();
+            for (auto & n : shownPeople) {
+                auto * b = peopleButtons.add(new TextButton(n));
+                b->setClickingTogglesState(false);
+                b->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
+                b->setColour(TextButton::textColourOnId, Colours::black);
+                b->onClick = [this, n] {
+                    String summary;
+                    proc.startLeaderMode(n, summary);
+                    lastSummary = summary;
+                    refresh();
+                    if (onChanged) onChanged();
+                };
+                addAndMakeVisible(b);
+            }
+            if (shownPeople.isEmpty()) {
+                auto * b = peopleButtons.add(new TextButton(TRANS("(nobody else in the room)")));
+                b->setEnabled(false);
+                addAndMakeVisible(b);
+            }
+            setSize(380, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 20 + 26 + 26 + 4 + 110 + 30 + 10);
+            resized();
+        }
+        void timerCallback() override
+        {
+            if (currentPeople() != shownPeople) rebuildPeople();
+            refresh();
+        }
+        void refresh()
+        {
+            const bool active = proc.isLeaderModeActive();
+            const String leader = proc.getLeaderName();
+            for (auto * b : peopleButtons) b->setToggleState(active && b->getButtonText() == leader, dontSendNotification);
+            stopButton.setEnabled(active);
+            String t;
+            if (!active) {
+                t = lastSummary.isNotEmpty() ? lastSummary : TRANS("Not following anyone.");
+            } else {
+                const auto st = proc.getLeaderStatus();
+                if (!st.leaderHere) t << leader << TRANS(" isn't in the room right now - your settings stay as they are.");
+                else {
+                    t << TRANS("Following ") << leader << ". " << TRANS("Their sound reaches you after ") << (int) std::lround(st.leaderToYouMs) << " ms.\n"
+                      << TRANS("Cushion ") << (int) st.cushionMs << " ms"
+                      << (st.neededMs > st.cushionMs + 0.5f ? " (" + TRANS("would need ") + String((int) st.neededMs) + " ms)" : String())
+                      << TRANS(": you hear yourself after ") << (int) std::lround(st.selfMs) << " ms.\n";
+                    if (st.misses.isEmpty()) t << TRANS("Everyone hears you right with ") << leader << ".";
+                    else {
+                        StringArray parts;
+                        for (auto & m : st.misses) {
+                            if (m.unknown) parts.add(m.name + TRANS(": unknown (needs SonobusTW 66+ on their side or the leader's)"));
+                            else if (m.isLeader) parts.add(m.name + TRANS(" hears you ") + String((int) std::lround(m.lateMs)) + TRANS(" ms after herself"));
+                            else parts.add(m.name + TRANS(" hears you ") + String((int) std::lround(m.lateMs)) + TRANS(" ms after ") + leader);
+                        }
+                        t << TRANS("Not fully in time: ") << parts.joinIntoString("; ") << ".";
+                    }
+                }
+            }
+            status.setText(t, dontSendNotification);
+        }
+
+        SonobusAudioProcessor & proc;
+        std::function<void()> onChanged;
+        Label title, help, maxLabel, status;
+        Slider maxSlider;
+        ToggleButton coverLeader;
+        TextButton stopButton;
+        OwnedArray<TextButton> peopleButtons;
+        StringArray shownPeople;
+        String lastSummary;
+    };
+}
+
 SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor& p)
     : AudioProcessorEditor (&p), processor (p),  sonoLookAndFeel(p.getUseUniversalFont()), sonoSliderLNF(13), smallLNF(14), teensyLNF(11), panSliderLNF(12)
 {
@@ -494,6 +642,15 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mJamulusButton->setColour(TextButton::textColourOnId, Colours::black);
     mJamulusButton->setTooltip(TRANS("Jamulus Mode: you hear everyone, including yourself, with the same delay, and everyone hears you with that delay too - like playing through a Jamulus server. Turn off your audio interface's direct monitoring while it's on."));
     mJamulusButton->onClick = [this]() { toggleJamulusMode(); };
+
+    mLeaderButton = std::make_unique<TextButton>("leader");
+    mLeaderButton->setButtonText(TRANS("LEADER"));
+    mLeaderButton->setTitle(TRANS("Leader mode"));
+    mLeaderButton->setLookAndFeel(&smallLNF);
+    mLeaderButton->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
+    mLeaderButton->setColour(TextButton::textColourOnId, Colours::black);
+    mLeaderButton->setTooltip(TRANS("Leader: pick someone to follow - you hear yourself as late as their sound reaches you (so you play ahead), and everyone else hears you right with them."));
+    mLeaderButton->onClick = [this]() { showLeaderPanel(); };
 
     mJamulusMenuButton = std::make_unique<TextButton>(CharPointer_UTF8("\xe2\x96\xbe"));   // small down arrow
     mJamulusMenuButton->setTitle(TRANS("Jamulus Mode delay set by"));
@@ -1280,6 +1437,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mTopLevelContainer->addAndMakeVisible(mInSoloButton.get());
     mTopLevelContainer->addAndMakeVisible(mJamulusButton.get());
     mTopLevelContainer->addChildComponent(mJamulusMenuButton.get());
+    mTopLevelContainer->addAndMakeVisible(mLeaderButton.get());
     //addAndMakeVisible(mMonDelayButton.get());
 
     mTopLevelContainer->addAndMakeVisible(mPatchbayButton.get());
@@ -1970,6 +2128,15 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
 {
     if (timerid == PeriodicUpdateTimerId) {
 
+        // SonobusTW: every 2 s share our connection times, and re-check Leader mode
+        {
+            const double now = Time::getMillisecondCounterHiRes();
+            if (now >= mTwPathsAtMs) {
+                mTwPathsAtMs = now + 2000.0;
+                processor.updateTwPaths();
+                if (processor.isLeaderModeActive()) { processor.updateLeaderMode(); updateLeaderButton(); }
+            }
+        }
         // SonobusTW Jamulus Mode: every 2 s, re-check everyone (people joining/leaving,
         // others turning Jamulus Mode on/off) and adjust only what changed
         if (processor.isJamulusModeActive()) {
@@ -3021,11 +3188,35 @@ void SonobusAudioProcessorEditor::toggleJamulusMode()
         summary = TRANS("Jamulus Mode off: your previous settings are back.");
     }
     else if (processor.startJamulusMode(summary)) {
+        updateLeaderButton();   // (Jamulus Mode turns Leader mode off)
         mJamRemeasureAtMs = Time::getMillisecondCounterHiRes() + 2000.0;
         summary << "\n\n" << TRANS("Turn off your audio interface's direct monitoring, so you only hear yourself through SonobusTW.");
     }
     updateJamulusButton();
     showPopTip(summary, 9000, mJamulusButton.get(), 320);
+}
+
+void SonobusAudioProcessorEditor::updateLeaderButton()
+{
+    if (!mLeaderButton) return;
+    const bool on = processor.isLeaderModeActive();
+    const String text = on ? TRANS("LEAD: ") + processor.getLeaderName() : TRANS("LEADER");
+    const bool widthChanged = mLeaderButton->getToggleState() != on;
+    mLeaderButton->setToggleState(on, dontSendNotification);
+    if (mLeaderButton->getButtonText() != text) mLeaderButton->setButtonText(text);
+    if (widthChanged) resized();
+}
+
+void SonobusAudioProcessorEditor::showLeaderPanel()
+{
+    Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+    auto panel = std::make_unique<LeaderPanel>(processor, [safeThis] {
+        if (!safeThis) return;
+        safeThis->updateLeaderButton();
+        safeThis->updateJamulusButton();   // (Leader mode turns Jamulus Mode off)
+        safeThis->resized();
+    });
+    CallOutBox::launchAsynchronously(std::move(panel), mLeaderButton->getScreenBounds(), nullptr);
 }
 
 void SonobusAudioProcessorEditor::updateJamulusButton()
@@ -4425,6 +4616,10 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
                 processor.stopJamulusMode();
                 updateJamulusButton();
             }
+            if (processor.isLeaderModeActive()) {
+                processor.stopLeaderMode();
+                updateLeaderButton();
+            }
             String statstr;
             if (ev.success) {
                 statstr = TRANS("Disconnected from server");
@@ -5232,6 +5427,8 @@ void SonobusAudioProcessorEditor::updateLayout()
     inputButtonBox.items.add(FlexItem(jamOffArmed ? 170 : mutew + 26, minitemheight, *mJamulusButton).withMargin(0).withFlex(0) );
     if (mJamulusMenuButton->isVisible())
         inputButtonBox.items.add(FlexItem(20, minitemheight, *mJamulusMenuButton).withMargin(0).withFlex(0) );
+    inputButtonBox.items.add(FlexItem(3, 4));
+    inputButtonBox.items.add(FlexItem(processor.isLeaderModeActive() ? 110 : mutew + 22, minitemheight, *mLeaderButton).withMargin(0).withFlex(0) );
     inputButtonBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0.2));
     //inputButtonBox.items.add(FlexItem(mutew, minitemheight, *mMonDelayButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(3, 4));

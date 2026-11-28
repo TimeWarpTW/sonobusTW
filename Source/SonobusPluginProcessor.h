@@ -387,12 +387,36 @@ public:
     int64 getTwJoinMs() const { return mTwJoinMs; }
     String getJamulusHub() const { return mJamHub; }                 // who is the server/hub now ("" = none)
     bool getJamulusVirtualServer() const { return mJamVirtual; }     // a virtual server in the middle is in use
+
+    // ---- SonobusTW Leader mode ("stand right next to the leader") -----------------------
+    // You hear yourself after the leader's delay to you (+ a cushion), so lining up with the
+    // leader makes you play ahead; everyone else hears you when they hear the leader (Send
+    // Delay), and you hear the others the way the leader hears them. Can't be on together
+    // with Jamulus Mode. See SonobusTWLeader.cpp.
+    bool startLeaderMode (const String & leaderName, String & summary);
+    void stopLeaderMode();
+    void updateLeaderMode();                       // re-check (every 2 s)
+    bool isLeaderModeActive() const { return mLeadActive; }
+    String getLeaderName() const { return mLeadName; }
+    struct LeadMiss { String name; float lateMs = 0.0f; bool unknown = false; bool isLeader = false; };
+    struct LeadStatus { bool active = false; bool leaderHere = false; float cushionMs = 0.0f; float neededMs = 0.0f;
+                        float selfMs = 0.0f; float leaderToYouMs = 0.0f; Array<LeadMiss> misses; };
+    LeadStatus getLeaderStatus() const;
+    void setLeaderMaxCushionMs (float ms);
+    float getLeaderMaxCushionMs() const { return (float) (double) mState.state.getProperty("twLeadMaxCushion", 20.0); }
+    void setLeaderCoversLeader (bool yes);
+    bool getLeaderCoversLeader() const { return (bool) mState.state.getProperty("twLeadCoverLeader", false); }
+    // everyone (SonobusTW 66+) shares how long sound takes to and from each person ("twjd")
+    void updateTwPaths();
+    // ms from one person playing to another hearing (names; "" = you); < 0 = unknown
+    float getTwDirectedPath (const String & from, const String & to) const;
     String getJamulusDefaultHub() const { return mJamDefaultHub; }   // who joined the room first (among Jamulus Mode users)
     String getJamulusSelectionNote() const { return mJamSelNote; }   // e.g. "Ana left - back to automatic"
 
     // what another person picked (SonobusTW users only; empty if none / unknown)
     bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
-    double getRemotePeerJoinMs(int index) const;   // SonobusTW: when they joined the room (0 = unknown)
+    double getRemotePeerJoinMs(int index) const;
+    var getRemotePeerDirPaths(int index) const;      // SonobusTW 66+: { name: [in, out] }   // SonobusTW: when they joined the room (0 = unknown)
 
     // SonobusTW: the jitter buffer new connections start with (ms), for round-trip estimates
     float getDefaultJitterBufferMs() const { return (float) (mBufferTime.get() * 1000.0); }
@@ -989,6 +1013,13 @@ private:
     String mJamSelNote;
     String mJamHub, mJamDefaultHub, mJamHubPrev;
     bool mJamVirtual = false, mJamVirtualPrev = false;
+    void saveJamOriginals();       // remember your monitor settings (Jamulus Mode / Leader mode)
+    void restoreJamOriginals();    // put back everything remembered
+    void applyLeaderMode (bool force, String * summary);
+    bool mLeadActive = false;
+    String mLeadName;
+    LeadStatus mLeadStatus;
+    var mTwDirPaths;               // { name: [in, out] } ms, what we measure; sent as "twjd"
     int64 mTwJoinMs = 0;            // when we joined the current room (wall clock, sent as "twjoin")
     float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)
     int   mJamSharedCount = 0;

@@ -367,6 +367,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/IdentityPicker.cpp
         Source/IdentityPicker.h
         Source/SonobusTWJamulus.cpp
+        Source/SonobusTWLeader.cpp
         Source/PeekClient.cpp
         Source/PeekClient.h
         Source/SessionsView.cpp

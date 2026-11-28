@@ -96,17 +96,9 @@ bool SonobusAudioProcessor::startJamulusMode (String & summary)
 {
     if (mJamActive) stopJamulusMode();   // pressing again re-measures from scratch
 
+    if (mLeadActive) stopLeaderMode();   // the two modes change the same settings
     // remember your own monitor settings, then hear yourself through the app
-    mJamPeerOrig.clear();
-    mJamInputMonOrig.clearQuick();
-    for (int g = 0; g < getInputGroupCount(); ++g) {
-        SonoAudio::DelayParams d;
-        getInputMonitorDelayParams(g, d);
-        mJamInputMonOrig.add(d);
-    }
-    getMetronomeMonitorDelayParams(mJamMetMonOrig);
-    getFilePlaybackMonitorDelayParams(mJamFileMonOrig);
-    mJamDryOrig = mState.getRawParameterValue(paramDry)->load();
+    saveJamOriginals();
 
     mJamActive = true;
     mJamMyNeedMs = 0.0f;
@@ -508,10 +500,22 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
     }
 }
 
-void SonobusAudioProcessor::stopJamulusMode()
+void SonobusAudioProcessor::saveJamOriginals()
 {
-    if (!mJamActive) return;
+    mJamPeerOrig.clear();   // people are remembered the first time they're adjusted
+    mJamInputMonOrig.clearQuick();
+    for (int g = 0; g < getInputGroupCount(); ++g) {
+        SonoAudio::DelayParams d;
+        getInputMonitorDelayParams(g, d);
+        mJamInputMonOrig.add(d);
+    }
+    getMetronomeMonitorDelayParams(mJamMetMonOrig);
+    getFilePlaybackMonitorDelayParams(mJamFileMonOrig);
+    mJamDryOrig = mState.getRawParameterValue(paramDry)->load();
+}
 
+void SonobusAudioProcessor::restoreJamOriginals()
+{
     // people: put back buffer, auto-resize and Send Delay
     const int numPeers = getNumberRemotePeers();
     std::map<String, JamPeerOrig> remaining = mJamPeerOrig;
@@ -544,6 +548,14 @@ void SonobusAudioProcessor::stopJamulusMode()
 
     mJamPeerOrig.clear();
     mJamInputMonOrig.clearQuick();
+    mState.state.removeProperty(jamMarkerKey, nullptr);
+}
+
+void SonobusAudioProcessor::stopJamulusMode()
+{
+    if (!mJamActive) return;
+
+    restoreJamOriginals();
     mJamActive = false;
     mJamTargetMs = 0.0f;
     mJamMyNeedMs = 0.0f;
@@ -641,7 +653,7 @@ void SonobusAudioProcessor::saveJamulusMarker()
 
 void SonobusAudioProcessor::restoreJamulusLeftoversFromState()
 {
-    if (mJamActive) return;   // only for a mode left on when the app was quit
+    if (mJamActive || mLeadActive) return;   // only for a mode left on when the app was quit
     const String json = mState.state.getProperty(jamMarkerKey, "").toString();
     if (json.isEmpty()) return;
     mState.state.removeProperty(jamMarkerKey, nullptr);

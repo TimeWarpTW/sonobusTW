@@ -105,6 +105,23 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   versions don't know about the server choice).
   IMPORTANT: turn off your audio interface's direct monitoring while
   it's on, or you'll hear yourself twice. Others don't need SonobusTW.
+- Leader (LEADER button, next to JAMULUS): "stand right next to" a
+  person you pick. Click it, then click a name. You hear yourself as late
+  as that person's sound reaches you, so lining up with them makes you
+  play ahead - and everyone else hears you right when they hear the
+  leader (SonobusTW adds Send Delay toward each person). You hear the
+  others the way the leader hears them, just a bit later. People who
+  join later are included (re-checked every 2 seconds).
+  Cushion: if someone is further from you than from the leader, you play
+  ahead a little more (the cushion) so they can still hear you in time.
+  "Max cushion" limits how much (default 20 ms); "Leader hears me in time
+  too" makes the cushion big enough that the leader hears you right with
+  herself. The pop-up shows the cushion, when you hear yourself, and
+  anyone not fully in time. "Stop following" puts all your settings
+  back. It can't be on together with Jamulus Mode (turning one on turns
+  the other off) and turns off when you disconnect. It needs to know the
+  leader's connection to each person: that's known when the leader or
+  that person uses SonobusTW TW66 or newer.
 It is a separate app from the regular SonoBus, with its own settings.
 Version: see Settings > Options inside the app (it also appears in the
 ZIP file name). Works on 64-bit Windows 10 and 11.

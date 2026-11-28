@@ -317,6 +317,10 @@ private:
     std::unique_ptr<TextButton> mInSoloButton;
     // SonobusTW Jamulus Mode
     std::unique_ptr<TextButton> mJamulusButton;
+    std::unique_ptr<TextButton> mLeaderButton;      // SonobusTW Leader mode
+    void showLeaderPanel();
+    void updateLeaderButton();
+    double mTwPathsAtMs = 0.0;            // next time we share our connection times
     std::unique_ptr<TextButton> mJamulusMenuButton;   // "delay set by" menu
     std::unique_ptr<Component> mJamVolunteerMark;     // red * on the JAM button while you take extra delay
     void showJamulusMenu();
