@@ -56,10 +56,13 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   People without it (or with regular SonoBus) are fitted in too.
   Who sets the delay: while it's on, click the small arrow next to the
   JAM button. "Automatic" (the default) uses the slowest connection.
-  You can instead pick a person (their delay is used) or "Custom..." and
-  type any number (1-500 ms). Anyone in Jamulus Mode can change it and
-  everyone uses the latest choice; the button shows a * when it isn't
-  automatic. If the delay is lower than someone's connection, that
+  Instead you can VOTE for a person (their delay is used) or a number
+  ("Custom...", 1-500 ms). A choice other than Automatic is used only
+  while at least 2 people in Jamulus Mode vote for exactly the same thing
+  (most votes wins; if tied, the most recent). The menu ticks your vote,
+  shows who voted for what and which choice is in use; to agree with
+  someone, just pick the same item. The button shows a * when a voted
+  choice is in use. Picking Automatic again withdraws your vote. If the delay is lower than someone's connection, that
   person falls behind (the menu shows who and by how much) - they hear
   themselves at their own delay so they stay in time with what they hear.
   IMPORTANT: turn off your audio interface's direct monitoring while
