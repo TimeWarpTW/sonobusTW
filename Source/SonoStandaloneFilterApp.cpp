@@ -125,6 +125,7 @@ public:
 
     bool copyInfo = false;
     bool doInitialConnect = false;
+    String testRenameName;   // SonobusTW test option --test-rename <name>
     bool doImmediateQuit = false;
     bool doHeadless = false;
     String loadSetupFilename;
@@ -460,6 +461,14 @@ public:
             copyInfo = true;
         }
 
+        // SonobusTW test option: --test-rename <new name>
+        // (renames you ~8 s after launch, while in the group given with -g)
+        if (arglist.containsOption("--test-rename")) {
+            const int idx = arglist.indexOfOption("--test-rename");
+            testRenameName = arglist.getValueForOption("--test-rename").trim();
+            if (testRenameName.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) testRenameName = arglist[idx + 1].text.trim();
+        }
+
         auto setupfile = arglist.removeValueForOption(loadSetupSpec);
         if (setupfile.isNotEmpty()) {
             loadSetupFilename = setupfile;
@@ -532,6 +541,17 @@ public:
                             // handle the last arg as a connect URL
                             sonoeditor->handleURL(cmdlineArgUrl);
 #endif
+                        }
+
+                        if (testRenameName.isNotEmpty()) {
+                            Component::SafePointer<SonobusAudioProcessorEditor> safeed (sonoeditor);
+                            const String nm = testRenameName;
+                            Timer::callAfterDelay(8000, [safeed, nm] {
+                                if (safeed) {
+                                    const bool ok = safeed->changeNameInSession(nm);
+                                    std::cout << "test-rename to \"" << nm << "\": " << (ok ? "started" : "not in a group") << std::endl;
+                                }
+                            });
                         }
 
                         if (loadSetupFilename.isNotEmpty()) {

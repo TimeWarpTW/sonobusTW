@@ -2939,6 +2939,21 @@ void SonobusAudioProcessorEditor::connectWithInfo(const AooServerConnectionInfo 
 
 
 
+bool SonobusAudioProcessorEditor::changeNameInSession(const String & newName)
+{
+    const String name = newName.trim();
+    const String group = processor.getCurrentJoinedGroup();
+    if (name.isEmpty() || !processor.isConnectedToServer() || group.isEmpty()) return false;
+    if (name == processor.getCurrentUsername()) return true;   // nothing to do
+
+    AooServerConnectionInfo info = currConnectionInfo;   // keeps server, group password, public flag
+    info.groupName = group;
+    info.userName = name;
+    DBG("Renaming in session to: " << name << " (rejoining " << group << ")");
+    connectWithInfo(info);   // disconnects, reconnects with the new name, rejoins the group
+    return true;
+}
+
 
 void SonobusAudioProcessorEditor::showMetConfig(bool flag)
 {

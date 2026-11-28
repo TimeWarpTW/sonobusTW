@@ -118,6 +118,11 @@ public:
 
     void connectWithInfo(const AooServerConnectionInfo & info, bool allowEmptyGroup = false, bool copyInfoOnly=false);
 
+    // SonobusTW: change your displayed name while in a group.
+    // The server only knows the login name, so this quickly leaves and rejoins
+    // the same group (same password) under the new name. Returns false if not in a group.
+    bool changeNameInSession(const String & newName);
+
     void showPopTip(const String & message, int timeoutMs, Component * target, int maxwidth=100);
 
     void updateUseKeybindings();
