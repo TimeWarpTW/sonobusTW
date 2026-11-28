@@ -198,7 +198,13 @@ void IdentityPicker::showInstrumentMenu (bool second)
     const String current = second ? processor.getTwInstrument2() : processor.getTwInstrument();
     menu.addItem(1, TRANS("None"), true, current.isEmpty());
     menu.addSeparator();
-    for (int i = 0; i < Instruments::numInstruments; ++i) {
+    // the 2nd-instrument menu starts with Vocals (many people play and sing); otherwise list order
+    Array<int> order;
+    for (int i = 0; i < Instruments::numInstruments; ++i) order.add(i);
+    if (second)
+        for (int i = 0; i < order.size(); ++i)
+            if (String(Instruments::list[order[i]].id) == "vocals") { order.move(i, 0); break; }
+    for (int i : order) {
         const auto & e = Instruments::list[i];
         PopupMenu::Item item (TRANS(e.name));
         item.itemID = 100 + i;
