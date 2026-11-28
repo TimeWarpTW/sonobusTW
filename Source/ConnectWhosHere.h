@@ -28,6 +28,9 @@ public:
     // check one room (from its "Who?" button)
     void checkRoom (const String & group);
 
+    // your displayed name (from the Connect page), added to the end of messages you send
+    std::function<String()> getMyName;
+
 private:
     struct RoomResult {
         bool success = false;
@@ -52,6 +55,10 @@ private:
     String peekName();
     String defaultPeekName() const;
     float estimateRoundTrip (const PeekClient::Result::Person & p) const;
+    // private message to the person in a row (briefly joins their room to deliver it)
+    void askToMessage (int row);
+    void sendMessage (const String & room, const String & toUser, const String & text);
+    int selectedPersonRow() const;
 
     SonobusAudioProcessor & processor;
     std::function<StringArray()> getRooms;
@@ -69,7 +76,10 @@ private:
 
     std::unique_ptr<Label> nameLabel, statusLabel;
     std::unique_ptr<TextEditor> nameEditor;
-    std::unique_ptr<TextButton> checkAllButton;
+    std::unique_ptr<TextButton> checkAllButton, messageButton;
+    String msgStatus;            // "Sending to ..." / "Message delivered to ..." / "Couldn't send: ..."
+    bool msgSending = false;
+    double msgStatusAtMs = -1.0e9;
     std::unique_ptr<RowsModel> rowsModel;
     std::unique_ptr<ListBox> rowsList;
     Array<Row> rows;

@@ -384,6 +384,7 @@ publicGroupsListModel(this)
         [this] { return publicGroupsListModel.roomNames(); },
         [this] { return currConnectionInfo.serverHost.isNotEmpty() ? currConnectionInfo.serverHost : String(DEFAULT_SERVER_HOST); },
         [this] { return currConnectionInfo.serverPort > 0 ? currConnectionInfo.serverPort : (int) DEFAULT_SERVER_PORT; });
+    mConnectWhosHere->getMyName = [this] { return mPublicServerUsernameEditor ? mPublicServerUsernameEditor->getText() : String(); };
     mPublicGroupComponent->addAndMakeVisible(mConnectWhosHere.get());
 
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerHostEditor.get());

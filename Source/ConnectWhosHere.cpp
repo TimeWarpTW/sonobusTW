@@ -17,10 +17,11 @@ public:
     explicit RowsModel (ConnectWhosHere & o) : owner(o) {}
     int getNumRows() override { return owner.rows.size(); }
 
-    void paintListBoxItem (int rowNumber, Graphics & g, int width, int height, bool) override
+    void paintListBoxItem (int rowNumber, Graphics & g, int width, int height, bool selected) override
     {
         if (rowNumber < 0 || rowNumber >= owner.rows.size()) return;
         const auto & r = owner.rows.getReference(rowNumber);
+        if (selected && !r.header) g.fillAll(Colour(0xff2a4a6a));
         const int pad = 6;
         if (r.header) {
             g.fillAll(headerColour);
@@ -67,12 +68,16 @@ public:
         g.drawFittedText(line2, textX, line1 - 2, width - textX - pad, height - line1, Justification::centredLeft, 1, 0.85f);
     }
 
+    void selectedRowsChanged (int) override { owner.updateStatus(); }
+    void listBoxItemDoubleClicked (int row, const MouseEvent &) override { owner.askToMessage(row); }
+
     String getTooltipForRow (int row) override
     {
         if (row < 0 || row >= owner.rows.size() || owner.rows.getReference(row).header) return {};
+        String tip = TRANS("Double-click (or select and press Message...) to send them a private message.");
         if (IdentityBadge::isGuessedCountry(owner.rows.getReference(row).person.countryCode))
-            return TRANS("Flag guessed from their internet address (they didn't pick a country)");
-        return {};
+            tip = TRANS("Flag guessed from their internet address (they didn't pick a country)") + "\n" + tip;
+        return tip;
     }
 
 private:
@@ -102,6 +107,11 @@ ConnectWhosHere::ConnectWhosHere (SonobusAudioProcessor & proc,
     checkAllButton->setTooltip(TRANS("Checks every public room once, one after another, and lists who's in each. People in each room briefly see your 'Name shown in other rooms' join and leave."));
     checkAllButton->onClick = [this] { checkAll(); };
     addAndMakeVisible(checkAllButton.get());
+
+    messageButton = std::make_unique<TextButton>(TRANS("Message..."));
+    messageButton->setTooltip(TRANS("Send a private chat message to the person you selected below. Your 'Name shown in other rooms' briefly joins their room to deliver it. They can't reply unless you're in the same room."));
+    messageButton->onClick = [this] { askToMessage(selectedPersonRow()); };
+    addAndMakeVisible(messageButton.get());
 
     statusLabel = std::make_unique<Label>();
     statusLabel->setFont(Font(13.0f));
@@ -137,6 +147,9 @@ void ConnectWhosHere::resized()
     r.removeFromTop(4);
     auto row = r.removeFromTop(28);
     checkAllButton->setBounds(row.removeFromRight(130).reduced(0, 2));
+    row.removeFromRight(4);
+    messageButton->setBounds(row.removeFromRight(90).reduced(0, 2));
+    row.removeFromRight(4);
     statusLabel->setBounds(row);
     r.removeFromTop(4);
     rowsList->setBounds(r);
@@ -293,7 +306,66 @@ void ConnectWhosHere::updateStatus()
     checkAllButton->setEnabled(!busy && wait <= 0.0);
     checkAllButton->setButtonText(wait > 0.0 && !busy ? TRANS("Check all (wait ") + String((int) std::ceil(wait / 1000.0)) + "s)"
                                                        : TRANS("Check all rooms"));
+    if (msgSending || now - msgStatusAtMs < 10000.0) t = msgStatus;
+    messageButton->setEnabled(!busy && selectedPersonRow() >= 0);
     statusLabel->setText(t, dontSendNotification);
+}
+
+int ConnectWhosHere::selectedPersonRow() const
+{
+    const int r = rowsList->getSelectedRow();
+    return (r >= 0 && r < rows.size() && !rows.getReference(r).header) ? r : -1;
+}
+
+void ConnectWhosHere::askToMessage (int row)
+{
+    if (row < 0 || row >= rows.size() || rows.getReference(row).header) return;
+    if (peekClient.isBusy() || !queue.isEmpty()) return;
+    const String room = rows.getReference(row).room;
+    const String toUser = rows.getReference(row).person.name;
+    const String pn = peekName();
+
+    auto * aw = new AlertWindow(TRANS("Message ") + toUser,
+                                TRANS("Sends a private chat message to ") + toUser + TRANS(" in \"") + room + "\". "
+                                + TRANS("Your name shown in other rooms (") + pn + TRANS(") briefly joins their room to deliver it, so others there see it join and leave. ")
+                                + TRANS("Your name is added at the end. They can't reply to you unless you're in the same room."),
+                                MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor("msg", "", TRANS("Message:"));
+    if (auto * ed = aw->getTextEditor("msg")) ed->setInputRestrictions(500);
+    aw->addButton(TRANS("Send"), 1, KeyPress(KeyPress::returnKey));
+    aw->addButton(TRANS("Cancel"), 0, KeyPress(KeyPress::escapeKey));
+
+    Component::SafePointer<ConnectWhosHere> safeThis (this);
+    aw->enterModalState(true, ModalCallbackFunction::create([safeThis, aw, room, toUser] (int result) {
+        if (result != 1 || safeThis == nullptr) return;
+        const String text = aw->getTextEditorContents("msg").trim();
+        if (text.isNotEmpty()) safeThis->sendMessage(room, toUser, text);
+    }), true);   // the window deletes itself after this callback
+}
+
+void ConnectWhosHere::sendMessage (const String & room, const String & toUser, const String & text)
+{
+    if (peekClient.isBusy()) return;
+    String me = getMyName ? getMyName().trim() : String();
+    if (me.isEmpty()) me = processor.getCurrentUsername().trim();
+    const String sig = String(CharPointer_UTF8("\n\xe2\x80\x94 ")) + TRANS("from ") + (me.isNotEmpty() ? me : String("a SonobusTW user"))
+                       + " " + TRANS("(sent from outside your room, replies won't reach me)");
+
+    Component::SafePointer<ConnectWhosHere> safeThis (this);
+    const bool started = peekClient.startMessage(getHost(), getPort(), peekName(), room, toUser, text + sig,
+        [safeThis, toUser] (const PeekClient::Result & res) {
+            if (!safeThis) return;
+            safeThis->msgSending = false;
+            safeThis->msgStatusAtMs = Time::getMillisecondCounterHiRes();
+            safeThis->msgStatus = (res.success && res.messageSent)
+                ? String(CharPointer_UTF8("\xe2\x9c\x93 ")) + TRANS("Message delivered to ") + toUser
+                : TRANS("Couldn't send: ") + res.error;
+            safeThis->updateStatus();
+        });
+    msgStatusAtMs = Time::getMillisecondCounterHiRes();
+    msgSending = started;
+    msgStatus = started ? TRANS("Sending to ") + toUser + "..." : TRANS("Couldn't send right now - try again in a moment.");
+    updateStatus();
 }
 
 void ConnectWhosHere::timerCallback()
