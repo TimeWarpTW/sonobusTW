@@ -72,6 +72,13 @@ public:
         addAndMakeVisible(autoButton);
         addAndMakeVisible(linkButton);
 
+        // SonobusTW: what you actually hear (the setting + the app's own small delay)
+        totalLabel.setFont(Font(12.0f));
+        totalLabel.setJustificationType(Justification::centredLeft);
+        totalLabel.setColour(Label::textColourId, Colour(0xffcfe8ff));
+        totalLabel.setMinimumHorizontalScale(0.6f);
+        addAndMakeVisible(totalLabel);
+
         //addAndMakeVisible(headerComponent);
         //addHeaderListener(this);
 
@@ -156,6 +163,7 @@ public:
         //mainBox.items.add(FlexItem(ipw, headerheight, headerComponent).withMargin(0).withFlex(0));
         //mainBox.items.add(FlexItem(6, 5).withMargin(0).withFlex(0));
         mainBox.items.add(FlexItem(100, minitemheight, timeBox).withMargin(0).withFlex(1));
+        mainBox.items.add(FlexItem(100, 34, totalLabel).withMargin(FlexItem::Margin(0, 0, 0, 12)).withFlex(0));
         mainBox.items.add(FlexItem(6, 4).withMargin(0).withFlex(0));
         mainBox.items.add(FlexItem(100, minitemheight, autoBox).withMargin(0).withFlex(1));
         mainBox.items.add(FlexItem(6, 4).withMargin(0).withFlex(0));
@@ -218,6 +226,7 @@ public:
             //auto deltimems = processor.getMonitoringDelayTimeMs();
 
             mParams.delayTimeMs = slider->getValue();
+            updateTotalLabel();
 
             //if (deltimems != slider->getValue()) {
             //    slider->setValue(deltimems, dontSendNotification);
@@ -240,6 +249,7 @@ public:
         
         auto deltimems = mParams.delayTimeMs; // processor.getMonitoringDelayTimeMs();
         timeSlider.setValue(deltimems, dontSendNotification);
+        updateTotalLabel();
 
         linkButton.setToggleState(processor.getLinkMonitoringDelayTimes(), dontSendNotification);
 
@@ -263,6 +273,18 @@ private:
     ToggleButton   linkButton;
 
     Label timeLabel;
+    Label totalLabel;
+    void updateTotalLabel()
+    {
+        const double sr = processor.getSampleRate() > 0.0 ? processor.getSampleRate() : 48000.0;
+        const float builtIn = (float) (2e3 * jmax(1, processor.getBlockSize()) / sr);   // in + out audio block
+        const float set = mParams.enabled ? mParams.delayTimeMs : 0.0f;
+        String t;
+        t << TRANS("You hear yourself ") << (int) std::lround(set + builtIn) << TRANS(" ms after you play") << "\n("
+          << (int) std::lround(set) << TRANS(" ms set here + about ") << (int) std::lround(builtIn)
+          << TRANS(" ms from your audio interface and SonobusTW)");
+        totalLabel.setText(t, dontSendNotification);
+    }
     Label infoLabel;
 
     
