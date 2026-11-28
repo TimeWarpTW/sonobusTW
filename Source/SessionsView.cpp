@@ -3,6 +3,7 @@
 
 #include "SessionsView.h"
 #include "IdentityPicker.h"
+#include "Instruments.h"
 
 namespace {
     const Colour panelBgColour   (0xff141614);
@@ -102,12 +103,17 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
     const int pingW = 70;
     g.drawText(total, width - pingW - pad, 0, pingW, line1, Justification::centredRight, false);
 
-    // their flag and instrument icon (if they use SonobusTW and picked them), then the name
-    const int badgeW = IdentityBadge::paintIdentity(g, Rectangle<int>(pad, 0, 60, line1), p.countryCode, p.instrument);
-    const int textX = pad + (badgeW > 0 ? badgeW + 2 : 0);
-    g.setFont(Font(14.0f));
+    // their flag (if they use SonobusTW and picked one), the name, then their instrument icons
+    const int flagW = IdentityBadge::paintFlag(g, Rectangle<int>(pad, 0, 24, line1), p.countryCode);
+    const int textX = pad + (flagW > 0 ? flagW + 2 : 0);
+    const int iconsW = IdentityBadge::iconsWidth(Instruments::split(p.instrument).size());
+    const Font nameFont (14.0f);
+    const int maxTextW = width - textX - pingW - pad - 4 - iconsW;
+    const int textW = jmin(maxTextW, (int) std::ceil(nameFont.getStringWidthFloat(p.name)));
+    g.setFont(nameFont);
     g.setColour(Colours::whitesmoke);
-    g.drawFittedText(p.name, textX, 0, width - textX - pingW - pad - 4, line1, Justification::centredLeft, 1, 0.85f);
+    g.drawFittedText(p.name, textX, 0, maxTextW, line1, Justification::centredLeft, 1, 0.85f);
+    if (iconsW > 0) IdentityBadge::paintIcons(g, Rectangle<int>(textX + textW + 3, 0, iconsW, line1), p.instrument);
 
     // plain network ping on the second line, e.g. "ping 24 ms"
     String line2;

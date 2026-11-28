@@ -248,39 +248,38 @@ void IdentityBadge::setIdentity (const String & countryCode, const String & inst
     repaint();
 }
 
-int IdentityBadge::preferredWidth() const
+int IdentityBadge::flagWidth() const
 {
-    int w = 0;
-    if (country.isNotEmpty() && CountryFlags::flagFor(country).isValid()) w += 18 + 3;
-    w += icons.size() * (16 + 3);
-    return w;
+    return (country.isNotEmpty() && CountryFlags::flagFor(country).isValid()) ? 18 + 3 : 0;
 }
 
 void IdentityBadge::updateBounds()
 {
     if (owner == nullptr) return;
-    const int w = preferredWidth();
-    setVisible(w > 0);
-    setBounds(4, 0, w, owner->getHeight());
-    // keep the name text clear of the badge
-    owner->setBorderSize(BorderSize<int>(1, w > 0 ? 4 + w + 2 : 5, 1, 5));
+    const int fw = flagWidth(), iw = iconsWidth(icons.size());
+    setVisible(fw + iw > 0);
+    setBounds(owner->getLocalBounds());
+    // flag on the left, icons on the right: keep the name text clear of both
+    owner->setBorderSize(BorderSize<int>(1, fw > 0 ? 4 + fw + 2 : 5, 1, 5 + iw));
 }
 
-int IdentityBadge::paintIdentity (Graphics & g, Rectangle<int> area, const String & countryCode,
-                                  const String & instrumentId, const OwnedArray<Drawable> * iconsIn)
+int IdentityBadge::paintFlag (Graphics & g, Rectangle<int> area, const String & countryCode)
+{
+    if (countryCode.isEmpty()) return 0;
+    const auto flag = CountryFlags::flagFor(countryCode);
+    if (!flag.isValid()) return 0;
+    Rectangle<float> fr((float) area.getX(), area.getCentreY() - 6.5f, 18.0f, 13.0f);
+    g.drawImage(flag, fr, RectanglePlacement::stretchToFit);
+    g.setColour(Colours::black.withAlpha(0.4f));
+    g.drawRect(fr, 0.5f);
+    return 18 + 3;
+}
+
+int IdentityBadge::paintIcons (Graphics & g, Rectangle<int> area, const String & instrumentId,
+                               const OwnedArray<Drawable> * iconsIn)
 {
     int x = area.getX();
     const int cy = area.getCentreY();
-    if (countryCode.isNotEmpty()) {
-        const auto flag = CountryFlags::flagFor(countryCode);
-        if (flag.isValid()) {
-            Rectangle<float> fr((float) x, cy - 6.5f, 18.0f, 13.0f);
-            g.drawImage(flag, fr, RectanglePlacement::stretchToFit);
-            g.setColour(Colours::black.withAlpha(0.4f));
-            g.drawRect(fr, 0.5f);
-            x += 18 + 3;
-        }
-    }
     // up to 2 instrument icons, side by side
     OwnedArray<Drawable> own;
     if (iconsIn == nullptr) {
@@ -297,5 +296,11 @@ int IdentityBadge::paintIdentity (Graphics & g, Rectangle<int> area, const Strin
 
 void IdentityBadge::paint (Graphics & g)
 {
-    paintIdentity(g, getLocalBounds(), country, instrument, &icons);
+    paintFlag(g, getLocalBounds().withTrimmedLeft(4), country);
+    if (icons.isEmpty() || owner == nullptr) return;
+    // icons go right after the name text (the label keeps room for them with its right border)
+    auto textArea = owner->getBorderSize().subtractedFrom(owner->getLocalBounds());
+    const float textW = owner->getFont().getStringWidthFloat(owner->getText());
+    const int textEnd = textArea.getX() + jmin((int) std::ceil(textW), textArea.getWidth());
+    paintIcons(g, getLocalBounds().withTrimmedLeft(textEnd + 3), instrument, &icons);
 }

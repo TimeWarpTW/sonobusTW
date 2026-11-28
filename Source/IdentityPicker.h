@@ -7,9 +7,9 @@
 #include <JuceHeader.h>
 #include "SonobusPluginProcessor.h"
 
-// A small flag + instrument icon shown at the left edge inside a name Label.
-// It makes room for itself by widening the label's left border, and lets
-// clicks go through to the label.
+// A flag (left of the name) and instrument icons (right after the name) shown
+// inside a name Label. It covers the label, makes room by widening the label's
+// borders, and lets clicks go through to the label.
 class IdentityBadge : public Component
 {
 public:
@@ -23,13 +23,17 @@ public:
     void paint (Graphics &) override;
     void parentSizeChanged() override { updateBounds(); }
 
-    // paint a flag + icon into an area (also used by lists); returns the width used
-    static int paintIdentity (Graphics & g, Rectangle<int> area, const String & countryCode,
-                              const String & instrumentId, const OwnedArray<Drawable> * icons = nullptr);
+    // paint a flag at the left of an area; returns the width used (0 if none)
+    static int paintFlag (Graphics & g, Rectangle<int> area, const String & countryCode);
+    // paint instrument icons ("first,second") from the left of an area; returns the width used
+    static int paintIcons (Graphics & g, Rectangle<int> area, const String & instrumentIds,
+                           const OwnedArray<Drawable> * icons = nullptr);
+    // width needed for the icons
+    static int iconsWidth (int numIcons) { return numIcons > 0 ? 3 + numIcons * (16 + 3) : 0; }
 
 private:
     void updateBounds();
-    int preferredWidth() const;
+    int flagWidth() const;
     String country, instrument;
     OwnedArray<Drawable> icons;
     Label * owner = nullptr;
