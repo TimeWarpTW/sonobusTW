@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
-// SonobusTW: instrument icons (images/instruments/inst_<id>.svg, white line drawings).
+// SonobusTW: instrument icons (images/instruments/inst_<id>.svg, colored in, with white outlines).
 
 #include "Instruments.h"
 

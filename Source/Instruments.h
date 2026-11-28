@@ -35,6 +35,6 @@ namespace Instruments
         return {};
     }
 
-    // icon for an id (white line drawing), or nullptr if none / not drawn yet
+    // icon for an id (colored in, white outline), or nullptr if none / not drawn yet
     std::unique_ptr<Drawable> iconFor (const String & id);
 }

@@ -6,8 +6,8 @@
 <path d="M7.6,5 L10.4,5 M9,5 C9,2.8 7,2 4.4,3"/>
 </g>
 <g fill="#FFFFFF" stroke="none">
-<circle cx="9.6" cy="8.2" r="0.65"/>
-<circle cx="9.75" cy="10.8" r="0.65"/>
-<circle cx="9.9" cy="13.4" r="0.65"/>
+<circle fill="#E8B23A" cx="9.6" cy="8.2" r="0.65"/>
+<circle fill="#E8B23A" cx="9.75" cy="10.8" r="0.65"/>
+<circle fill="#E8B23A" cx="9.9" cy="13.4" r="0.65"/>
 </g>
 </svg>
