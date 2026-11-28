@@ -392,8 +392,11 @@ public:
                 if (res.success) {
                     std::cout << "Peeked into \"" << res.group << "\" as \"" << res.nameUsed << "\": "
                               << res.users.size() << " other people" << std::endl;
-                    for (auto & u : res.users) {
-                        std::cout << "  - " << u << std::endl;
+                    for (auto & person : res.people) {
+                        std::cout << "  - " << person.name;
+                        if (person.pingMs >= 0.0f) std::cout << "  (ping " << (int) std::lround(person.pingMs) << " ms)";
+                        else                       std::cout << "  (no ping reply)";
+                        std::cout << std::endl;
                     }
                 } else {
                     std::cout << "Peek failed: " << res.error << std::endl;

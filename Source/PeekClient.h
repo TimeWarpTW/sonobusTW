@@ -10,6 +10,7 @@
 #include <atomic>
 #include <memory>
 #include <thread>
+#include <map>
 
 class PeekClient : private Thread
 {
@@ -21,6 +22,16 @@ public:
         String nameUsed;     // the peek name actually used (may have " 2" added)
         StringArray users;   // everyone the server said was in the group
         String error;        // set when success is false
+
+        // per person: round-trip ping from us (-1 if they didn't answer) and the
+        // internet address we reached them at (kept in memory only, for the
+        // approximate location lookup)
+        struct Person {
+            String name;
+            float pingMs = -1.0f;
+            String ipAddress;
+        };
+        Array<Person> people;
     };
 
     PeekClient();
@@ -48,6 +59,8 @@ private:
     static int32_t sendFunction (void * user, const char * data, int32_t size, void * addr);
     static int32_t eventHandler (void * user, const struct aoo_event ** events, int32_t n);
     void handleEvent (const struct aoo_event * ev);
+    void sendPings (double nowMs);
+    void handlePingAck (const char * data, int size, const void * fromAddr);
     void finish (bool success, const String & error);
 
     // request (set before the thread starts)
@@ -69,6 +82,17 @@ private:
     int nameAttempts = 0;
     double joinedAtMs = 0.0;
     double retryConnectAtMs = 0.0;   // when to retry login with the next name
+
+    // people we've reached directly, for pinging (peek thread only)
+    struct PeerContact {
+        std::vector<char> addr;      // raw sockaddr from the handshake
+        String ipAddress;
+        int pingsSent = 0;
+        int repliesReceived = 0;
+        double lastPingMs = 0.0;
+        double bestRttMs = -1.0;
+    };
+    std::map<String, PeerContact> contacts;   // by user name
     Result result;
 
     std::atomic<bool> busy { false };

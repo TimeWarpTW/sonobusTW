@@ -6,6 +6,8 @@
 #include "aoo/aoo.h"
 #include "aoo/aoo_net.h"
 #include "aoo/aoo_net.hpp"
+#include "oscpack/osc/OscOutboundPacketStream.h"
+#include "oscpack/osc/OscReceivedElements.h"
 
 #if JUCE_WINDOWS
 #include <WinSock2.h>
@@ -14,11 +16,21 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
 #endif
 
 namespace {
     const int    overallTimeoutMs = 10000;  // give up if the server doesn't answer
-    const double collectTimeMs    = 1200.0; // how long to stay in the group collecting names
+    const double minCollectTimeMs = 1200.0; // stay at least this long collecting names
+    const double maxCollectTimeMs = 3000.0; // ...and at most this long while pinging people
+    const double pingIntervalMs   = 250.0;  // time between pings to the same person
+    const int    pingsPerPerson   = 6;      // we keep the best (lowest) of these
+    const int    repliesWanted    = 3;      // leave early once everyone answered this often
+
+    // SonoBus's own ping messages: "/sb/ping" <timetag>, answered with
+    // "/sb/pngack" <our timetag echoed> <their time>
+    const char * const sbPingAddress    = "/sb/ping";
+    const char * const sbPingAckAddress = "/sb/pngack";
     const int    maxNameAttempts  = 5;      // "Name", "Name 2", ... "Name 5"
 
     aoo::net::iclient * asClient (void * p) { return static_cast<aoo::net::iclient*>(p); }
@@ -155,10 +167,26 @@ void PeekClient::handleEvent (const aoo_event * ev)
         case AOONET_CLIENT_PEER_PREJOIN_EVENT:
         case AOONET_CLIENT_PEER_JOIN_EVENT:
         {
-            // the server sends us everyone already in the group
+            // the server sends us everyone already in the group (PREJOIN); once the
+            // direct connection to someone works we get JOIN with their address
             auto * e = (const aoonet_client_peer_event *) ev;
             if (e->result > 0 && e->user && e->group && group == String::fromUTF8(e->group)) {
-                result.users.addIfNotAlreadyThere(String::fromUTF8(e->user));
+                const String user = String::fromUTF8(e->user);
+                result.users.addIfNotAlreadyThere(user);
+
+                if (ev->type == AOONET_CLIENT_PEER_JOIN_EVENT && e->address && e->length > 0) {
+                    auto & c = contacts[user];
+                    c.addr.assign((const char *) e->address, (const char *) e->address + e->length);
+
+                    char ipbuf[INET6_ADDRSTRLEN] = {0};
+                    auto * sa = (const struct sockaddr *) e->address;
+                    if (sa->sa_family == AF_INET) {
+                        inet_ntop(AF_INET, &((const struct sockaddr_in *) sa)->sin_addr, ipbuf, sizeof(ipbuf));
+                    } else if (sa->sa_family == AF_INET6) {
+                        inet_ntop(AF_INET6, &((const struct sockaddr_in6 *) sa)->sin6_addr, ipbuf, sizeof(ipbuf));
+                    }
+                    c.ipAddress = String(ipbuf);
+                }
             }
             break;
         }
@@ -167,6 +195,7 @@ void PeekClient::handleEvent (const aoo_event * ev)
             auto * e = (const aoonet_client_peer_event *) ev;
             if (e->user && e->group && group == String::fromUTF8(e->group)) {
                 result.users.removeString(String::fromUTF8(e->user));
+                contacts.erase(String::fromUTF8(e->user));
             }
             break;
         }
@@ -185,6 +214,68 @@ void PeekClient::handleEvent (const aoo_event * ev)
     }
 }
 
+void PeekClient::sendPings (double nowMs)
+{
+    for (auto & kv : contacts) {
+        auto & c = kv.second;
+        if (c.addr.empty() || c.pingsSent >= pingsPerPerson) continue;
+        if (c.pingsSent > 0 && nowMs - c.lastPingMs < pingIntervalMs) continue;
+
+        char buf[256];
+        osc::OutboundPacketStream msg(buf, sizeof(buf));
+        // our own clock (microseconds) goes in the time tag; they send it straight back
+        const auto sentUs = (osc::uint64) (nowMs * 1000.0);
+        msg << osc::BeginMessage(sbPingAddress) << osc::TimeTag(sentUs) << osc::EndMessage;
+
+        ::sendto(socket->getRawSocketHandle(), msg.Data(), msg.Size(), 0,
+                 (const struct sockaddr *) c.addr.data(), (socklen_t) c.addr.size());
+        c.pingsSent++;
+        c.lastPingMs = nowMs;
+    }
+}
+
+void PeekClient::handlePingAck (const char * data, int size, const void * fromAddr)
+{
+    try {
+        osc::ReceivedPacket packet(data, size);
+        if (!packet.IsMessage()) return;
+        osc::ReceivedMessage message(packet);
+        if (strcmp(message.AddressPattern(), sbPingAckAddress) != 0) return;
+
+        auto it = message.ArgumentsBegin();
+        const double sentMs = (double) (it->AsTimeTag()) / 1000.0;
+        const double rtt = Time::getMillisecondCounterHiRes() - sentMs;
+        if (rtt < 0.0 || rtt > 5000.0) return;
+
+        // whose reply is this? match on the address we pinged
+        auto * from = (const struct sockaddr *) fromAddr;
+        for (auto & kv : contacts) {
+            auto & c = kv.second;
+            if (c.addr.empty()) continue;
+            auto * to = (const struct sockaddr *) c.addr.data();
+            if (to->sa_family != from->sa_family) continue;
+            bool same = false;
+            if (to->sa_family == AF_INET) {
+                auto * a = (const struct sockaddr_in *) to;
+                auto * b = (const struct sockaddr_in *) from;
+                same = a->sin_port == b->sin_port && a->sin_addr.s_addr == b->sin_addr.s_addr;
+            } else if (to->sa_family == AF_INET6) {
+                auto * a = (const struct sockaddr_in6 *) to;
+                auto * b = (const struct sockaddr_in6 *) from;
+                same = a->sin6_port == b->sin6_port && memcmp(&a->sin6_addr, &b->sin6_addr, sizeof(a->sin6_addr)) == 0;
+            }
+            if (same) {
+                c.repliesReceived++;
+                if (c.bestRttMs < 0.0 || rtt < c.bestRttMs) c.bestRttMs = rtt;
+                break;
+            }
+        }
+    }
+    catch (...) {
+        // not a message we understand; ignore
+    }
+}
+
 void PeekClient::finish (bool success, const String & error)
 {
     if (stage == Stage::Done) return;
@@ -200,6 +291,7 @@ void PeekClient::run()
     stage = Stage::Connecting;
     nameAttempts = 0;
     retryConnectAtMs = 0.0;
+    contacts.clear();
     currentName = baseName;
 
     // 1) our own UDP socket, on a port the system picks (never the session's socket)
@@ -238,6 +330,9 @@ void PeekClient::run()
                     && (type == AOO_TYPE_CLIENT || type == AOO_TYPE_PEER)) {
                     cl->handle_message(buf, (int32_t) n, &from);
                 }
+                else if (n > 10 && memcmp(buf, sbPingAckAddress, strlen(sbPingAckAddress)) == 0) {
+                    handlePingAck(buf, (int) n, &from);
+                }
             }
 
             cl->send();
@@ -252,8 +347,21 @@ void PeekClient::run()
                 cl->connect(host.toRawUTF8(), port, currentName.toRawUTF8(), "");
             }
 
-            if (stage == Stage::Collecting && now - joinedAtMs >= collectTimeMs) {
-                finish(true, {});
+            if (stage == Stage::Collecting) {
+                sendPings(now);
+
+                // leave once everyone has answered a few pings (after a minimum
+                // time so the name list is complete), or after the maximum time
+                bool allAnswered = true;
+                for (auto & u : result.users) {
+                    if (u == currentName) continue;
+                    auto f = contacts.find(u);
+                    if (f == contacts.end() || f->second.repliesReceived < repliesWanted) { allAnswered = false; break; }
+                }
+                const double inRoom = now - joinedAtMs;
+                if ((inRoom >= minCollectTimeMs && allAnswered) || inRoom >= maxCollectTimeMs) {
+                    finish(true, {});
+                }
             }
             else if (now - startMs > overallTimeoutMs) {
                 finish(false, "the server didn't answer in time");
@@ -283,6 +391,18 @@ void PeekClient::run()
     // don't list ourselves
     result.users.removeString(result.nameUsed);
     result.users.sortNatural();
+
+    for (auto & u : result.users) {
+        Result::Person p;
+        p.name = u;
+        auto f = contacts.find(u);
+        if (f != contacts.end()) {
+            p.pingMs = (float) f->second.bestRttMs;
+            p.ipAddress = f->second.ipAddress;
+        }
+        result.people.add(p);
+    }
+    contacts.clear();
 
     Result res = result;
     auto cb = callback;
