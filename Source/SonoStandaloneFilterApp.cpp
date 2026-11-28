@@ -126,6 +126,7 @@ public:
     bool doInitialConnect = false;
     String testRenameName;   // SonobusTW test option --test-rename <name>
     bool testJamulus = false; // SonobusTW test option --test-jamulus
+    bool testJamStay = false; // SonobusTW test option --test-jam-stay (Jamulus Mode on after 15 s, stays on)
     String testJamChoose;     // SonobusTW test option --test-jam-choose custom:40 | person:<name> | auto
     bool doImmediateQuit = false;
     bool doHeadless = false;
@@ -486,6 +487,9 @@ public:
         if (arglist.containsOption("--test-jamulus")) {
             testJamulus = true;
         }
+        if (arglist.containsOption("--test-jam-stay")) {
+            testJamStay = true;
+        }
         if (arglist.containsOption("--test-jam-choose")) {
             const int idx = arglist.indexOfOption("--test-jam-choose");
             testJamChoose = arglist.getValueForOption("--test-jam-choose").trim();
@@ -577,6 +581,14 @@ public:
                             // handle the last arg as a connect URL
                             sonoeditor->handleURL(cmdlineArgUrl);
 #endif
+                        }
+
+                        if (testJamStay) {
+                            auto * proc = sonoproc;
+                            Timer::callAfterDelay(15000, [proc] {
+                                String summary;
+                                std::cout << "Jamulus Mode " << (proc->startJamulusMode(summary) ? "ON: " : "not started: ") << summary << std::endl;
+                            });
                         }
 
                         if (testJamulus) {
