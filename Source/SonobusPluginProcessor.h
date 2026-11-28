@@ -389,9 +389,9 @@ public:
     bool getJamulusVirtualServer() const { return mJamVirtual; }     // a virtual server in the middle is in use
 
     // ---- SonobusTW Leader mode ("stand right next to the leader") -----------------------
-    // You hear yourself after the leader's delay to you (+ a cushion), so lining up with the
-    // leader makes you play ahead; everyone else hears you when they hear the leader (Send
-    // Delay), and you hear the others the way the leader hears them. Can't be on together
+    // You hear yourself after the round trip to the leader (+ extra only if someone needs it),
+    // so lining up with the leader makes you play ahead; the leader and everyone else hear you
+    // right with the leader (Send Delay), and you hear the others the way the leader hears them. Can't be on together
     // with Jamulus Mode. See SonobusTWLeader.cpp.
     bool startLeaderMode (const String & leaderName, String & summary);
     void stopLeaderMode();
@@ -399,13 +399,13 @@ public:
     bool isLeaderModeActive() const { return mLeadActive; }
     String getLeaderName() const { return mLeadName; }
     struct LeadMiss { String name; float lateMs = 0.0f; bool unknown = false; bool isLeader = false; };
-    struct LeadStatus { bool active = false; bool leaderHere = false; float cushionMs = 0.0f; float neededMs = 0.0f;
+    struct LeadStatus { bool active = false; bool leaderHere = false; float roundTripMs = 0.0f;   // to the leader and back
+                        float extraMs = 0.0f; float extraNeededMs = 0.0f;                             // extra play-ahead in use / needed
                         float selfMs = 0.0f; float leaderToYouMs = 0.0f; Array<LeadMiss> misses; };
     LeadStatus getLeaderStatus() const;
-    void setLeaderMaxCushionMs (float ms);
-    float getLeaderMaxCushionMs() const { return (float) (double) mState.state.getProperty("twLeadMaxCushion", 20.0); }
-    void setLeaderCoversLeader (bool yes);
-    bool getLeaderCoversLeader() const { return (bool) mState.state.getProperty("twLeadCoverLeader", false); }
+    // extra play-ahead allowed above the round trip, used only when someone needs it
+    void setLeaderExtraMaxMs (float ms);
+    float getLeaderExtraMaxMs() const { return (float) (double) mState.state.getProperty("twLeadExtraMax", 20.0); }
     // everyone (SonobusTW 66+) shares how long sound takes to and from each person ("twjd")
     void updateTwPaths();
     // ms from one person playing to another hearing (names; "" = you); < 0 = unknown

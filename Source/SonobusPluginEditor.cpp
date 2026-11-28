@@ -302,27 +302,22 @@ namespace {
             title.setText(TRANS("Follow a leader: stand right next to them"), dontSendNotification);
             title.setFont(Font(15.0f, Font::bold));
             addAndMakeVisible(title);
-            help.setText(TRANS("Pick a person. You hear yourself as late as their sound reaches you, so lining up with them makes you play ahead - and everyone else hears you right with them."), dontSendNotification);
+            help.setText(TRANS("Pick a person. You hear yourself after the round trip to them, so lining up with them makes you play ahead - and they and everyone else hear you right with them."), dontSendNotification);
             help.setFont(Font(13.0f));
             help.setJustificationType(Justification::topLeft);
             addAndMakeVisible(help);
 
-            maxLabel.setText(TRANS("Max cushion (extra play-ahead):"), dontSendNotification);
+            maxLabel.setText(TRANS("Extra play-ahead allowed (only if someone needs it):"), dontSendNotification);
             maxLabel.setFont(Font(13.0f));
             addAndMakeVisible(maxLabel);
             maxSlider.setSliderStyle(Slider::LinearHorizontal);
             maxSlider.setTextBoxStyle(Slider::TextBoxRight, false, 60, 20);
-            maxSlider.setRange(0.0, 100.0, 1.0);
+            maxSlider.setRange(0.0, 200.0, 1.0);
             maxSlider.setTextValueSuffix(" ms");
-            maxSlider.setValue(proc.getLeaderMaxCushionMs(), dontSendNotification);
-            maxSlider.onDragEnd = [this] { proc.setLeaderMaxCushionMs((float) maxSlider.getValue()); refresh(); };
-            maxSlider.onValueChange = [this] { if (!maxSlider.isMouseButtonDown()) { proc.setLeaderMaxCushionMs((float) maxSlider.getValue()); refresh(); } };
+            maxSlider.setValue(proc.getLeaderExtraMaxMs(), dontSendNotification);
+            maxSlider.onDragEnd = [this] { proc.setLeaderExtraMaxMs((float) maxSlider.getValue()); refresh(); };
+            maxSlider.onValueChange = [this] { if (!maxSlider.isMouseButtonDown()) { proc.setLeaderExtraMaxMs((float) maxSlider.getValue()); refresh(); } };
             addAndMakeVisible(maxSlider);
-
-            coverLeader.setButtonText(TRANS("Leader hears me in time too"));
-            coverLeader.setToggleState(proc.getLeaderCoversLeader(), dontSendNotification);
-            coverLeader.onClick = [this] { proc.setLeaderCoversLeader(coverLeader.getToggleState()); refresh(); };
-            addAndMakeVisible(coverLeader);
 
             status.setFont(Font(13.0f));
             status.setJustificationType(Justification::topLeft);
@@ -348,7 +343,6 @@ namespace {
             r.removeFromTop(6);
             maxLabel.setBounds(r.removeFromTop(20));
             maxSlider.setBounds(r.removeFromTop(26));
-            coverLeader.setBounds(r.removeFromTop(26));
             stopButton.setBounds(r.removeFromBottom(30).removeFromRight(150).reduced(0, 2));
             r.removeFromTop(4);
             status.setBounds(r);
@@ -387,7 +381,7 @@ namespace {
                 b->setEnabled(false);
                 addAndMakeVisible(b);
             }
-            setSize(380, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 20 + 26 + 26 + 4 + 110 + 30 + 10);
+            setSize(380, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 20 + 26 + 4 + 110 + 30 + 10);
             resized();
         }
         void timerCallback() override
@@ -408,11 +402,11 @@ namespace {
                 const auto st = proc.getLeaderStatus();
                 if (!st.leaderHere) t << leader << TRANS(" isn't in the room right now - your settings stay as they are.");
                 else {
-                    t << TRANS("Following ") << leader << ". " << TRANS("Their sound reaches you after ") << (int) std::lround(st.leaderToYouMs) << " ms.\n"
-                      << TRANS("Cushion ") << (int) st.cushionMs << " ms"
-                      << (st.neededMs > st.cushionMs + 0.5f ? " (" + TRANS("would need ") + String((int) st.neededMs) + " ms)" : String())
-                      << TRANS(": you hear yourself after ") << (int) std::lround(st.selfMs) << " ms.\n";
-                    if (st.misses.isEmpty()) t << TRANS("Everyone hears you right with ") << leader << ".";
+                    t << TRANS("Following ") << leader << ". " << TRANS("You hear yourself after ") << (int) std::lround(st.selfMs) << " ms ("
+                      << TRANS("round trip ") << (int) std::lround(st.roundTripMs) << " + " << TRANS("extra ") << (int) st.extraMs << ")"
+                      << (st.extraNeededMs > st.extraMs + 0.5f ? " - " + TRANS("someone would need ") + String((int) st.extraNeededMs) + TRANS(" ms extra") : String())
+                      << ".\n";
+                    if (st.misses.isEmpty()) t << leader << TRANS(" and everyone else hear you right with ") << leader << ".";
                     else {
                         StringArray parts;
                         for (auto & m : st.misses) {
@@ -431,7 +425,6 @@ namespace {
         std::function<void()> onChanged;
         Label title, help, maxLabel, status;
         Slider maxSlider;
-        ToggleButton coverLeader;
         TextButton stopButton;
         OwnedArray<TextButton> peopleButtons;
         StringArray shownPeople;
@@ -644,7 +637,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mJamulusButton->onClick = [this]() { toggleJamulusMode(); };
 
     mLeaderButton = std::make_unique<TextButton>("leader");
-    mLeaderButton->setButtonText(TRANS("LEADER"));
+    mLeaderButton->setButtonText(TRANS("FWL Leader"));
     mLeaderButton->setTitle(TRANS("Leader mode"));
     mLeaderButton->setLookAndFeel(&smallLNF);
     mLeaderButton->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
@@ -3200,7 +3193,7 @@ void SonobusAudioProcessorEditor::updateLeaderButton()
 {
     if (!mLeaderButton) return;
     const bool on = processor.isLeaderModeActive();
-    const String text = on ? TRANS("LEAD: ") + processor.getLeaderName() : TRANS("LEADER");
+    const String text = on ? TRANS("LEAD: ") + processor.getLeaderName() : TRANS("FWL Leader");
     const bool widthChanged = mLeaderButton->getToggleState() != on;
     mLeaderButton->setToggleState(on, dontSendNotification);
     if (mLeaderButton->getButtonText() != text) mLeaderButton->setButtonText(text);
@@ -5428,7 +5421,7 @@ void SonobusAudioProcessorEditor::updateLayout()
     if (mJamulusMenuButton->isVisible())
         inputButtonBox.items.add(FlexItem(20, minitemheight, *mJamulusMenuButton).withMargin(0).withFlex(0) );
     inputButtonBox.items.add(FlexItem(3, 4));
-    inputButtonBox.items.add(FlexItem(processor.isLeaderModeActive() ? 110 : mutew + 22, minitemheight, *mLeaderButton).withMargin(0).withFlex(0) );
+    inputButtonBox.items.add(FlexItem(processor.isLeaderModeActive() ? 110 : mutew + 40, minitemheight, *mLeaderButton).withMargin(0).withFlex(0) );
     inputButtonBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0.2));
     //inputButtonBox.items.add(FlexItem(mutew, minitemheight, *mMonDelayButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(3, 4));

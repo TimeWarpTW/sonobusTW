@@ -685,13 +685,12 @@ public:
                         if (testLead.isNotEmpty()) {
                             auto * proc = sonoproc;
                             const String lead = testLead;
-                            if (testLeadMax >= 0.0f) proc->setLeaderMaxCushionMs(testLeadMax);
-                            proc->setLeaderCoversLeader(testLeadCover);
+                            if (testLeadMax >= 0.0f) proc->setLeaderExtraMaxMs(testLeadMax);
                             auto dumpLead = [proc](const char * when) {
                                 const auto st = proc->getLeaderStatus();
                                 SonoAudio::DelayParams d; proc->getInputMonitorDelayParams(0, d);
                                 std::cout << "[" << when << "] lead " << proc->getLeaderName() << " here " << (int) st.leaderHere
-                                          << ", leader->me " << st.leaderToYouMs << ", cushion " << st.cushionMs << " (need " << st.neededMs << ")"
+                                          << ", leader->me " << st.leaderToYouMs << ", round trip " << st.roundTripMs << ", extra " << st.extraMs << " (needed " << st.extraNeededMs << ")"
                                           << ", I hear myself after " << st.selfMs << ", monitor delay " << (d.enabled ? String(d.delayTimeMs, 1) : String("off")) << std::endl;
                                 for (auto & m : st.misses) std::cout << "   miss " << m.name << " late " << m.lateMs << (m.unknown ? " (unknown)" : "") << std::endl;
                                 for (int i = 0; i < proc->getNumberRemotePeers(); ++i) {

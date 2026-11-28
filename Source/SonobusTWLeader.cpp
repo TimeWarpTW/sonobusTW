@@ -2,17 +2,17 @@
 // SonobusTW "Leader" mode: stand right next to the person you pick (the leader).
 //
 // Times are measured from someone playing to someone hearing it (ms).
-//   - You hear yourself after the leader's delay to you, plus a cushion C. Lining up
-//     your delayed self with what you hear from the leader makes you play C ms ahead
-//     of the leader's real playing.
+//   - You hear yourself after the round trip to the leader, (leader -> you) + (you -> leader),
+//     plus any extra play-ahead E. Lining up your delayed self with what you hear from the
+//     leader makes you play C = (you -> leader) + E ahead of the leader's real playing, so
+//     the leader hears you right with herself.
 //   - Everyone else hears you when they hear the leader: Send Delay toward person X is
 //        (leader -> X) + C - (you -> X)
-//     and toward the leader herself  C - (you -> leader)  (0 = she hears you right with her).
-//     If that comes out negative, X hears you that much after the leader.
+//     (negative only if X's route to you is slower than via the leader by more than E;
+//     then X hears you that much after the leader).
 //   - You hear the others the way the leader hears them, just later by (leader -> you):
 //     your jitter buffer for X is padded up to (X -> leader) + (leader -> you).
-// C is the smallest that lets everyone (optionally also the leader) hear you in time,
-// but never more than your Max cushion.
+// E is only what's needed for such a person, never more than your "Extra play-ahead" allowance.
 // The leader's connection to the others comes from what SonobusTW users share ("twjd"):
 // from the leader if she runs SonobusTW, or from that person if they do.
 // Your previous settings are remembered (the same way as Jamulus Mode) and put back.
@@ -75,15 +75,9 @@ float SonobusAudioProcessor::getTwDirectedPath (const String & from, const Strin
     return field(reportOf(to), from.isEmpty() ? me : from, 0);            // to's "in" from them
 }
 
-void SonobusAudioProcessor::setLeaderMaxCushionMs (float ms)
+void SonobusAudioProcessor::setLeaderExtraMaxMs (float ms)
 {
-    mState.state.setProperty("twLeadMaxCushion", jlimit(0.0f, 200.0f, std::round(ms)), nullptr);
-    if (mLeadActive) applyLeaderMode(false, nullptr);
-}
-
-void SonobusAudioProcessor::setLeaderCoversLeader (bool yes)
-{
-    mState.state.setProperty("twLeadCoverLeader", yes, nullptr);
+    mState.state.setProperty("twLeadExtraMax", jlimit(0.0f, 200.0f, std::round(ms)), nullptr);
     if (mLeadActive) applyLeaderMode(false, nullptr);
 }
 
@@ -193,16 +187,19 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
         dXA[p.name] = getTwDirectedPath(p.name, mLeadName);
     }
 
-    // cushion: the smallest that lets everyone hear you with the leader (and the leader too, if asked)
-    float need = 0.0f;
+    // play-ahead: your trip to the leader (so she hears you in time), plus extra only if someone
+    // needs it (their route to you is slower than via the leader), up to your allowance
+    float need = dMA;
     for (auto & p : peers) {
         if (p.name == mLeadName) continue;
         if (dAX[p.name] >= 0.0f) need = jmax(need, p.outBase - dAX[p.name]);
     }
-    if (getLeaderCoversLeader()) need = jmax(need, dMA);
-    st.neededMs = std::ceil(need);
-    const float C = jlimit(0.0f, getLeaderMaxCushionMs(), std::ceil(need));
-    st.cushionMs = C;
+    const float extraNeeded = std::ceil(jmax(0.0f, need - dMA));
+    const float extra = jmin(extraNeeded, getLeaderExtraMaxMs());
+    const float C = dMA + extra;
+    st.roundTripMs = dAM + dMA;
+    st.extraMs = extra;
+    st.extraNeededMs = extraNeeded;
 
     for (auto & p : peers) {
         const auto & o = mJamPeerOrig[p.name];
@@ -232,7 +229,7 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
             setRemotePeerBufferTime(p.index, targetBuf);
     }
 
-    // you hear yourself (and metronome / file playback) after the leader's delay + cushion
+    // you hear yourself (and metronome / file playback) after the round trip + any extra
     st.selfMs = dAM + C;
     const float monMs = jmax(0.0f, st.selfMs - 2.0f * blockMs);
     SonoAudio::DelayParams cur;
