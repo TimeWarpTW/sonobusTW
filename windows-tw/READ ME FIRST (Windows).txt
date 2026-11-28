@@ -207,5 +207,6 @@ ACKNOWLEDGMENTS
 - Kenny: for the ideas about the "load balance" approach to dealing with
   delay.
 - Mendeni: for the Hear in Sync function.
+- Kyle: for showing me how to "code" :)
 
 ASIO is a trademark of Steinberg Media Technologies GmbH.
