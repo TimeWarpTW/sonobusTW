@@ -76,6 +76,7 @@ if (TW_DIRTY)
 endif()
 set(TW_VERSION_STRING "${PROJECT_VERSION}-TW${TW_BUILD_NUMBER}")
 configure_file(Source/TWVersion.h.in ${CMAKE_BINARY_DIR}/generated/TWVersion.h)
+file(WRITE ${CMAKE_BINARY_DIR}/tw-version-string.txt "${TW_VERSION_STRING}")   # for build-windows.bat
 message(STATUS "SonobusTW version: ${TW_VERSION_STRING} (${TW_COMMIT})")
 
 

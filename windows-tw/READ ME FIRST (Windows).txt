@@ -1,0 +1,93 @@
+SonobusTW for Windows - custom build
+====================================
+
+SonobusTW is a modified SonoBus (based on 1.7.2) with:
+- a per-person "Send Delay" setting (0-200 ms) in each person's
+  Send options popup;
+- an "Open Sessions" panel (people icon, top right) that lists the
+  public groups that are open - while you stay in your own session,
+  or even when you're not in one yet. Double-click one to join it
+  (you'll be asked first).
+  Private groups can't be listed; that's how the SonoBus server works.
+- "Who's here?": select a room in the Open Sessions panel and press
+  Who's here? to see who is in it. SonobusTW briefly joins that room
+  (no audio) and leaves about a second later, so people there will see
+  your "Name shown in other rooms" join and leave. You can set that name
+  at the top of the panel (by default: your name + "(from another
+  session)"). One check at a time,
+  and the same room can be checked again after 30 seconds.
+  Each person is listed with an estimated total round trip ("≈ 52 ms":
+  what SonoBus would show if you joined - network ping plus both sides'
+  audio and jitter buffers) and their plain ping. The list scrolls for
+  big rooms. SonobusTW does NOT work out anyone's location from their
+  internet address.
+- Country and instrument: on the Connect screen, under your name, pick
+  your Country (shown as a flag and 2-letter code) and your Instrument
+  (or "None"). Other SonobusTW users then see your flag and instrument
+  icon next to your name - in their room and in their Who's here? list -
+  and you see theirs. It's also shown next to your own name at the top.
+  Regular SonoBus users don't see these (nothing changes for them).
+  Flags from flag-icons by Panayiotis Lipiridis
+  (https://github.com/lipis/flag-icons, MIT License).
+- Message someone in another room: after "Who's here?", click a
+  person and press Message... (or double-click them). Your "Name shown
+  in other rooms" briefly joins their room, delivers a private chat message to just
+  that person, and leaves. Your name and room are added at the end.
+  It works with regular SonoBus users too. They can't reply to you
+  unless you're in the same room. One message per room every 10 s.
+- Change your name while in a room: click your name at the top of
+  the main window. SonobusTW quickly leaves and rejoins the room under
+  the new name (audio drops out for a moment, and others see you leave
+  and come back). Names are unique on the whole server: if someone
+  else is using that name, " 2" is added.
+- Jamulus Mode (JAMULUS button, top toolbar, next to SOLO): makes the
+  delay the same in every direction, like playing through a Jamulus
+  server. You hear everyone - including yourself - the same time after
+  it's played, and everyone hears you after that same time. The button
+  turns green and shows the delay (e.g. "JAM 34ms"). It uses Send Delay,
+  the jitter buffers and Monitor Delay (also for the metronome and file
+  playback), and turns your Monitor on if it was off. It re-measures when
+  someone joins or leaves and turns off when you disconnect. Press it
+  again to turn it off: all your previous settings come back.
+  IMPORTANT: turn off your audio interface's direct monitoring while
+  it's on, or you'll hear yourself twice. Others don't need SonobusTW.
+It is a separate app from the regular SonoBus, with its own settings.
+Version: see Settings > Options inside the app (it also appears in the
+ZIP file name). Works on 64-bit Windows 10 and 11.
+
+INSTALLING
+1. Unzip the ZIP file and move "SonobusTW.exe" anywhere you like
+   (for example a "SonobusTW" folder in Documents). There is no installer:
+   double-click SonobusTW.exe to run it. You can right-click it and choose
+   "Pin to Start" or "Send to > Desktop (create shortcut)".
+
+2. The first time, Windows may say "Windows protected your PC", because
+   the app was built at home and isn't signed with a paid certificate.
+   Click "More info", then "Run anyway". You only need to do this once.
+
+3. If Windows Firewall asks whether SonobusTW may communicate on networks,
+   allow it (at least on Private networks). SonobusTW needs this to
+   connect to other people.
+
+4. Allow microphone access if Windows asks
+   (Settings > Privacy & security > Microphone > let desktop apps access
+   your microphone).
+
+AUDIO SETUP
+- Click "Setup Audio". For the lowest delay, choose your audio
+  interface's ASIO driver (Audio device type: ASIO), if this build has
+  ASIO and your interface has an ASIO driver. Otherwise use
+  "Windows Audio" (WASAPI), ideally in "Low Latency" mode.
+- Use headphones.
+- For Jamulus Mode, turn off your interface's direct / zero-latency
+  monitoring, or you'll hear yourself twice.
+
+GOOD TO KNOW
+- Settings are kept in %APPDATA%\SonoBus\SonobusTW.settings, separate
+  from the regular SonoBus.
+- Automatic update checks are turned off: an official SonoBus update
+  would replace SonobusTW with the regular app.
+- SonobusTW works with regular SonoBus users on Mac, Windows and Linux.
+  Only the person SENDING needs SonobusTW for Send Delay to work.
+
+ASIO is a trademark of Steinberg Media Technologies GmbH.

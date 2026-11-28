@@ -4,3 +4,7 @@ build32
 buildXcode
 release/1.*
 mobile/Builds
+
+# SonobusTW Windows build output
+build-win/
+dist-win/
