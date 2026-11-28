@@ -49,6 +49,17 @@ private:
         Image personImage;
     };
 
+    // list of people found by "Who's here?" (flag, name, ping, location)
+    class PeopleListModel : public ListBoxModel
+    {
+    public:
+        int getNumRows() override { return people.size(); }
+        void paintListBoxItem (int rowNumber, Graphics & g, int width, int height, bool rowIsSelected) override;
+        String getNameForRow (int rowNumber) override;
+
+        Array<PeekClient::Result::Person> people;
+    };
+
     void askToJoin (int rowNumber);
     void updateStatusText();
 
@@ -73,7 +84,11 @@ private:
     std::unique_ptr<TextEditor> peekNameEditor;
     std::unique_ptr<Label> detailsTitleLabel;
     std::unique_ptr<TextButton> whoButton;
-    std::unique_ptr<Label> peekResultLabel;
+    std::unique_ptr<Label> peekResultLabel;    // status, e.g. "Checked 2 mins ago:"
+    std::unique_ptr<ListBox> peopleListBox;
+    std::unique_ptr<Label> peekCreditsLabel;   // ping/location notes and required credits
+    PeopleListModel peopleModel;
+    String shownPeopleKey;                     // which result the people list currently shows
 
     struct PeekInfo
     {

@@ -76,6 +76,63 @@ void SessionsView::GroupsListModel::paintListBoxItem (int rowNumber, Graphics & 
                      Justification::centredLeft, 1);
 }
 
+void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & g, int width, int height, bool)
+{
+    if (rowNumber < 0 || rowNumber >= people.size()) return;
+    const auto & p = people.getReference(rowNumber);
+
+    g.setColour(edgeColour.withAlpha(0.6f));
+    g.drawLine(0, height - 0.5f, (float) width, height - 0.5f);
+
+    const int pad = 4;
+    const int flagW = 20, flagH = 15;
+    const int line1 = height * 11 / 20;
+
+    // flag (or an empty outline if we don't know the country)
+    const auto flag = GeoLocator::flagFor(p.countryCode);
+    Rectangle<float> flagRect((float) pad, (line1 - flagH) * 0.5f + 1.0f, (float) flagW, (float) flagH);
+    if (flag.isValid()) {
+        g.drawImage(flag, flagRect, RectanglePlacement::stretchToFit);
+        g.setColour(Colours::black.withAlpha(0.4f));
+        g.drawRect(flagRect, 0.5f);
+    } else {
+        g.setColour(Colours::whitesmoke.withAlpha(0.25f));
+        g.drawRect(flagRect, 1.0f);
+    }
+
+    // ping on the right of the first line
+    String ping;
+    if (p.pingMs < 0.0f)      ping = TRANS("no reply");
+    else if (p.pingMs < 1.0f) ping = "<1 ms";
+    else                      ping = String((int) std::lround(p.pingMs)) + " ms";
+    g.setFont(Font(13.0f));
+    g.setColour(Colours::whitesmoke.withAlpha(0.7f));
+    const int pingW = 62;
+    g.drawText(ping, width - pingW - pad, 0, pingW, line1, Justification::centredRight, false);
+
+    // name
+    const int textX = pad + flagW + 6;
+    g.setFont(Font(14.0f));
+    g.setColour(Colours::whitesmoke);
+    g.drawFittedText(p.name, textX, 0, width - textX - pingW - pad - 4, line1, Justification::centredLeft, 1, 0.85f);
+
+    // location on the second line
+    g.setFont(Font(12.0f));
+    g.setColour(Colours::whitesmoke.withAlpha(0.55f));
+    g.drawFittedText(p.location.isNotEmpty() ? p.location : TRANS("Location unknown"),
+                     textX, line1 - 2, width - textX - pad, height - line1, Justification::centredLeft, 1, 0.85f);
+}
+
+String SessionsView::PeopleListModel::getNameForRow (int rowNumber)
+{
+    if (rowNumber < 0 || rowNumber >= people.size()) return {};
+    const auto & p = people.getReference(rowNumber);
+    String s = p.name;
+    if (p.pingMs >= 0.0f) s << ", " << (int) std::lround(p.pingMs) << " ms";
+    if (p.location.isNotEmpty()) s << ", " << p.location;
+    return s;
+}
+
 void SessionsView::GroupsListModel::listBoxItemDoubleClicked (int rowNumber, const MouseEvent &)
 {
     parent.askToJoin(rowNumber);
@@ -169,7 +226,24 @@ SessionsView::SessionsView(SonobusAudioProcessor & proc, AooServerConnectionInfo
     peekResultLabel->setFont(Font(13.5f));
     peekResultLabel->setJustificationType(Justification::topLeft);
     peekResultLabel->setColour(Label::textColourId, Colours::whitesmoke.withAlpha(0.85f));
+    peekResultLabel->setMinimumHorizontalScale(0.85f);
     addChildComponent(peekResultLabel.get());
+
+    peopleListBox = std::make_unique<ListBox>("peoplelist", &peopleModel);
+    peopleListBox->setTitle(TRANS("People in this room"));
+    peopleListBox->setRowHeight(36);
+    peopleListBox->setColour(ListBox::backgroundColourId, Colour(0xff101210));
+    peopleListBox->setColour(ListBox::outlineColourId, edgeColour);
+    peopleListBox->setOutlineThickness(1);
+    addChildComponent(peopleListBox.get());
+
+    peekCreditsLabel = std::make_unique<Label>("peekcredits",
+        TRANS("Ping is from you. Locations are approximate.") + "\n" + GeoLocator::attribution() + "  " + String(CharPointer_UTF8("\xc2\xb7")) + "  " + GeoLocator::flagAttribution());
+    peekCreditsLabel->setFont(Font(11.0f));
+    peekCreditsLabel->setJustificationType(Justification::topLeft);
+    peekCreditsLabel->setColour(Label::textColourId, Colours::whitesmoke.withAlpha(0.45f));
+    peekCreditsLabel->setMinimumHorizontalScale(0.8f);
+    addChildComponent(peekCreditsLabel.get());
 }
 
 SessionsView::~SessionsView()
@@ -203,13 +277,23 @@ void SessionsView::resized()
 
     // details area at the bottom, when a room is selected
     if (detailsTitleLabel->isVisible()) {
-        auto details = area.removeFromBottom(jmin(200, area.getHeight() / 2));
+        const bool showPeople = peopleListBox->isVisible();
+        // more room when there's a list of people to show (it scrolls if needed)
+        const int detailsH = showPeople ? jmax(200, (int) (area.getHeight() * 0.6f)) : jmin(160, area.getHeight() / 2);
+        auto details = area.removeFromBottom(jmin(detailsH, area.getHeight() - 60));
         details.removeFromTop(6);
         auto titlerow = details.removeFromTop(28);
         whoButton->setBounds(titlerow.removeFromRight(96).reduced(0, 1));
         detailsTitleLabel->setBounds(titlerow);
-        details.removeFromTop(4);
-        peekResultLabel->setBounds(details);
+        details.removeFromTop(2);
+
+        if (showPeople) {
+            peekCreditsLabel->setBounds(details.removeFromBottom(30));
+            peekResultLabel->setBounds(details.removeFromTop(22));
+            peopleListBox->setBounds(details.reduced(0, 2));
+        } else {
+            peekResultLabel->setBounds(details);
+        }
     }
 
     listBox->setBounds(area);
@@ -436,7 +520,14 @@ void SessionsView::updateDetails()
         peekResultLabel->setVisible(show);
         resized();
     }
-    if (!show) return;
+    if (!show) {
+        if (peopleListBox->isVisible()) {
+            peopleListBox->setVisible(false);
+            peekCreditsLabel->setVisible(false);
+            resized();
+        }
+        return;
+    }
 
     detailsTitleLabel->setText(group, dontSendNotification);
 
@@ -448,6 +539,9 @@ void SessionsView::updateDetails()
 
     String text;
     bool canPeek = true;
+    bool showPeople = false;
+    String peopleKey;
+    Array<PeekClient::Result::Person> peopleForList;
 
     if (iscurrent) {
         text = TRANS("You're in this room.");
@@ -461,21 +555,14 @@ void SessionsView::updateDetails()
         if (haveResult) {
             const auto & info = found->second;
             if (info.success) {
-                text << TRANS("Checked ") << agoText(now - info.checkedAtMs) << ":\n";
                 if (info.people.isEmpty()) {
-                    text << TRANS("Nobody else was there.");
+                    text << TRANS("Checked ") << agoText(now - info.checkedAtMs) << ": " << TRANS("nobody else was there.");
                 } else {
-                    // e.g. "TestB  ·  24 ms  ·  United States (Ohio)"
-                    const String dot = String("  ") + String(CharPointer_UTF8("\xc2\xb7")) + "  ";
-                    for (auto & p : info.people) {
-                        text << p.name;
-                        if (p.pingMs < 0.0f)      text << dot << TRANS("no reply");
-                        else if (p.pingMs < 1.0f) text << dot << "<1 ms";
-                        else                      text << dot << (int) std::lround(p.pingMs) << " ms";
-                        if (p.location.isNotEmpty()) text << dot << p.location;
-                        text << "\n";
-                    }
-                    text << "\n" << TRANS("Ping is from you. Locations are approximate (") << GeoLocator::attribution() << ").";
+                    text << TRANS("Checked ") << agoText(now - info.checkedAtMs) << " - "
+                         << info.people.size() << (info.people.size() == 1 ? TRANS(" person:") : TRANS(" people:"));
+                    showPeople = true;
+                    peopleKey = group + "@" + String(info.checkedAtMs, 0);
+                    peopleForList = info.people;
                 }
             } else {
                 text << TRANS("Couldn't check: ") << info.error;
@@ -491,7 +578,8 @@ void SessionsView::updateDetails()
         if (coolingDown) {
             canPeek = false;
             const int waitsecs = (int) std::ceil((peekCooldownMs - (now - found->second.checkedAtMs)) / 1000.0);
-            text << "\n\n" << TRANS("You can check again in ") << waitsecs << TRANS(" sec.");
+            if (showPeople) text << "  (" << TRANS("again in ") << waitsecs << "s)";
+            else            text << "\n\n" << TRANS("You can check again in ") << waitsecs << TRANS(" sec.");
         }
         if (peekClient.isBusy()) {
             canPeek = false; // one peek at a time
@@ -500,4 +588,20 @@ void SessionsView::updateDetails()
 
     peekResultLabel->setText(text, dontSendNotification);
     whoButton->setEnabled(canPeek);
+
+    // the scrolling list of people (only rebuilt when the result changes)
+    if (showPeople && peopleKey != shownPeopleKey) {
+        peopleModel.people = peopleForList;
+        peopleListBox->updateContent();
+        peopleListBox->scrollToEnsureRowIsOnscreen(0);
+        peopleListBox->repaint();
+        shownPeopleKey = peopleKey;
+    }
+    if (!showPeople) shownPeopleKey.clear();
+
+    if (showPeople != peopleListBox->isVisible()) {
+        peopleListBox->setVisible(showPeople);
+        peekCreditsLabel->setVisible(showPeople);
+        resized();
+    }
 }

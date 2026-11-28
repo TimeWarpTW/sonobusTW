@@ -29,7 +29,8 @@ public:
         struct Person {
             String name;
             float pingMs = -1.0f;
-            String location;   // e.g. "United States (Ohio)", "" if unknown
+            String location;     // e.g. "US (Ohio)", "" if unknown
+            String countryCode;  // e.g. "US", for the flag
         };
         Array<Person> people;
     };

@@ -585,6 +585,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         images/skipforward_icon.svg
         images/sonobus_logo_96.png
         data/geoip-ipv4.bin.gz
+        data/flags.bin
         images/sonobus_title_small.png
         images/soundboard.svg
         images/speaker.svg

@@ -5,13 +5,14 @@
 
 #include <mutex>
 #include <vector>
+#include <map>
 #include <algorithm>
 
 namespace {
 
 struct Table
 {
-    std::vector<String> labels;     // "Country" or "United States|State"; index 0 = unknown
+    std::vector<String> labels;     // "DE" or "US|Ohio"; index 0 = unknown
     std::vector<uint32> starts;     // range starts, ascending
     std::vector<uint16> labelIndex; // label for each range
     bool loaded = false;
@@ -81,29 +82,83 @@ bool isPrivate (uint32 a)
 
 } // namespace
 
-String GeoLocator::describe (const String & ipAddress)
+String GeoLocator::Location::toShortText() const
 {
+    if (isLocal) return TRANS("Local network");
+    if (countryCode.isEmpty()) return {};
+    return region.isNotEmpty() ? countryCode + " (" + region + ")" : countryCode;
+}
+
+GeoLocator::Location GeoLocator::lookup (const String & ipAddress)
+{
+    Location loc;
+
     String ip = ipAddress.trim();
     // IPv4 written as IPv6 (::ffff:1.2.3.4)
     if (ip.startsWithIgnoreCase("::ffff:")) ip = ip.substring(7);
 
     uint32 addr = 0;
-    if (!parseIPv4(ip, addr)) return {};          // IPv6 isn't in our table
-    if (isPrivate(addr)) return TRANS("Local network");
+    if (!parseIPv4(ip, addr)) return loc;          // IPv6 isn't in our table
+    if (isPrivate(addr)) { loc.isLocal = true; return loc; }
 
     auto & t = table();
-    if (t.starts.empty()) return {};
+    if (t.starts.empty()) return loc;
 
     // last range whose start <= addr
     auto it = std::upper_bound(t.starts.begin(), t.starts.end(), addr);
-    if (it == t.starts.begin()) return {};
+    if (it == t.starts.begin()) return loc;
     const size_t pos = (size_t) std::distance(t.starts.begin(), it) - 1;
     const String & label = t.labels[t.labelIndex[pos]];
-    if (label.isEmpty()) return {};
 
-    if (label.containsChar('|')) {
-        // "United States|Ohio" -> "United States (Ohio)"
-        return label.upToFirstOccurrenceOf("|", false, false) + " (" + label.fromFirstOccurrenceOf("|", false, false) + ")";
+    // "US|Ohio" or "DE"
+    loc.countryCode = label.upToFirstOccurrenceOf("|", false, false);
+    loc.region      = label.fromFirstOccurrenceOf("|", false, false);
+    return loc;
+}
+
+String GeoLocator::describe (const String & ipAddress)
+{
+    return lookup(ipAddress).toShortText();
+}
+
+Image GeoLocator::flagFor (const String & countryCode)
+{
+    static std::mutex lock;
+    static std::map<String, MemoryBlock> pngs;   // lower-case code -> PNG bytes
+    static std::map<String, Image> cache;
+    static bool loaded = false;
+
+    const String code = countryCode.trim().toLowerCase();
+    if (code.length() != 2) return {};
+
+    std::lock_guard<std::mutex> guard(lock);
+
+    if (!loaded) {
+        loaded = true;
+        MemoryInputStream in(BinaryData::flags_bin, BinaryData::flags_binSize, false);
+        char magic[4] = {};
+        if (in.read(magic, 4) == 4 && memcmp(magic, "TWF1", 4) == 0) {
+            const int n = in.readInt();
+            for (int i = 0; i < n && !in.isExhausted(); ++i) {
+                char cc[2];
+                if (in.read(cc, 2) != 2) break;
+                const int len = in.readInt();
+                if (len <= 0 || len > 100000) break;
+                MemoryBlock mb;
+                if (in.readIntoMemoryBlock(mb, len) != (ssize_t) len) break;
+                pngs[String(cc, 2)] = std::move(mb);
+            }
+        }
     }
-    return label;
+
+    auto c = cache.find(code);
+    if (c != cache.end()) return c->second;
+
+    Image img;
+    auto p = pngs.find(code);
+    if (p != pngs.end()) {
+        img = ImageFileFormat::loadFrom(p->second.getData(), p->second.getSize());
+    }
+    cache[code] = img;
+    return img;
 }

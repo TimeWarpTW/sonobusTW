@@ -400,7 +400,9 @@ void PeekClient::run()
         if (f != contacts.end()) {
             p.pingMs = (float) f->second.bestRttMs;
             // offline lookup, on this background thread
-            p.location = GeoLocator::describe(f->second.ipAddress);
+            const auto loc = GeoLocator::lookup(f->second.ipAddress);
+            p.location = loc.toShortText();
+            p.countryCode = loc.countryCode;
         }
         result.people.add(p);
     }
