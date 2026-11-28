@@ -136,6 +136,14 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   monitor delay on top of the round trip - just what's needed, never more
   than the slider. Normally it stays at 0. The pop-up shows when you hear
   yourself (round trip + extra) and anyone not fully in time.
+  "Show details" lists each person: ms from the time you play until
+  they hear you (and their listening buffer for you), ms from the time
+  the leader plays until they hear it, your Send Delay to them, and
+  whether they hear you with the leader (or how many ms after/before).
+  Your own tweaks: a Send Delay you change by hand while following
+  (Detailed View, the arrow under Send Quality) is kept on top of
+  SonobusTW's, shown as e.g. "35+5". "Clear my adjustments", Stop
+  following, or picking another leader removes them.
   "Stop following" puts all your settings back. It can't be on together
   with Jamulus Mode (turning one on turns the other off) and turns off
   when you disconnect. It needs to know the leader's connection to each

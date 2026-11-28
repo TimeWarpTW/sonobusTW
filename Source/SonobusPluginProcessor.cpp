@@ -9091,6 +9091,13 @@ float SonobusAudioProcessor::getRemotePeerJamNeed(int index) const
     return mRemotePeers.getUnchecked(index)->remoteTwJamNeedMs;
 }
 
+float SonobusAudioProcessor::getRemotePeerJitterBufferForUs(int index) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return -1.0f;
+    return mRemotePeers.getUnchecked(index)->remoteJitterBufMs;
+}
+
 var SonobusAudioProcessor::getRemotePeerDirPaths(int index) const
 {
     const ScopedReadLock sl (mCoreLock);

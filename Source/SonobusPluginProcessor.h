@@ -401,21 +401,34 @@ public:
     struct LeadMiss { String name; float lateMs = 0.0f; bool unknown = false; bool isLeader = false; };
     struct LeadStatus { bool active = false; bool leaderHere = false; float roundTripMs = 0.0f;   // to the leader and back
                         float extraMs = 0.0f; float extraNeededMs = 0.0f;                             // extra play-ahead in use / needed
-                        float selfMs = 0.0f; float leaderToYouMs = 0.0f; Array<LeadMiss> misses; };
+                        float selfMs = 0.0f; float leaderToYouMs = 0.0f; Array<LeadMiss> misses;
+                        // "Show details": one line per person (times in ms, -1 = unknown)
+                        struct Person { String name; bool isLeader = false; float youToThemMs = -1.0f; float theirBufferMs = -1.0f;
+                                        float leaderToThemMs = -1.0f; int leaderPathFrom = 0;   // 1 = leader's report, 2 = theirs
+                                        float sendDelayMs = 0.0f;    // what we work out (before your adjustment)
+                                        float adjustMs = 0.0f;       // your own change to it (by hand)
+                                        float offsetMs = 0.0f;       // they hear you this long after the leader (- = before)
+                                        float lateMs = 0.0f; bool unknown = false; };
+                        Array<Person> people;
+                        struct Adjust { String name; float ms = 0.0f; };
+                        Array<Adjust> adjustments; };
     LeadStatus getLeaderStatus() const;
+    // a Send Delay you change by hand while following is kept on top of ours, until you stop / clear
+    void clearLeaderAdjustments();
     // extra play-ahead allowed above the round trip, used only when someone needs it
     void setLeaderExtraMaxMs (float ms);
     float getLeaderExtraMaxMs() const { return (float) (double) mState.state.getProperty("twLeadExtraMax", 20.0); }
     // everyone (SonobusTW 66+) shares how long sound takes to and from each person ("twjd")
     void updateTwPaths();
     // ms from one person playing to another hearing (names; "" = you); < 0 = unknown
-    float getTwDirectedPath (const String & from, const String & to) const;
+    float getTwDirectedPath (const String & from, const String & to, int * source = nullptr) const;   // source: 1 = from's report, 2 = to's
     String getJamulusDefaultHub() const { return mJamDefaultHub; }   // who joined the room first (among Jamulus Mode users)
     String getJamulusSelectionNote() const { return mJamSelNote; }   // e.g. "Ana left - back to automatic"
 
     // what another person picked (SonobusTW users only; empty if none / unknown)
     bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
     double getRemotePeerJoinMs(int index) const;
+    float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)
     var getRemotePeerDirPaths(int index) const;      // SonobusTW 66+: { name: [in, out] }   // SonobusTW: when they joined the room (0 = unknown)
 
     // SonobusTW: the jitter buffer new connections start with (ms), for round-trip estimates
@@ -1019,6 +1032,8 @@ private:
     bool mLeadActive = false;
     String mLeadName;
     LeadStatus mLeadStatus;
+    std::map<String, float> mLeadAdj;      // your own Send Delay changes per person (ms)
+    std::map<String, float> mLeadLastSd;   // the Send Delay we last left in place
     var mTwDirPaths;               // { name: [in, out] } ms, what we measure; sent as "twjd"
     int64 mTwJoinMs = 0;            // when we joined the current room (wall clock, sent as "twjoin")
     float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)

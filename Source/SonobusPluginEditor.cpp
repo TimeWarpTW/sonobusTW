@@ -328,6 +328,25 @@ namespace {
             stopButton.onClick = [this] { proc.stopLeaderMode(); lastSummary.clear(); refresh(); if (onChanged) onChanged(); };
             addAndMakeVisible(stopButton);
 
+            detailsButton.setButtonText(TRANS("Show details"));
+            detailsButton.onClick = [this] {
+                showDetails = !showDetails;
+                detailsButton.setButtonText(showDetails ? TRANS("Hide details") : TRANS("Show details"));
+                details.setVisible(showDetails);
+                updateSize();
+                refresh();
+            };
+            addAndMakeVisible(detailsButton);
+            clearAdjButton.setButtonText(TRANS("Clear my adjustments"));
+            clearAdjButton.setTooltip(TRANS("While following, a Send Delay you change by hand (in a person's Send Quality popup) is kept on top of SonobusTW's. This puts them all back."));
+            clearAdjButton.onClick = [this] { proc.clearLeaderAdjustments(); refresh(); };
+            addAndMakeVisible(clearAdjButton);
+            details.setFont(Font(Font::getDefaultMonospacedFontName(), 12.0f, Font::plain));
+            details.setJustificationType(Justification::topLeft);
+            details.setColour(Label::textColourId, Colours::whitesmoke);
+            details.setColour(Label::backgroundColourId, Colour(0x33000000));
+            addChildComponent(details);
+
             rebuildPeople();
             refresh();
             startTimer(700);
@@ -343,7 +362,12 @@ namespace {
             r.removeFromTop(6);
             maxLabel.setBounds(r.removeFromTop(20));
             maxSlider.setBounds(r.removeFromTop(26));
-            stopButton.setBounds(r.removeFromBottom(30).removeFromRight(150).reduced(0, 2));
+            auto bottom = r.removeFromBottom(30);
+            stopButton.setBounds(bottom.removeFromRight(150).reduced(0, 2));
+            detailsButton.setBounds(bottom.removeFromLeft(110).reduced(0, 2));
+            bottom.removeFromLeft(6);
+            clearAdjButton.setBounds(bottom.removeFromLeft(160).reduced(0, 2));
+            if (showDetails) { r.removeFromBottom(4); details.setBounds(r.removeFromBottom(detailsHeight())); }
             r.removeFromTop(4);
             status.setBounds(r);
         }
@@ -381,8 +405,48 @@ namespace {
                 b->setEnabled(false);
                 addAndMakeVisible(b);
             }
-            setSize(380, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 20 + 26 + 4 + 110 + 30 + 10);
+            updateSize();
+        }
+        int detailsHeight() const { return 8 + 16 * (4 + jmax(1, shownPeople.size()) + 4); }
+        void updateSize()
+        {
+            setSize(showDetails ? 720 : 440, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 20 + 26 + 4 + 110
+                                             + (showDetails ? detailsHeight() + 4 : 0) + 30 + 10);
             resized();
+        }
+        static String ms (float v) { return v < 0.0f ? String("  ?") : String((int) std::lround(v)).paddedLeft(' ', 3); }
+        String detailsText() const
+        {
+            if (!proc.isLeaderModeActive()) return TRANS("Start following someone to see the numbers.");
+            const auto st = proc.getLeaderStatus();
+            if (!st.leaderHere) return TRANS("The leader isn't measured yet.");
+            const String L = proc.getLeaderName();
+            String t;
+            t << TRANS("Your note reaches ") << L << " " << (int) std::lround(st.roundTripMs - st.leaderToYouMs) << TRANS(" ms after you play it; you hear ")
+              << L << " " << (int) std::lround(st.leaderToYouMs) << TRANS(" ms after ") << L << TRANS(" plays.") << "\n"
+              << TRANS("You play each note ") << (int) std::lround(st.selfMs - st.leaderToYouMs) << TRANS(" ms before ") << L << TRANS(" plays it (")
+              << (int) std::lround(st.selfMs) << TRANS(" ms before you hear ") << L << TRANS(" play it).") << "\n\n";
+            t << String("Name").paddedRight(' ', 14) << " You->them (their buf)  " << (L.substring(0, 8) + "->them").paddedRight(' ', 14) << "SendDly  Result\n";
+            for (auto & p : st.people) {
+                String name = p.name.substring(0, 13).paddedRight(' ', 14);
+                String lead = p.isLeader ? String("  (leader)    ")
+                                         : (ms(p.leaderToThemMs) + (p.leaderPathFrom == 1 ? " (ldr)" : p.leaderPathFrom == 2 ? " (thm)" : "      ") + "     ");
+                const String off = String((int) std::lround(std::abs(p.offsetMs)));
+                const bool after = p.offsetMs > 0.5f, before = p.offsetMs < -0.5f;
+                String res = p.unknown ? TRANS("unknown")
+                           : p.isLeader ? (after ? TRANS("hears you ") + off + TRANS(" ms after playing")
+                                          : before ? TRANS("hears you ") + off + TRANS(" ms before playing") : TRANS("hears you as they play"))
+                           : (after ? TRANS("hears you ") + off + TRANS(" ms after hearing ") + L
+                              : before ? TRANS("hears you ") + off + TRANS(" ms before hearing ") + L : TRANS("hears you with ") + L);
+                const int adj = (int) std::lround(p.adjustMs);
+                String sdText = String((int) std::lround(p.sendDelayMs));
+                if (adj != 0) sdText << (adj > 0 ? "+" : "") << adj;
+                t << name << "    " << ms(p.youToThemMs) << "     (" << ms(p.theirBufferMs) << ")     " << lead << sdText.paddedLeft(' ', 7) << "  " << res << "\n";
+            }
+            t << "\n" << TRANS("You->them = ms from the time you play until they hear you (their buf = their listening buffer for you)") << "\n"
+              << L << TRANS("->them = ms from the time ") << L << TRANS(" plays until they hear it ((ldr) = reported by ") << L << TRANS(", (thm) = by that person)") << "\n"
+              << TRANS("SendDly = extra wait added to your sound for them (35+5 = 35 from SonobusTW + 5 your own change)");
+            return t;
         }
         void timerCallback() override
         {
@@ -402,30 +466,43 @@ namespace {
                 const auto st = proc.getLeaderStatus();
                 if (!st.leaderHere) t << leader << TRANS(" isn't in the room right now - your settings stay as they are.");
                 else {
-                    t << TRANS("Following ") << leader << ". " << TRANS("You hear yourself after ") << (int) std::lround(st.selfMs) << " ms ("
+                    t << TRANS("Following ") << leader << ". " << TRANS("You hear yourself ") << (int) std::lround(st.selfMs) << TRANS(" ms after you play (")
                       << TRANS("round trip ") << (int) std::lround(st.roundTripMs) << " + " << TRANS("extra ") << (int) st.extraMs << ")"
                       << (st.extraNeededMs > st.extraMs + 0.5f ? " - " + TRANS("someone would need ") + String((int) st.extraNeededMs) + TRANS(" ms extra") : String())
                       << ".\n";
-                    if (st.misses.isEmpty()) t << leader << TRANS(" and everyone else hear you right with ") << leader << ".";
+                    if (st.misses.isEmpty()) t << leader << TRANS(" hears you as they play, and everyone else hears you when they hear ") << leader << ".";
                     else {
                         StringArray parts;
                         for (auto & m : st.misses) {
                             if (m.unknown) parts.add(m.name + TRANS(": unknown (needs SonobusTW 66+ on their side or the leader's)"));
-                            else if (m.isLeader) parts.add(m.name + TRANS(" hears you ") + String((int) std::lround(m.lateMs)) + TRANS(" ms after herself"));
-                            else parts.add(m.name + TRANS(" hears you ") + String((int) std::lround(m.lateMs)) + TRANS(" ms after ") + leader);
+                            else if (m.isLeader) parts.add(m.name + TRANS(" hears you ") + String((int) std::lround(m.lateMs)) + TRANS(" ms after playing"));
+                            else parts.add(m.name + TRANS(" hears you ") + String((int) std::lround(m.lateMs)) + TRANS(" ms after hearing ") + leader);
                         }
                         t << TRANS("Not fully in time: ") << parts.joinIntoString("; ") << ".";
                     }
                 }
             }
+            if (active) {
+                const auto st2 = proc.getLeaderStatus();
+                if (!st2.adjustments.isEmpty()) {
+                    StringArray a;
+                    for (auto & x : st2.adjustments) { const int v = (int) std::lround(x.ms); a.add(x.name + " " + (v > 0 ? "+" : "") + String(v) + " ms"); }
+                    t << "\n" << TRANS("Your adjustments: ") << a.joinIntoString(", ");
+                }
+                clearAdjButton.setEnabled(!st2.adjustments.isEmpty());
+            }
+            else clearAdjButton.setEnabled(false);
             status.setText(t, dontSendNotification);
+            if (showDetails) details.setText(detailsText(), dontSendNotification);
         }
 
         SonobusAudioProcessor & proc;
         std::function<void()> onChanged;
         Label title, help, maxLabel, status;
         Slider maxSlider;
-        TextButton stopButton;
+        TextButton stopButton, detailsButton, clearAdjButton;
+        Label details;
+        bool showDetails = false;
         OwnedArray<TextButton> peopleButtons;
         StringArray shownPeople;
         String lastSummary;

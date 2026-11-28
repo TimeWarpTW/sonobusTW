@@ -150,6 +150,7 @@ public:
     String testAudioDevice;   // SonobusTW test option --test-audio <device name> (one device for in + out)
     String testLead;          // SonobusTW test option --test-lead <name> [--test-lead-max <ms>] [--test-lead-cover]
     float testLeadMax = -1.0f;
+    String testLeadAdjust;    // --test-lead-adjust NAME:ms (change NAME's Send Delay by hand while following)
     bool testLeadCover = false;
     String testCountry;       // SonobusTW test option --test-country <CC | none | hide> (not saved by test copies)
     String testInstruments;   // SonobusTW test option --test-inst <first>[,<second>] (not saved by test copies killed with TERM)
@@ -567,6 +568,11 @@ public:
             testLeadMax = v.getFloatValue();
         }
         if (arglist.containsOption("--test-lead-cover")) testLeadCover = true;
+        if (arglist.containsOption("--test-lead-adjust")) {
+            const int idx = arglist.indexOfOption("--test-lead-adjust");
+            testLeadAdjust = arglist.getValueForOption("--test-lead-adjust").trim();
+            if (testLeadAdjust.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) testLeadAdjust = arglist[idx + 1].text.trim();
+        }
         if (arglist.containsOption("--test-inst")) {
             const int idx = arglist.indexOfOption("--test-inst");
             testInstruments = arglist.getValueForOption("--test-inst").trim();
@@ -719,6 +725,9 @@ public:
                                           << ", leader->me " << st.leaderToYouMs << ", round trip " << st.roundTripMs << ", extra " << st.extraMs << " (needed " << st.extraNeededMs << ")"
                                           << ", I hear myself after " << st.selfMs << ", monitor delay " << (d.enabled ? String(d.delayTimeMs, 1) : String("off")) << std::endl;
                                 for (auto & m : st.misses) std::cout << "   miss " << m.name << " late " << m.lateMs << (m.unknown ? " (unknown)" : "") << std::endl;
+                                for (auto & p : st.people) std::cout << "   detail " << p.name << (p.isLeader ? " (leader)" : "") << ": you->them " << p.youToThemMs
+                                          << " (their buf " << p.theirBufferMs << "), leader->them " << p.leaderToThemMs << " (from " << p.leaderPathFrom
+                                          << "), send delay " << p.sendDelayMs << " adjust " << p.adjustMs << ", offset " << p.offsetMs << ", late " << p.lateMs << (p.unknown ? " unknown" : "") << std::endl;
                                 for (int i = 0; i < proc->getNumberRemotePeers(); ++i) {
                                     const String n = proc->getRemotePeerUserName(i);
                                     SonobusAudioProcessor::LatencyInfo li; proc->getRemotePeerLatencyInfo(i, li);
@@ -733,6 +742,19 @@ public:
                                 const bool ok = proc->startLeaderMode(lead, summary);
                                 std::cout << "Leader mode " << (ok ? "ON: " : "not started: ") << summary << std::endl;
                             });
+                            if (testLeadAdjust.containsChar(':')) {
+                                const String who = testLeadAdjust.upToFirstOccurrenceOf(":", false, false);
+                                const float by = testLeadAdjust.fromFirstOccurrenceOf(":", false, false).getFloatValue();
+                                Timer::callAfterDelay(27000, [proc, who, by] {
+                                    for (int i = 0; i < proc->getNumberRemotePeers(); ++i)
+                                        if (proc->getRemotePeerUserName(i) == who) {
+                                            const float was = proc->getRemotePeerSendDelay(i);
+                                            proc->setRemotePeerSendDelay(i, jmax(0.0f, was + by));
+                                            std::cout << "By hand: " << who << " Send Delay " << was << " -> " << proc->getRemotePeerSendDelay(i) << std::endl;
+                                        }
+                                });
+                                Timer::callAfterDelay(45000, [proc, dumpLead] { proc->clearLeaderAdjustments(); dumpLead("after Clear my adjustments"); });
+                            }
                             Timer::callAfterDelay(32000, [dumpLead] { dumpLead("12 s later"); });
                             Timer::callAfterDelay(42000, [dumpLead] { dumpLead("22 s later"); });
                             Timer::callAfterDelay(50000, [proc, dumpLead] { proc->stopLeaderMode(); dumpLead("off again"); });

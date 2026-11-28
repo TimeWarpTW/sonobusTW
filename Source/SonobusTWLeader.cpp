@@ -56,7 +56,7 @@ void SonobusAudioProcessor::updateTwPaths()
     }
 }
 
-float SonobusAudioProcessor::getTwDirectedPath (const String & from, const String & to) const
+float SonobusAudioProcessor::getTwDirectedPath (const String & from, const String & to, int * source) const
 {
     // from a person's own report (their "out" to them) first, else the listener's ("in" from them)
     auto reportOf = [this] (const String & who) -> var {
@@ -70,9 +70,12 @@ float SonobusAudioProcessor::getTwDirectedPath (const String & from, const Strin
         return (v.isArray() && v.size() > idx) ? (float) (double) v[idx] : -1.0f;
     };
     const String me = getCurrentUsername();
+    if (source) *source = 0;
     const float a = field(reportOf(from), to.isEmpty() ? me : to, 1);     // from's "out" to them
-    if (a >= 0.0f) return a;
-    return field(reportOf(to), from.isEmpty() ? me : from, 0);            // to's "in" from them
+    if (a >= 0.0f) { if (source) *source = 1; return a; }
+    const float b = field(reportOf(to), from.isEmpty() ? me : from, 0);   // to's "in" from them
+    if (b >= 0.0f && source) *source = 2;
+    return b;
 }
 
 void SonobusAudioProcessor::setLeaderExtraMaxMs (float ms)
@@ -93,6 +96,8 @@ bool SonobusAudioProcessor::startLeaderMode (const String & leaderName, String &
     if (mLeadActive) stopLeaderMode();   // picking someone else starts fresh
 
     saveJamOriginals();
+    mLeadAdj.clear();
+    mLeadLastSd.clear();
     mLeadActive = true;
     mLeadName = leaderName;
     mLeadStatus = LeadStatus();
@@ -127,6 +132,14 @@ void SonobusAudioProcessor::stopLeaderMode()
     mLeadActive = false;
     mLeadName.clear();
     mLeadStatus = LeadStatus();
+    mLeadAdj.clear();
+    mLeadLastSd.clear();
+}
+
+void SonobusAudioProcessor::clearLeaderAdjustments()
+{
+    mLeadAdj.clear();
+    if (mLeadActive) applyLeaderMode(true, nullptr);
 }
 
 void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
@@ -181,9 +194,12 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
 
     // the leader's connection to each other person (from what SonobusTW users share)
     std::map<String, float> dAX, dXA;
+    std::map<String, int> dAXFrom;
     for (auto & p : peers) {
         if (p.name == mLeadName) continue;
-        dAX[p.name] = getTwDirectedPath(mLeadName, p.name);
+        int src = 0;
+        dAX[p.name] = getTwDirectedPath(mLeadName, p.name, &src);
+        dAXFrom[p.name] = src;
         dXA[p.name] = getTwDirectedPath(p.name, mLeadName);
     }
 
@@ -222,9 +238,37 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
             // hear them the way the leader does, later by (leader -> you)
             if (dXA[p.name] >= 0.0f) targetBuf += jmax(0.0f, dXA[p.name] + dAM - p.inBase);
         }
+        const float rawSd = sd;
         sd = jlimit(0.0f, maxSendDelayLeadMs, sd);
-        if (force || std::abs(getRemotePeerSendDelay(p.index) - sd) >= 1.0f)
-            setRemotePeerSendDelay(p.index, sd);
+        // your own change to their Send Delay (by hand) is kept on top of what we work out
+        const float curSd = getRemotePeerSendDelay(p.index);
+        {
+            auto last = mLeadLastSd.find(p.name);
+            if (!force && last != mLeadLastSd.end() && std::abs(curSd - last->second) >= 0.5f)
+                mLeadAdj[p.name] += curSd - last->second;
+        }
+        const float adj = mLeadAdj.count(p.name) ? mLeadAdj[p.name] : 0.0f;
+        const float appSd = sd;
+        sd = jlimit(0.0f, maxSendDelayLeadMs, appSd + adj);
+        if (adj != 0.0f) mLeadAdj[p.name] = sd - appSd;   // keep within what can actually be set
+        {
+            LeadStatus::Person pr;
+            pr.name = p.name;
+            pr.isLeader = (p.name == mLeadName);
+            pr.youToThemMs = p.outBase;
+            pr.theirBufferMs = getRemotePeerJitterBufferForUs(p.index);
+            if (pr.isLeader) { pr.leaderToThemMs = 0.0f; pr.leaderPathFrom = 0; }
+            else { pr.leaderToThemMs = dAX[p.name]; pr.leaderPathFrom = dAXFrom[p.name]; }
+            pr.unknown = !pr.isLeader && dAX[p.name] < 0.0f;
+            pr.sendDelayMs = appSd;
+            pr.adjustMs = sd - appSd;
+            pr.offsetMs = pr.unknown ? 0.0f : sd - rawSd;      // + = they hear you after the leader, - = before
+            pr.lateMs = jmax(0.0f, pr.offsetMs);
+            st.people.add(pr);
+            if (std::abs(pr.adjustMs) >= 0.5f) st.adjustments.add({ p.name, pr.adjustMs });
+        }
+        if (force || std::abs(curSd - sd) >= 1.0f) { setRemotePeerSendDelay(p.index, sd); mLeadLastSd[p.name] = sd; }
+        else mLeadLastSd[p.name] = curSd;
         if (force || std::abs(getRemotePeerBufferTime(p.index) - targetBuf) >= changeMs)
             setRemotePeerBufferTime(p.index, targetBuf);
     }
