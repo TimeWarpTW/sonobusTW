@@ -8799,7 +8799,7 @@ void SonobusAudioProcessor::getStateInformation (MemoryBlock& destData)
 void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, int sizeInBytes, bool includecache, bool includeInputGroups, bool xmlformat)
 {
     // SonobusTW: whichever way this returns, refresh the copy of your country/instrument
-    struct TwCacheOnExit { SonobusAudioProcessor & p; ~TwCacheOnExit() { p.updateTwIdentityCache(); } } twCacheOnExit { *this };
+    struct TwCacheOnExit { SonobusAudioProcessor & p; ~TwCacheOnExit() { p.updateTwIdentityCache(); p.restoreJamulusLeftoversFromState(); } } twCacheOnExit { *this };
 
     // You should use this method to restore your parameters from this memory block,
     // whose contents will have been created by the getStateInformation() call.

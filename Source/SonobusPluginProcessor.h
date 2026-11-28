@@ -328,6 +328,16 @@ public:
     String getTwInstrument() const { return mState.state.getProperty("twInstrument", "").toString(); }
     // send your (changed) country / instrument to everyone you're connected to
     void sendTwIdentityToAll() { sendRemotePeerInfoUpdate(-1); }
+    // SonobusTW "Jamulus Mode": everything you hear (everyone else AND yourself) arrives
+    // the same time T after it was played, and you reach everyone after T too.
+    // Start returns false (with a reason in summary) if there's nobody to measure yet.
+    // Stop puts all your previous settings back.
+    bool startJamulusMode (String & summary);
+    void stopJamulusMode();
+    bool isJamulusModeActive() const { return mJamActive; }
+    float getJamulusModeTargetMs() const { return mJamTargetMs; }
+    int getJamulusModePeerCount() const { return (int) mJamPeerOrig.size(); }
+
     // what another person picked (SonobusTW users only; empty if none / unknown)
     bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
 
@@ -901,6 +911,17 @@ private:
     void updateTwIdentityCache();
     CriticalSection mTwIdentityLock;
     String mTwCountryCache, mTwInstrumentCache;
+
+    // SonobusTW Jamulus Mode: the settings it changed, to put back later
+    struct JamPeerOrig { float bufferMs = 0.0f; int autoMode = 0; float sendDelayMs = 0.0f; };
+    std::map<String, JamPeerOrig> mJamPeerOrig;          // by user name
+    Array<SonoAudio::DelayParams> mJamInputMonOrig;      // per input group
+    SonoAudio::DelayParams mJamMetMonOrig, mJamFileMonOrig;
+    float mJamDryOrig = 0.0f;
+    bool  mJamActive = false;
+    float mJamTargetMs = 0.0f;
+    void saveJamulusMarker();                // remembers the originals in the saved settings
+    void restoreJamulusLeftoversFromState(); // at startup: undo a Jamulus Mode left on at quit
 
 
     void handlePingEvent(EndpointState * endpoint, uint64_t tt1, uint64_t tt2, uint64_t tt3);

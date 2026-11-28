@@ -125,6 +125,7 @@ public:
     bool copyInfo = false;
     bool doInitialConnect = false;
     String testRenameName;   // SonobusTW test option --test-rename <name>
+    bool testJamulus = false; // SonobusTW test option --test-jamulus
     bool doImmediateQuit = false;
     bool doHeadless = false;
     String loadSetupFilename;
@@ -480,6 +481,11 @@ public:
             copyInfo = true;
         }
 
+        // SonobusTW test option: --test-jamulus  (Jamulus Mode on after 15 s, off after 30 s, printing what changed)
+        if (arglist.containsOption("--test-jamulus")) {
+            testJamulus = true;
+        }
+
         // SonobusTW test option: --public  (join the -g group as a public group)
         if (arglist.containsOption("--public")) {
             cmdlineConnInfo.groupIsPublic = true;
@@ -565,6 +571,33 @@ public:
                             // handle the last arg as a connect URL
                             sonoeditor->handleURL(cmdlineArgUrl);
 #endif
+                        }
+
+                        if (testJamulus) {
+                            auto * proc = sonoproc;
+                            auto dump = [proc](const char * when) {
+                                std::cout << "[" << when << "] monitor level " << proc->getValueTreeState().getRawParameterValue(SonobusAudioProcessor::paramDry)->load();
+                                SonoAudio::DelayParams d; proc->getInputMonitorDelayParams(0, d);
+                                std::cout << ", monitor delay " << (d.enabled ? String(d.delayTimeMs, 1) + " ms" : String("off")) << std::endl;
+                                for (int i = 0; i < proc->getNumberRemotePeers(); ++i) {
+                                    bool init = false;
+                                    SonobusAudioProcessor::LatencyInfo li; proc->getRemotePeerLatencyInfo(i, li);
+                                    std::cout << "   " << proc->getRemotePeerUserName(i) << ": buffer " << proc->getRemotePeerBufferTime(i)
+                                              << " ms (auto mode " << (int) proc->getRemotePeerAutoresizeBufferMode(i, init) << "), send delay "
+                                              << proc->getRemotePeerSendDelay(i) << " ms, in " << li.incomingMs << " ms, out " << li.outgoingMs << " ms" << std::endl;
+                                }
+                            };
+                            Timer::callAfterDelay(15000, [proc, dump] {
+                                dump("before");
+                                String summary;
+                                const bool ok = proc->startJamulusMode(summary);
+                                std::cout << "Jamulus Mode " << (ok ? "ON" : "not started") << ": " << summary << std::endl;
+                                dump("on");
+                            });
+                            Timer::callAfterDelay(30000, [proc, dump] {
+                                proc->stopJamulusMode();
+                                dump("off again");
+                            });
                         }
 
                         if (testRenameName.isNotEmpty()) {
