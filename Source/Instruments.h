@@ -11,9 +11,9 @@ namespace Instruments
     struct Entry { const char * id; const char * name; };
 
     static const Entry list[] = {
+        { "eguitar",   "Electric guitar" },
         { "ebass",     "Electric bass" },
         { "ubass",     "Upright bass" },
-        { "eguitar",   "Electric guitar" },
         { "aguitar",   "Acoustic guitar" },
         { "keys",      "Keyboard" },
         { "drums",     "Drum set" },

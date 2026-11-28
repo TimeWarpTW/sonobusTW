@@ -21,12 +21,14 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   audio and jitter buffers) and their plain ping. The list scrolls for
   big rooms. SonobusTW does NOT work out anyone's location from their
   internet address.
-- Country and instrument: on the Connect screen, under your name, pick
-  your Country (shown as a flag and 2-letter code) and your Instrument
-  (or "None"). Other SonobusTW users then see your flag and instrument
-  icon next to your name - in their room and in their Who's here? list -
-  and you see theirs. It's also shown next to your own name at the top.
-  Regular SonoBus users don't see these (nothing changes for them).
+- Country and instruments: on the Connect screen, under your name, pick
+  your Country (shown as a flag and 2-letter code), your Instrument and,
+  if you play two, a "2nd" instrument (or "None"). Other SonobusTW users
+  then see your flag before your name and your instrument icon(s) right
+  after it - in their room and in their Who's here? list - and you see
+  theirs. It's also shown with your own name at the top.
+  Regular SonoBus users don't see these (nothing changes for them), and
+  SonobusTW versions before TW57 show only the first instrument.
   Flags from flag-icons by Panayiotis Lipiridis
   (https://github.com/lipis/flag-icons, MIT License).
 - Message someone in another room: after "Who's here?", click a
