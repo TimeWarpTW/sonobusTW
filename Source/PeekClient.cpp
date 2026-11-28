@@ -11,7 +11,7 @@
 
 #if JUCE_WINDOWS
 #include <WinSock2.h>
-#include <WS2tcpip.h>
+#include <WS2tcpip.h>   // also defines socklen_t on Windows
 #else
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -164,7 +164,7 @@ int32_t PeekClient::sendFunction (void * user, const char * data, int32_t size, 
     auto * sa = static_cast<const struct sockaddr *>(addr);
     if (!self->socket || !sa || sa->sa_family != AF_INET) return -1;
 
-    return (int32_t) ::sendto(self->socket->getRawSocketHandle(), data, (size_t) size, 0, sa, sizeof(struct sockaddr_in));
+    return (int32_t) ::sendto(self->socket->getRawSocketHandle(), data, (int) size, 0, sa, (socklen_t) sizeof(struct sockaddr_in));
 }
 
 int32_t PeekClient::eventHandler (void * user, const aoo_event ** events, int32_t n)
@@ -274,7 +274,7 @@ void PeekClient::sendPings (double nowMs)
         const auto sentUs = (osc::uint64) (nowMs * 1000.0);
         msg << osc::BeginMessage(sbPingAddress) << osc::TimeTag(sentUs) << osc::EndMessage;
 
-        ::sendto(socket->getRawSocketHandle(), msg.Data(), msg.Size(), 0,
+        ::sendto(socket->getRawSocketHandle(), msg.Data(), (int) msg.Size(), 0,
                  (const struct sockaddr *) c.addr.data(), (socklen_t) c.addr.size());
         c.pingsSent++;
         c.lastPingMs = nowMs;
@@ -379,7 +379,7 @@ bool PeekClient::sendChatTo (const PeerContact & c)
         return false;   // too long to fit in one packet
     }
 
-    return ::sendto(socket->getRawSocketHandle(), msg.Data(), msg.Size(), 0,
+    return ::sendto(socket->getRawSocketHandle(), msg.Data(), (int) msg.Size(), 0,
                     (const struct sockaddr *) c.addr.data(), (socklen_t) c.addr.size()) > 0;
 }
 
@@ -432,7 +432,7 @@ void PeekClient::run()
             if (socket->waitUntilReady(true, 10) == 1) {
                 struct sockaddr_storage from;
                 socklen_t fromlen = sizeof(from);
-                auto n = ::recvfrom(socket->getRawSocketHandle(), buf, sizeof(buf), 0, (struct sockaddr *) &from, &fromlen);
+                auto n = ::recvfrom(socket->getRawSocketHandle(), buf, (int) sizeof(buf), 0, (struct sockaddr *) &from, &fromlen);
                 int32_t type = 0;
                 if (n > 0 && aoonet_parse_pattern(buf, (int32_t) n, &type) > 0
                     && (type == AOO_TYPE_CLIENT || type == AOO_TYPE_PEER)) {

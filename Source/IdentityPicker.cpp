@@ -6,6 +6,8 @@
 #include "CountryList.h"
 #include "Instruments.h"
 
+#include <map>
+
 // A button that shows an optional picture (flag or icon) and a short text,
 // with a small down arrow, and opens a menu when clicked.
 class IdentityPicker::PickButton : public Button

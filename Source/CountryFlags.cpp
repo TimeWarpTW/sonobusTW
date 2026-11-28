@@ -30,7 +30,7 @@ Image CountryFlags::flagFor (const String & countryCode)
                 const int len = in.readInt();
                 if (len <= 0 || len > 100000) break;
                 MemoryBlock mb;
-                if (in.readIntoMemoryBlock(mb, len) != (ssize_t) len) break;
+                if (in.readIntoMemoryBlock(mb, len) != (size_t) len) break;
                 pngs[String(cc, 2)] = std::move(mb);
             }
         }

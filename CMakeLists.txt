@@ -44,6 +44,7 @@ set(BUILDVERSION 80)
 # Build number = number of SonobusTW commits on top of the official SonoBus 1.7.2
 # release (commit 35f1062d), so it goes up by one with every committed change.
 set(TW_BASE_COMMIT 35f1062d)
+set(TW_ASIO 1)   # turned off below on Windows if the ASIO SDK isn't there
 execute_process(COMMAND git rev-list --count ${TW_BASE_COMMIT}..HEAD
                 WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
                 OUTPUT_VARIABLE TW_BUILD_NUMBER OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -53,6 +54,17 @@ execute_process(COMMAND git rev-parse --short=8 HEAD
 execute_process(COMMAND git status --porcelain --untracked-files=no
                 WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
                 OUTPUT_VARIABLE TW_DIRTY OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+# no Git (e.g. a copy on a Windows PC): use tw-version.txt ("<build number> <commit>"),
+# which the packaging script writes next to this file
+if (NOT TW_BUILD_NUMBER AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tw-version.txt)
+    file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/tw-version.txt TW_VERSION_FILE LIMIT_COUNT 1)
+    string(REPLACE " " ";" TW_VERSION_PARTS "${TW_VERSION_FILE}")
+    list(GET TW_VERSION_PARTS 0 TW_BUILD_NUMBER)
+    list(LENGTH TW_VERSION_PARTS TW_VERSION_NPARTS)
+    if (TW_VERSION_NPARTS GREATER 1)
+        list(GET TW_VERSION_PARTS 1 TW_COMMIT)
+    endif()
+endif()
 if (NOT TW_BUILD_NUMBER)
     set(TW_BUILD_NUMBER 0)
 endif()
@@ -238,6 +250,11 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         list (APPEND PlatSourceFiles  Source/CrossPlatformUtilsMac.mm)
     elseif (WIN32)
         list (APPEND HEADER_INCLUDES deps/windows ../asiosdk/common)
+        # SonobusTW: ASIO only if Steinberg's ASIO SDK was unzipped next to this folder (as "asiosdk")
+        if (NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../asiosdk/common/asio.h)
+            set(TW_ASIO 0)
+            message (WARNING "ASIO SDK not found at ../asiosdk - building WITHOUT ASIO (Windows Audio/WASAPI only)")
+        endif()
         list (APPEND PlatSourceFiles  Source/CrossPlatformUtilsWindows.cpp)
 
 	message (STATUS "Win generator platform is: ${CMAKE_VS_PLATFORM_NAME}" )
@@ -486,7 +503,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1
 	JUCE_USE_WINDOWS_MEDIA_FORMAT=1
         JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
-        JUCE_ASIO=1
+        JUCE_ASIO=${TW_ASIO}
         JUCE_WASAPI=1
         JUCE_DIRECTSOUND=0
         JUCE_JACK=1
