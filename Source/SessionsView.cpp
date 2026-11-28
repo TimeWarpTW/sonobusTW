@@ -2,6 +2,7 @@
 // SonobusTW: side panel listing the public groups (sessions) that are open.
 
 #include "SessionsView.h"
+#include "GeoLocator.h"
 
 namespace {
     const Colour panelBgColour   (0xff141614);
@@ -410,6 +411,7 @@ void SessionsView::startPeekForSelected()
             PeekInfo info;
             info.success = res.success;
             info.users = res.users;
+            info.people = res.people;
             info.error = res.error;
             info.checkedAtMs = Time::getMillisecondCounterHiRes();
             safeThis->peekResults[group] = info;
@@ -460,10 +462,20 @@ void SessionsView::updateDetails()
             const auto & info = found->second;
             if (info.success) {
                 text << TRANS("Checked ") << agoText(now - info.checkedAtMs) << ":\n";
-                if (info.users.isEmpty()) {
+                if (info.people.isEmpty()) {
                     text << TRANS("Nobody else was there.");
                 } else {
-                    text << info.users.joinIntoString("\n");
+                    // e.g. "TestB  ·  24 ms  ·  United States (Ohio)"
+                    const String dot = String("  ") + String(CharPointer_UTF8("\xc2\xb7")) + "  ";
+                    for (auto & p : info.people) {
+                        text << p.name;
+                        if (p.pingMs < 0.0f)      text << dot << TRANS("no reply");
+                        else if (p.pingMs < 1.0f) text << dot << "<1 ms";
+                        else                      text << dot << (int) std::lround(p.pingMs) << " ms";
+                        if (p.location.isNotEmpty()) text << dot << p.location;
+                        text << "\n";
+                    }
+                    text << "\n" << TRANS("Ping is from you. Locations are approximate (") << GeoLocator::attribution() << ").";
                 }
             } else {
                 text << TRANS("Couldn't check: ") << info.error;

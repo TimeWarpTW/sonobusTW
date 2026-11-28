@@ -79,6 +79,7 @@ private:
     {
         bool success = false;
         StringArray users;
+        Array<PeekClient::Result::Person> people;   // name, ping, approximate location
         String error;
         double checkedAtMs = 0.0;
     };
