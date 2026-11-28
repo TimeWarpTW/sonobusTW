@@ -369,6 +369,7 @@ struct SonobusAudioProcessor::RemotePeer {
     String remoteTwCountry;      // SonobusTW: country they picked ("" = none/unknown)
     String remoteTwInstrument;   // SonobusTW: instrument id they picked
     String remoteTwInstrument2;  // SonobusTW: their 2nd instrument (newer SonobusTW only)
+    double remoteTwJoinMs = 0.0;      // SonobusTW: when they joined the room (wall clock ms, 0 = unknown)
     float  remoteTwJamNeedMs = 0.0f;  // SonobusTW: >0 = they're in Jamulus Mode and need this delay
     // SonobusTW: their Jamulus Mode "delay set by" choice (newest one wins)
     int    remoteJamSelMode = 0;      // 0 automatic, 1 a person, 2 custom number
@@ -3188,6 +3189,9 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
     if (infodata.hasProperty("twinst2")) {
         peer->remoteTwInstrument2 = infodata.getProperty("twinst2", "").toString().trim().substring(0, 20);
     }
+    if (infodata.hasProperty("twjoin")) {
+        peer->remoteTwJoinMs = (double) infodata.getProperty("twjoin", 0.0);
+    }
     if (infodata.hasProperty("twjam")) {
         peer->remoteTwJamNeedMs = jlimit(0.0f, 2000.0f, (float) (double) infodata.getProperty("twjam", 0.0));
     }
@@ -3198,7 +3202,7 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
     }
     if (infodata.hasProperty("twjsv")) {
         peer->remoteJamSelVer  = (int64) infodata.getProperty("twjsv", 0);
-        peer->remoteJamSelMode = jlimit(0, 2, (int) infodata.getProperty("twjsm", 0));
+        peer->remoteJamSelMode = jlimit(0, (int) JamSelEqual, (int) infodata.getProperty("twjsm", 0));
         peer->remoteJamSelWho  = infodata.getProperty("twjsw", "").toString().substring(0, 100);
         peer->remoteJamSelMs   = jlimit(0.0f, 2000.0f, (float) (double) infodata.getProperty("twjsms", 0.0));
     }
@@ -3243,6 +3247,7 @@ void SonobusAudioProcessor::sendRemotePeerInfoUpdate(int index, RemotePeer * top
         info->setProperty("twcc", mTwCountryCache);
         info->setProperty("twinst", mTwInstrumentCache);
         info->setProperty("twinst2", mTwInstrument2Cache);   // older versions ignore it
+        info->setProperty("twjoin", (double) mTwJoinMs);    // when we joined (the first one is the default Jamulus hub)
         info->setProperty("twjam", mJamNeedForSend);   // 0 = not in Jamulus Mode
         if (mJamNeedForSend > 0.0f) {                    // our "delay set by" choice
             info->setProperty("twjsm", mJamSel.mode);
@@ -4307,6 +4312,7 @@ int32_t SonobusAudioProcessor::handleClientEvents(const aoo_event ** events, int
                 DBG("Joined group - " << e->name);
                 const ScopedLock sl (mClientLock);        
                 mCurrentJoinedGroup = CharPointer_UTF8 (e->name);
+                { const ScopedLock tl (mTwIdentityLock); mTwJoinMs = Time::currentTimeMillis(); }
 
                 mSessionConnectionStamp = Time::getMillisecondCounterHiRes();
 
@@ -9072,6 +9078,13 @@ float SonobusAudioProcessor::getRemotePeerJamNeed(int index) const
     const ScopedReadLock sl (mCoreLock);
     if (index < 0 || index >= mRemotePeers.size()) return 0.0f;
     return mRemotePeers.getUnchecked(index)->remoteTwJamNeedMs;
+}
+
+double SonobusAudioProcessor::getRemotePeerJoinMs(int index) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return 0.0;
+    return mRemotePeers.getUnchecked(index)->remoteTwJoinMs;
 }
 
 bool SonobusAudioProcessor::getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const

@@ -78,8 +78,13 @@ bool SonobusAudioProcessor::startJamulusMode (String & summary)
     saveJamulusMarker();
 
     summary.clear();
-    summary << TRANS("Jamulus Mode: you hear everyone, including yourself, about ") << (int) mJamTargetMs << " ms "
-            << TRANS("after it's played, and everyone hears you after the same time.");
+    if (mJamHub.isNotEmpty())
+        summary << TRANS("Jamulus Mode: ") << (mJamHub == getCurrentUsername() ? TRANS("you are the server (hub)") : mJamHub + TRANS(" is the server (hub)"))
+                << TRANS(" - everyone's delay depends on their connection to the server, like in Jamulus. You hear yourself after about ")
+                << (int) std::lround(mJamSelfMs) << " ms.";
+    else
+        summary << TRANS("Jamulus Mode: you hear everyone, including yourself, about ") << (int) mJamTargetMs << " ms "
+                << TRANS("after it's played, and everyone hears you after the same time.");
     if (mJamSharedCount > 0)
         summary << " " << TRANS("Shared with ") << mJamSharedCount << (mJamSharedCount == 1 ? TRANS(" other person") : TRANS(" other people"))
                 << " " << TRANS("in Jamulus Mode, so you all use the same delay.");
@@ -172,19 +177,21 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
     // most votes wins, if tied the most recent.
     {
         Array<JamVoteInfo> tally;
-        auto addVote = [&tally] (const JamSelection & v, const String & voter) {
-            if (v.mode == JamSelAuto) return;
+        auto withWho = [] (int mode) { return mode == JamSelPerson || mode == JamSelHub; };
+        auto addVote = [&tally, &withWho] (const JamSelection & v, const String & voter) {
+            if (v.mode == JamSelAuto || v.mode < 0 || v.mode > JamSelEqual) return;
+            if (withWho(v.mode) && v.who.isEmpty()) return;
             if (v.mode == JamSelCustom && v.ms <= 0.0f) return;
             const float ms = v.mode == JamSelCustom ? (float) roundToInt(v.ms) : 0.0f;
             for (auto & t : tally) {
-                if (t.mode == v.mode && t.who == (v.mode == JamSelPerson ? v.who : String()) && t.ms == ms) {
+                if (t.mode == v.mode && t.who == (withWho(v.mode) ? v.who : String()) && t.ms == ms) {
                     t.voters.add(voter);
                     t.latest = jmax(t.latest, v.version);
                     return;
                 }
             }
             JamVoteInfo t;
-            t.mode = v.mode; t.who = v.mode == JamSelPerson ? v.who : String(); t.ms = ms;
+            t.mode = v.mode; t.who = withWho(v.mode) ? v.who : String(); t.ms = ms;
             t.voters.add(voter); t.latest = v.version;
             tally.add(t);
         };
@@ -206,8 +213,40 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
         mJamVotes = tally;
     }
 
-    float T = autoT;
+    // ---- server / hub ------------------------------------------------------------
+    // Default (no choice has 2 votes): the person in Jamulus Mode who joined the room
+    // first is the server (hub), like the person who started a Jamulus server.
+    // Everyone works this out the same way from the join times everyone shares.
     mJamSelNote.clear();
+    {
+        String first = getCurrentUsername();
+        double firstMs = mTwJoinMs > 0 ? (double) mTwJoinMs : 1.0e18;
+        for (auto & p : paths) {
+            if (p.jamNeed <= 0.0f) continue;
+            double j = getRemotePeerJoinMs(p.index);
+            if (j <= 0.0) j = 1.0e18;   // unknown (older SonobusTW): last
+            if (j < firstMs || (j == firstMs && p.name < first)) { firstMs = j; first = p.name; }
+        }
+        mJamDefaultHub = first;
+    }
+    auto inJamulusMode = [&] (const String & who) {
+        if (who == getCurrentUsername()) return true;
+        for (auto & p : paths) if (p.name == who && p.jamNeed > 0.0f) return true;
+        return false;
+    };
+    String hub;
+    if (mJamEffSel.mode == JamSelAuto) hub = mJamDefaultHub;
+    else if (mJamEffSel.mode == JamSelHub) {
+        if (inJamulusMode(mJamEffSel.who)) hub = mJamEffSel.who;
+        else {
+            hub = mJamDefaultHub;
+            mJamSelNote = mJamEffSel.who + TRANS(" isn't in Jamulus Mode any more - ") + mJamDefaultHub + TRANS(" is the server for now.");
+        }
+    }
+    mJamHub = hub;
+    const bool hubMode = hub.isNotEmpty();
+
+    float T = autoT;
     if (mJamEffSel.mode == JamSelPerson) {
         if (mJamEffSel.who == getCurrentUsername()) {
             T = mJamMyNeedMs;
@@ -301,15 +340,31 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
         mJamVolCap = cap; mJamVolDme = dme;
     }
     std::map<String, float> shareByName;
-    for (auto & q : people) shareByName[q.name] = q.volMs > 0.0f ? T * 0.5f + q.volMs : T * 0.5f - R;
+    if (!hubMode) {
+        for (auto & q : people) shareByName[q.name] = q.volMs > 0.0f ? T * 0.5f + q.volMs : T * 0.5f - R;
+    } else {
+        // Like a Jamulus server: your share = your connection to the hub (the hub's own share is 0).
+        // You hear someone after your share + theirs (as if through the hub), yourself after twice yours.
+        // (Volunteering isn't used while there's a hub.)
+        mJamR = 0.0f; mJamVolCap = 0.0f; mJamVolDme = 0.0f;
+        int h = 0;
+        for (int i = 0; i < people.size(); ++i) if (people.getReference(i).name == hub) { h = i; break; }
+        for (int i = 0; i < people.size(); ++i) {
+            const float d = i == h ? 0.0f : pathBetween(i, h);
+            shareByName[people.getReference(i).name] = d >= 0.0f ? d : T * 0.5f;   // unknown: half the shared delay
+        }
+    }
     const float myShare = shareByName[myName];
 
     const float prevSelf = mJamSelfMs;
     // you hear yourself after 2 x your share - or, if your own connection is slower than T
     // (you're left behind), after your own delay, so you stay in time with what you hear
-    mJamSelfMs = jmax(2.0f * myShare, mJamMyNeedMs > T ? mJamMyNeedMs : 0.0f, selfMin);
-    const bool tChanged = std::abs(mJamSelfMs - prevSelf) >= 0.5f || std::abs(R - mJamRPrev) >= 0.5f;
-    mJamRPrev = R;
+    mJamSelfMs = jmax(2.0f * myShare, (!hubMode && mJamMyNeedMs > T) ? mJamMyNeedMs : 0.0f, selfMin);
+    if (hubMode) mJamTargetMs = mJamSelfMs;   // there's no single shared delay with a hub
+    const bool tChanged = std::abs(mJamSelfMs - prevSelf) >= 0.5f || std::abs(mJamR - mJamRPrev) >= 0.5f
+                          || hub != mJamHubPrev;
+    mJamRPrev = mJamR;
+    mJamHubPrev = hub;
 
     bool anyCapped = false;
     for (auto & p : paths) {
@@ -399,6 +454,7 @@ void SonobusAudioProcessor::stopJamulusMode()
     mJamSharedCount = 0;
     mJamSelNote.clear();
     mJamEffSel = JamSelection();
+    mJamHub.clear(); mJamHubPrev.clear(); mJamDefaultHub.clear();
     mJamVotes.clearQuick();
     mJamSelfMs = 0.0f; mJamR = 0.0f; mJamRPrev = 0.0f; mJamVolCap = 0.0f; mJamVolDme = 0.0f;
     { const ScopedLock tl (mTwIdentityLock); mJamNeedForSend = 0.0f; mJamSel = JamSelection();
@@ -412,7 +468,7 @@ void SonobusAudioProcessor::setJamulusSelection (int mode, const String & who, f
     {
         const ScopedLock tl (mTwIdentityLock);
         JamSelection sel;
-        sel.mode = jlimit(0, 2, mode);
+        sel.mode = jlimit(0, (int) JamSelEqual, mode);
         sel.who = who;
         sel.ms = ms;
         // newest wins: a time stamp, and always newer than what we had

@@ -3003,20 +3003,26 @@ void SonobusAudioProcessorEditor::updateJamulusButton()
     mJamulusButton->setToggleState(on, dontSendNotification);
     const auto sel = processor.getJamulusEffectiveSelection();   // what the group uses (after votes)
     const auto myVote = processor.getJamulusSelection();
-    // a "*" shows the delay isn't automatic (set by a person or a custom number, with enough votes)
+    // a "*" shows a voted choice is in use (not the default: first in the room is the server)
     mJamulusButton->setButtonText(on ? (TRANS("JAM ") + String((int) std::lround(processor.getJamulusSelfMs())) + "ms"
                                         + (sel.mode != SonobusAudioProcessor::JamSelAuto ? "*" : ""))
                                      : TRANS("JAMULUS"));
     if (mJamulusMenuButton && mJamulusMenuButton->isVisible() != on) {
         mJamulusMenuButton->setVisible(on);
+        updateLayout();   // rebuild the toolbar so the arrow gets its place
         resized();
     }
     if (on) {
         const int shared = processor.getJamulusModeSharedCount();
         String setby;
-        if (sel.mode == SonobusAudioProcessor::JamSelPerson)      setby = TRANS("Delay set by ") + sel.who + ". ";
-        else if (sel.mode == SonobusAudioProcessor::JamSelCustom) setby = TRANS("Custom delay. ");
-        else                                                      setby = TRANS("Delay set automatically (slowest connection). ");
+        const String hub = processor.getJamulusHub();
+        if (hub.isNotEmpty())
+            setby = (hub == processor.getCurrentUsername() ? TRANS("You are the server (hub)") : hub + TRANS(" is the server (hub)"))
+                    + (sel.mode == SonobusAudioProcessor::JamSelAuto ? TRANS(" - joined the room first") : TRANS(" - voted"))
+                    + TRANS(": everyone's delay depends on their connection to the server. ");
+        else if (sel.mode == SonobusAudioProcessor::JamSelPerson) setby = TRANS("Everyone equal, delay set by ") + sel.who + ". ";
+        else if (sel.mode == SonobusAudioProcessor::JamSelCustom) setby = TRANS("Everyone equal, custom delay. ");
+        else                                                      setby = TRANS("Everyone equal (slowest connection). ");
         if (processor.getJamulusSelectionNote().isNotEmpty()) setby << processor.getJamulusSelectionNote() << " ";
         if (myVote.mode != SonobusAudioProcessor::JamSelAuto
             && !(myVote.mode == sel.mode && myVote.who == sel.who && roundToInt(myVote.ms) == roundToInt(sel.ms)))
@@ -3028,9 +3034,9 @@ void SonobusAudioProcessorEditor::updateJamulusButton()
         else if (processor.getJamulusOthersReductionMs() > 0.5f)
             volText << TRANS("Someone is volunteering extra delay, so you have ") << (int) std::lround(2.0f * processor.getJamulusOthersReductionMs()) << TRANS(" ms less. ");
         mJamulusButton->setTooltip(TRANS("Jamulus Mode is on: you hear yourself ") + String((int) std::lround(processor.getJamulusSelfMs()))
-                                   + TRANS(" ms after playing (shared delay ") + String((int) processor.getJamulusModeTargetMs()) + " ms). " + volText
+                                   + TRANS(" ms after playing") + (hub.isEmpty() ? TRANS(" (shared delay ") + String((int) processor.getJamulusModeTargetMs()) + " ms). " : String(". ")) + volText
                                    + TRANS("Others hear you consistently.") + (shared > 0 ? " " + String(shared) + TRANS(" other SonobusTW user(s) in Jamulus Mode share this delay.") : String())
-                                   + " " + setby + TRANS("Click to turn it off; use the arrow next to it to choose who sets the delay."));
+                                   + " " + setby + TRANS("Click to turn it off; use the arrow next to it to choose the server or the delay."));
     } else {
         mJamulusButton->setTooltip(TRANS("Jamulus Mode: you hear everyone, including yourself, with the same delay, and everyone hears you with that delay too - like playing through a Jamulus server. If others in the room also turn it on (SonobusTW), you all share one delay automatically. Turn off your audio interface's direct monitoring while it's on."));
     }
@@ -3074,11 +3080,32 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
     String slowest; float slowestNeed = 0.0f;
     for (auto & c : cands) if (c.needMs > slowestNeed) { slowestNeed = c.needMs; slowest = c.isMe ? TRANS("you") : c.name; }
 
+    const String hubNow = processor.getJamulusHub();
+    const String defHub = processor.getJamulusDefaultHub();
+    auto nameOrYou = [&cands](const String & n) {
+        for (auto & c : cands) if (c.name == n && c.isMe) return TRANS("you");
+        return n;
+    };
+
     PopupMenu menu;
-    menu.addSectionHeader(TRANS("Jamulus Mode delay set by (your vote is ticked):"));
-    menu.addItem(1, TRANS("Automatic - slowest connection") + (slowest.isNotEmpty() ? " (" + slowest + ", " + String((int) slowestNeed) + " ms)" : String())
+    menu.addSectionHeader(TRANS("Jamulus Mode (your vote is ticked):"));
+    menu.addItem(1, TRANS("Default: ") + (defHub.isNotEmpty() ? nameOrYou(defHub) : TRANS("first in the room")) + TRANS(" as the server - joined the room first")
                     + (eff.mode == JSel::JamSelAuto ? inUse : String()),
                  true, mine.mode == JSel::JamSelAuto);
+
+    menu.addSectionHeader(TRANS("Server (hub): delay depends on each person's connection to it"));
+    for (int i = 0; i < cands.size(); ++i) {
+        const auto & c = cands.getReference(i);
+        const String label = (c.isMe ? c.name + " (" + TRANS("you") + ")" : c.name) + TRANS(" as the server")
+                             + voteText(JSel::JamSelHub, c.name, 0.0f)
+                             + (eff.mode == JSel::JamSelHub && hubNow == c.name ? inUse : String());
+        menu.addItem(300 + i, label, true, mine.mode == JSel::JamSelHub && mine.who == c.name);
+    }
+
+    menu.addSectionHeader(TRANS("Everyone equal: everyone hears everyone after the same delay"));
+    menu.addItem(5, TRANS("Slowest connection") + (slowest.isNotEmpty() ? " (" + slowest + ", " + String((int) slowestNeed) + " ms)" : String())
+                    + voteText(JSel::JamSelEqual, {}, 0.0f) + (eff.mode == JSel::JamSelEqual ? inUse : String()),
+                 true, mine.mode == JSel::JamSelEqual);
     for (int i = 0; i < cands.size(); ++i) {
         const auto & c = cands.getReference(i);
         const String label = (c.isMe ? c.name + " (" + TRANS("you") + ")" : c.name) + " - " + String((int) c.needMs) + " ms"
@@ -3098,16 +3125,19 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
     menu.addItem(2, TRANS("Custom... (propose a number)"), true, false);
     menu.addSeparator();
     const float myVol = processor.getJamulusVolunteerMs();
-    menu.addItem(4, TRANS("Take extra delay so others have less...") + (myVol > 0.0f ? " (" + TRANS("now ") + String((int) myVol) + " ms)" : String()),
-                 true, myVol > 0.0f);
+    menu.addItem(4, TRANS("Take extra delay so others have less...") + (myVol > 0.0f ? " (" + TRANS("now ") + String((int) myVol) + " ms)" : String())
+                    + (hubNow.isNotEmpty() ? " - " + TRANS("only when everyone is equal") : String()),
+                 hubNow.isEmpty(), myVol > 0.0f);
     menu.addSeparator();
-    menu.addItem(3, TRANS("A choice other than Automatic is used when at least ") + String(needed) + TRANS(" people in Jamulus Mode vote for it."), false, false);
+    menu.addItem(3, TRANS("A choice other than the default is used when at least ") + String(needed) + TRANS(" people in Jamulus Mode vote for it."), false, false);
 
     Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
     menu.showMenuAsync(PopupMenu::Options().withTargetComponent(mJamulusMenuButton.get()), [safeThis, cands, customs](int result) {
         if (!safeThis || result == 0) return;
         auto & proc = safeThis->processor;
         if (result == 1) proc.setJamulusSelection(SonobusAudioProcessor::JamSelAuto, {}, 0.0f);
+        else if (result == 5) proc.setJamulusSelection(SonobusAudioProcessor::JamSelEqual, {}, 0.0f);
+        else if (result >= 300 && result - 300 < cands.size()) proc.setJamulusSelection(SonobusAudioProcessor::JamSelHub, cands[result - 300].name, 0.0f);
         else if (result == 2) { safeThis->askJamulusCustomDelay(); return; }
         else if (result == 4) { safeThis->showJamulusVolunteerDialog(); return; }
         else if (result >= 100 && result < 200 && result - 100 < cands.size()) proc.setJamulusSelection(SonobusAudioProcessor::JamSelPerson, cands[result - 100].name, 0.0f);
@@ -3172,6 +3202,12 @@ namespace {
 void SonobusAudioProcessorEditor::showJamulusVolunteerDialog()
 {
     if (!processor.isJamulusModeActive()) return;
+    if (processor.getJamulusHub().isNotEmpty()) {
+        AlertWindow::showMessageBoxAsync(AlertWindow::InfoIcon, TRANS("Take extra delay"),
+            TRANS("Volunteering is only used when everyone is equal. Right now there's a server (hub), so each person's delay depends on their connection to it."),
+            {}, this);
+        return;
+    }
     const auto pv = processor.previewJamulusVolunteer(0.0f);
     const int current = (int) processor.getJamulusVolunteerMs();
     const int maxMs = jmax((int) pv.maxUsefulMs, current);

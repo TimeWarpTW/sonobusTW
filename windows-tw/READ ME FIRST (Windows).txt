@@ -43,41 +43,52 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   and come back). Names are unique on the whole server: if someone
   else is using that name, " 2" is added.
 - Jamulus Mode (JAMULUS button, top toolbar, next to SOLO): makes the
-  delay the same in every direction, like playing through a Jamulus
-  server. You hear everyone - including yourself - the same time after
-  it's played, and everyone hears you after that same time. The button
-  turns green and shows the delay (e.g. "JAM 34ms"). It uses Send Delay,
-  the jitter buffers and Monitor Delay (also for the metronome and file
-  playback), and turns your Monitor on if it was off. It keeps checking
-  every couple of seconds (people joining or leaving) and turns off when
-  you disconnect. Press it again to turn it off: all your previous
-  settings come back.
-  If several people in the room use SonobusTW with Jamulus Mode on, they
-  automatically agree on ONE shared delay (the biggest any of them needs),
-  so the whole group hears each other like through one Jamulus server.
-  People without it (or with regular SonoBus) are fitted in too.
-  Who sets the delay: while it's on, click the small arrow next to the
-  JAM button. "Automatic" (the default) uses the slowest connection.
-  Instead you can VOTE for a person (their delay is used) or a number
-  ("Custom...", 1-500 ms). A choice other than Automatic is used only
-  while at least 2 people in Jamulus Mode vote for exactly the same thing
-  (most votes wins; if tied, the most recent). The menu ticks your vote,
-  shows who voted for what and which choice is in use; to agree with
-  someone, just pick the same item. The button shows a * when a voted
-  choice is in use. Picking Automatic again withdraws your vote. If the delay is lower than someone's connection, that
-  person falls behind (the menu shows who and by how much) - they hear
-  themselves at their own delay so they stay in time with what they hear.
-  Volunteering: if your connection allows it, you can take MORE delay so
-  the others get LESS. Click the small arrow and pick "Take extra delay
-  so others have less...". Move the slider (or press Max for the most
-  that helps); the preview shows when you'd hear yourself, when the
-  others would hear each other, and when you and they hear each other.
-  Press "Use it". Example: with 40 ms, volunteering 10 ms makes everyone
-  else hear each other (and themselves) at 20 ms, you hear yourself at
-  60 ms, and you and they still hear each other at 40 ms. The others
-  can't go below their own slowest connection, so the slider stops where
-  more delay wouldn't help anyone. Pick "Stop volunteering" to go back.
-  This works with other SonobusTW users in Jamulus Mode.
+  delays work like playing through a Jamulus server. The button turns
+  green and shows when you hear yourself (e.g. "JAM 34ms"). It uses Send
+  Delay, the jitter buffers and Monitor Delay (also for the metronome and
+  file playback), and turns your Monitor on if it was off. It keeps
+  checking every couple of seconds (people joining or leaving) and turns
+  off when you disconnect. Press it again to turn it off: all your
+  previous settings come back.
+  SonobusTW users in Jamulus Mode in the same room work together: they
+  all use the same choice (below). People without it (or with regular
+  SonoBus) are fitted in too.
+  The server (the default): like the person who starts a Jamulus server,
+  whoever joined the room first (of the people in Jamulus Mode) is the
+  "server" (hub). Everyone's delay depends on their connection to the
+  server: you hear someone after your trip to the server plus theirs,
+  and yourself after twice your trip. The server hears themselves almost
+  right away. Example: Jack is 25 ms from the server, Jill 50 ms: Jack
+  hears himself after 50 ms, Jill after 100 ms, Jack and Jill hear each
+  other after 75 ms, and the server hears them after 25 and 50 ms.
+  Choosing something else: while it's on, click the small arrow next to
+  the JAM button and VOTE for
+  - another person as the server ("... as the server"), or
+  - Everyone equal: everyone hears everyone (and themselves) after the
+    same delay - the slowest connection, a person's delay, or a number
+    ("Custom...", 1-500 ms).
+  A choice other than the default is used only while at least 2 people
+  in Jamulus Mode vote for exactly the same thing (most votes wins; if
+  tied, the most recent). The menu ticks your vote, shows who voted for
+  what and which choice is in use; to agree with someone, just pick the
+  same item. The button shows a * when a voted choice is in use. Picking
+  "Default" again withdraws your vote. With Everyone equal, if the delay
+  is lower than someone's connection, that person falls behind (the menu
+  shows who and by how much) - they hear themselves at their own delay
+  so they stay in time with what they hear.
+  Volunteering (only with Everyone equal): if your connection allows it,
+  you can take MORE delay so the others get LESS. Click the small arrow
+  and pick "Take extra delay so others have less...". Move the slider
+  (or press Max for the most that helps); the preview shows when you'd
+  hear yourself, when the others would hear each other, and when you and
+  they hear each other. Press "Use it". Example: with 40 ms, volunteering
+  10 ms makes everyone else hear each other (and themselves) at 20 ms,
+  you hear yourself at 60 ms, and you and they still hear each other at
+  40 ms. The others can't go below their own slowest connection, so the
+  slider stops where more delay wouldn't help anyone. Pick "Stop
+  volunteering" to go back.
+  Everyone in Jamulus Mode should use SonobusTW TW61 or newer (older
+  versions don't know about the server choice).
   IMPORTANT: turn off your audio interface's direct monitoring while
   it's on, or you'll hear yourself twice. Others don't need SonobusTW.
 It is a separate app from the regular SonoBus, with its own settings.

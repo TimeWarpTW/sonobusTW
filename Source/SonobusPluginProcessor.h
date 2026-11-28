@@ -353,7 +353,9 @@ public:
     // or a custom number. Each SonobusTW user in Jamulus Mode has a VOTE; a choice other
     // than automatic is used only while at least 2 of them vote for exactly the same thing
     // (most votes wins; if tied, the most recent).
-    enum JamSelMode { JamSelAuto = 0, JamSelPerson = 1, JamSelCustom = 2 };
+    // JamSelAuto = no vote (the default: the person who joined the room first is the server/hub)
+    // JamSelHub = vote for a person as the server/hub, JamSelEqual = vote for everyone equal (slowest connection)
+    enum JamSelMode { JamSelAuto = 0, JamSelPerson = 1, JamSelCustom = 2, JamSelHub = 3, JamSelEqual = 4 };
     struct JamSelection { int mode = JamSelAuto; String who; float ms = 0.0f; int64 version = 0; };
     void setJamulusSelection (int mode, const String & who, float ms);   // your vote
     JamSelection getJamulusSelection() const { return mJamSel; }           // your vote
@@ -378,10 +380,14 @@ public:
     struct JamCandidate { String name; float needMs = 0.0f; bool isMe = false; };
     Array<JamCandidate> getJamulusCandidates() const;
     float getJamulusMyNeedMs() const { return mJamMyNeedMs; }
+    int64 getTwJoinMs() const { return mTwJoinMs; }
+    String getJamulusHub() const { return mJamHub; }                 // who is the server/hub now ("" = everyone equal)
+    String getJamulusDefaultHub() const { return mJamDefaultHub; }   // who joined the room first (among Jamulus Mode users)
     String getJamulusSelectionNote() const { return mJamSelNote; }   // e.g. "Ana left - back to automatic"
 
     // what another person picked (SonobusTW users only; empty if none / unknown)
     bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
+    double getRemotePeerJoinMs(int index) const;   // SonobusTW: when they joined the room (0 = unknown)
 
     // SonobusTW: the jitter buffer new connections start with (ms), for round-trip estimates
     float getDefaultJitterBufferMs() const { return (float) (mBufferTime.get() * 1000.0); }
@@ -975,6 +981,8 @@ private:
     float mJamRPrev = 0.0f;
     Array<JamVoteInfo> mJamVotes;   // current proposals with their voters
     String mJamSelNote;
+    String mJamHub, mJamDefaultHub, mJamHubPrev;
+    int64 mTwJoinMs = 0;            // when we joined the current room (wall clock, sent as "twjoin")
     float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)
     int   mJamSharedCount = 0;
     void applyJamulusMode (bool force, String * summary);
