@@ -341,6 +341,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/SoundboardEditView.h
         Source/SoundboardProcessor.cpp
         Source/SoundboardProcessor.h
+        Source/PeekClient.cpp
+        Source/PeekClient.h
         Source/SessionsView.cpp
         Source/SessionsView.h
         Source/SoundboardView.cpp
