@@ -19,8 +19,7 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   Each person is listed with an estimated total round trip ("≈ 52 ms":
   what SonoBus would show if you joined - network ping plus both sides'
   audio and jitter buffers) and their plain ping. The list scrolls for
-  big rooms. SonobusTW does NOT work out anyone's location from their
-  internet address.
+  big rooms.
 - Country and instruments: on the Connect screen, under your name, pick
   your Country (shown as a flag and 2-letter code), your Instrument and,
   if you play two, a "2nd" instrument (or "None"). Other SonobusTW users
@@ -29,6 +28,15 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   theirs. It's also shown with your own name at the top.
   Regular SonoBus users don't see these (nothing changes for them), and
   SonobusTW versions before TW57 show only the first instrument.
+  Guessed flags: for anyone who didn't pick a country (including regular
+  SonoBus users), SonobusTW guesses one from their internet address and
+  shows it faded (hover over the name: "Flag guessed from their internet
+  address"). A picked country always wins. The guess is looked up on your
+  own computer in a table built into the app - no address is sent
+  anywhere. It can be wrong or missing (VPNs, some mobile networks, newer
+  IPv6 addresses). In the Country list, "None" lets others guess yours,
+  and "Hide my flag" shows no flag at all, not even a guess.
+  IP Geolocation by DB-IP.com (https://db-ip.com, CC BY 4.0).
   Flags from flag-icons by Panayiotis Lipiridis
   (https://github.com/lipis/flag-icons, MIT License).
 - Message someone in another room: after "Who's here?", click a

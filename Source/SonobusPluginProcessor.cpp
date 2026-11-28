@@ -5,6 +5,7 @@
 
 #include "SonobusPluginProcessor.h"
 #include "Instruments.h"
+#include "GeoLocator.h"
 #include "SonobusPluginEditor.h"
 
 #include "RunCumulantor.h"
@@ -366,7 +367,9 @@ struct SonobusAudioProcessor::RemotePeer {
     float remoteOutLatMs = 0.0f;
     int remoteNetType = RemoteNetTypeUnknown;
     bool remoteIsRecording = false;
-    String remoteTwCountry;      // SonobusTW: country they picked ("" = none/unknown)
+    String remoteTwCountry;      // SonobusTW: country they picked ("" = none/unknown, "-" = hidden)
+    mutable String remoteGuessCC;     // SonobusTW: country guessed from their internet address (lower case)
+    mutable bool remoteGuessDone = false;
     String remoteTwInstrument;   // SonobusTW: instrument id they picked
     String remoteTwInstrument2;  // SonobusTW: their 2nd instrument (newer SonobusTW only)
     double remoteTwJoinMs = 0.0;      // SonobusTW: when they joined the room (wall clock ms, 0 = unknown)
@@ -725,6 +728,9 @@ mState (*this, &mUndoManager, "SonoBusAoO",
 
 })
 {
+    // SonobusTW: load the offline country table in the background (used for guessed flags)
+    Thread::launch([] { GeoLocator::lookup("8.8.8.8"); });
+
     mState.addParameterListener (paramInGain, this);
     mState.addParameterListener (paramDry, this);
     mState.addParameterListener (paramWet, this);
@@ -9105,6 +9111,15 @@ bool SonobusAudioProcessor::getRemotePeerTwIdentity(int index, String & countryC
     if (index < 0 || index >= mRemotePeers.size()) return false;
     auto * remote = mRemotePeers.getUnchecked(index);
     countryCode = remote->remoteTwCountry;
+    if (countryCode.isEmpty()) {
+        // they didn't pick one: guess from their internet address (offline table), shown faded.
+        // A lower-case code means "guessed".
+        if (!remote->remoteGuessDone && remote->endpoint && remote->endpoint->ipaddr.isNotEmpty()) {
+            remote->remoteGuessCC = GeoLocator::lookup(remote->endpoint->ipaddr).countryCode.toLowerCase();
+            remote->remoteGuessDone = true;
+        }
+        countryCode = remote->remoteGuessCC;
+    }
     instrumentId = Instruments::combine(remote->remoteTwInstrument, remote->remoteTwInstrument2);
     return true;
 }

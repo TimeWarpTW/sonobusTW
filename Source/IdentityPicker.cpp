@@ -136,8 +136,9 @@ void IdentityPicker::refresh()
 {
     const String cc = processor.getTwCountry();
     const Image flag = cc.isNotEmpty() ? CountryFlags::flagFor(cc) : Image();
-    countryButton->setContent(flag, nullptr, cc.isNotEmpty() ? cc : TRANS("None"));
-    countryButton->setDescription(cc.isNotEmpty() ? countryName(cc) : TRANS("None"));
+    const bool hidden = cc == "-";
+    countryButton->setContent(hidden ? Image() : flag, nullptr, hidden ? TRANS("Hidden") : cc.isNotEmpty() ? cc : TRANS("None"));
+    countryButton->setDescription(hidden ? TRANS("Hide my flag") : cc.isNotEmpty() ? countryName(cc) : TRANS("None"));
 
     const String inst = processor.getTwInstrument();
     const String iname = Instruments::nameFor(inst);
@@ -153,7 +154,8 @@ void IdentityPicker::showCountryMenu()
     // "None", then A-Z submenus (249 countries is too long for one list)
     PopupMenu menu;
     const String current = processor.getTwCountry();
-    menu.addItem(1, TRANS("None"), true, current.isEmpty());
+    menu.addItem(1, TRANS("None (others may guess from my internet address)"), true, current.isEmpty());
+    menu.addItem(2, TRANS("Hide my flag (no flag, not even a guess)"), true, current == "-");
     menu.addSeparator();
 
     std::map<juce_wchar, PopupMenu> byLetter;
@@ -185,6 +187,7 @@ void IdentityPicker::showCountryMenu()
     menu.showMenuAsync(PopupMenu::Options().withTargetComponent(countryButton.get()), [safeThis](int result) {
         if (!safeThis || result == 0) return;
         if (result == 1) safeThis->processor.setTwCountry({});
+        else if (result == 2) safeThis->processor.setTwCountry("-");
         else if (result >= 1000 && result < 1000 + CountryFlags::numCountries)
             safeThis->processor.setTwCountry(CountryFlags::countryList[result - 1000].code);
         safeThis->refresh();
@@ -238,6 +241,7 @@ IdentityBadge::IdentityBadge()
 void IdentityBadge::attachTo (Label & label)
 {
     owner = &label;
+    ownerTooltip = label.getTooltip();
     label.addChildComponent(this);
     updateBounds();
 }
@@ -247,6 +251,9 @@ void IdentityBadge::setIdentity (const String & countryCode, const String & inst
     if (countryCode == country && instrumentId == instrument) return;
     country = countryCode;
     instrument = instrumentId;
+    if (owner != nullptr)
+        owner->setTooltip(isGuessedCountry(country) ? TRANS("Flag guessed from their internet address (they didn't pick a country)")
+                                                     : ownerTooltip);
     icons.clear();
     for (auto & id : Instruments::split(instrument))
         if (auto d = Instruments::iconFor(id)) icons.add(d.release());
@@ -275,8 +282,12 @@ int IdentityBadge::paintFlag (Graphics & g, Rectangle<int> area, const String & 
     const auto flag = CountryFlags::flagFor(countryCode);
     if (!flag.isValid()) return 0;
     Rectangle<float> fr((float) area.getX(), area.getCentreY() - 6.5f, 18.0f, 13.0f);
+    // a lower-case code = guessed from their internet address: drawn faded
+    const bool guessed = isGuessedCountry(countryCode);
+    g.setOpacity(guessed ? 0.45f : 1.0f);
     g.drawImage(flag, fr, RectanglePlacement::stretchToFit);
-    g.setColour(Colours::black.withAlpha(0.4f));
+    g.setOpacity(1.0f);
+    g.setColour(Colours::black.withAlpha(guessed ? 0.2f : 0.4f));
     g.drawRect(fr, 0.5f);
     return 18 + 3;
 }

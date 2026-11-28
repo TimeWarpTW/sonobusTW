@@ -3,6 +3,7 @@
 
 #include "PeekClient.h"
 #include "Instruments.h"
+#include "GeoLocator.h"
 
 #include "aoo/aoo.h"
 #include "aoo/aoo_net.h"
@@ -233,6 +234,13 @@ void PeekClient::handleEvent (const aoo_event * ev)
                 if (ev->type == AOONET_CLIENT_PEER_JOIN_EVENT && e->address && e->length > 0) {
                     auto & c = contacts[user];
                     c.addr.assign((const char *) e->address, (const char *) e->address + e->length);
+                    char ipbuf[INET6_ADDRSTRLEN] = {0};
+                    auto * sa = (const struct sockaddr *) e->address;
+                    if (sa->sa_family == AF_INET)
+                        inet_ntop(AF_INET, (void *) &((const struct sockaddr_in *) sa)->sin_addr, ipbuf, sizeof(ipbuf));
+                    else if (sa->sa_family == AF_INET6)
+                        inet_ntop(AF_INET6, (void *) &((const struct sockaddr_in6 *) sa)->sin6_addr, ipbuf, sizeof(ipbuf));
+                    c.ipAddress = String(ipbuf);
                 }
             }
             break;
@@ -536,6 +544,8 @@ void PeekClient::run()
         if (f != contacts.end()) {
             p.pingMs = (float) f->second.bestRttMs;
             p.countryCode = f->second.twCountry;
+            if (p.countryCode.isEmpty())   // didn't pick one: guess offline from their address (lower case = guessed)
+                p.countryCode = GeoLocator::lookup(f->second.ipAddress).countryCode.toLowerCase();
             p.instrument = f->second.twInstrument;
             if (f->second.haveInfo) {
                 p.remoteInLatMs  = f->second.inLatMs;

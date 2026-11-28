@@ -359,6 +359,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/SoundboardEditView.h
         Source/SoundboardProcessor.cpp
         Source/SoundboardProcessor.h
+        Source/GeoLocator.cpp
+        Source/GeoLocator.h
         Source/CountryFlags.cpp
         Source/CountryFlags.h
         Source/CountryList.h
@@ -609,6 +611,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         images/skipback_icon.svg
         images/skipforward_icon.svg
         images/sonobus_logo_96.png
+        data/geoip-ipv4.bin.gz
         data/flags.bin
         images/instruments/inst_ebass.svg
         images/instruments/inst_ubass.svg

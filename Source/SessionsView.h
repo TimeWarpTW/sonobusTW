@@ -63,6 +63,13 @@ private:
         void selectedRowsChanged (int lastRowSelected) override;
         void listBoxItemDoubleClicked (int rowNumber, const MouseEvent &) override;
         void returnKeyPressed (int rowNumber) override;
+        String getTooltipForRow (int row) override
+        {
+            if (row >= 0 && row < people.size() && people.getReference(row).countryCode.length() == 2
+                && people.getReference(row).countryCode != people.getReference(row).countryCode.toUpperCase())
+                return TRANS("Flag guessed from their internet address (they didn't pick a country)");
+            return {};
+        }
         SessionsView & parent;
 
         Array<PeekClient::Result::Person> people;

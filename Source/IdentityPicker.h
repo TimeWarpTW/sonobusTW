@@ -23,6 +23,8 @@ public:
     void paint (Graphics &) override;
     void parentSizeChanged() override { updateBounds(); }
 
+    // "us" (lower case) = guessed from an internet address; "US" = picked by them; "-" = hidden
+    static bool isGuessedCountry (const String & cc) { return cc.length() == 2 && cc != cc.toUpperCase(); }
     // paint a flag at the left of an area; returns the width used (0 if none)
     static int paintFlag (Graphics & g, Rectangle<int> area, const String & countryCode);
     // paint instrument icons ("first,second") from the left of an area; returns the width used
@@ -37,6 +39,7 @@ private:
     String country, instrument;
     OwnedArray<Drawable> icons;
     Label * owner = nullptr;
+    String ownerTooltip;
 };
 
 class IdentityPicker : public Component

@@ -31,6 +31,7 @@
 #define NOMINMAX
 
 
+#include "GeoLocator.h"
 #include "JuceHeader.h"
 #include "TWVersion.h"  // SonobusTW build version
 #include "PeekClient.h" // SonobusTW peek connection
@@ -150,6 +151,7 @@ public:
     String testLead;          // SonobusTW test option --test-lead <name> [--test-lead-max <ms>] [--test-lead-cover]
     float testLeadMax = -1.0f;
     bool testLeadCover = false;
+    String testCountry;       // SonobusTW test option --test-country <CC | none | hide> (not saved by test copies)
     String testInstruments;   // SonobusTW test option --test-inst <first>[,<second>] (not saved by test copies killed with TERM)
     bool doImmediateQuit = false;
     bool doHeadless = false;
@@ -531,6 +533,28 @@ public:
                 std::cout << std::unitbuf;
             }
         }
+        // SonobusTW test options: --locate <ip> prints the offline country guess and quits;
+        // --test-guess-local <CC> pretends local addresses are in that country (to see guessed flags)
+        if (arglist.containsOption("--locate")) {
+            const int idx = arglist.indexOfOption("--locate");
+            String ip = arglist.getValueForOption("--locate").trim();
+            if (ip.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) ip = arglist[idx + 1].text.trim();
+            const auto loc = GeoLocator::lookup(ip);
+            std::cout << ip << " -> country " << (loc.countryCode.isNotEmpty() ? loc.countryCode : String("?"))
+                      << (loc.isLocal ? " (local network)" : "") << std::endl;
+            doImmediateQuit = true;
+        }
+        if (arglist.containsOption("--test-country")) {
+            const int idx = arglist.indexOfOption("--test-country");
+            testCountry = arglist.getValueForOption("--test-country").trim();
+            if (testCountry.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) testCountry = arglist[idx + 1].text.trim();
+        }
+        if (arglist.containsOption("--test-guess-local")) {
+            const int idx = arglist.indexOfOption("--test-guess-local");
+            String cc = arglist.getValueForOption("--test-guess-local").trim();
+            if (cc.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) cc = arglist[idx + 1].text.trim();
+            GeoLocator::setTestLocalCountry(cc);
+        }
         if (arglist.containsOption("--test-lead")) {
             const int idx = arglist.indexOfOption("--test-lead");
             testLead = arglist.getValueForOption("--test-lead").trim();
@@ -626,6 +650,8 @@ public:
 
 
             if (auto * sonoproc = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get())) {
+                if (testCountry.isNotEmpty())
+                    sonoproc->setTwCountry(testCountry == "none" ? String() : testCountry == "hide" ? String("-") : testCountry);
                 if (testInstruments.isNotEmpty()) {
                     const auto ids = StringArray::fromTokens(testInstruments, ",", "");
                     sonoproc->setTwInstrument(ids[0].trim());
