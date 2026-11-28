@@ -398,6 +398,11 @@ public:
                         if (person.pingMs >= 0.0f) std::cout << "  (ping " << (int) std::lround(person.pingMs) << " ms)";
                         else                       std::cout << "  (no ping reply)";
                         if (person.location.isNotEmpty()) std::cout << "  " << person.location;
+                        if (person.remoteJitterMs >= 0.0f)
+                            std::cout << "  [their in " << person.remoteInLatMs << " ms, out " << person.remoteOutLatMs
+                                      << " ms, jitter buffer " << person.remoteJitterMs << " ms]";
+                        else
+                            std::cout << "  [no audio info]";
                         std::cout << std::endl;
                     }
                 } else {

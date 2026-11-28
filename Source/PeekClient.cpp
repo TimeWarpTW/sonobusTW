@@ -32,6 +32,9 @@ namespace {
     // "/sb/pngack" <our timetag echoed> <their time>
     const char * const sbPingAddress    = "/sb/ping";
     const char * const sbPingAckAddress = "/sb/pngack";
+    // ...and the info each SonoBus app sends to someone new in its room:
+    // "/sb/pinfo" <blob: JSON {"inlat":ms, "outlat":ms, "jitbuf":ms, ...}>
+    const char * const sbPeerInfoAddress = "/sb/pinfo";
     const int    maxNameAttempts  = 5;      // "Name", "Name 2", ... "Name 5"
 
     aoo::net::iclient * asClient (void * p) { return static_cast<aoo::net::iclient*>(p); }
@@ -248,28 +251,63 @@ void PeekClient::handlePingAck (const char * data, int size, const void * fromAd
         const double rtt = Time::getMillisecondCounterHiRes() - sentMs;
         if (rtt < 0.0 || rtt > 5000.0) return;
 
-        // whose reply is this? match on the address we pinged
-        auto * from = (const struct sockaddr *) fromAddr;
-        for (auto & kv : contacts) {
-            auto & c = kv.second;
-            if (c.addr.empty()) continue;
-            auto * to = (const struct sockaddr *) c.addr.data();
-            if (to->sa_family != from->sa_family) continue;
-            bool same = false;
-            if (to->sa_family == AF_INET) {
-                auto * a = (const struct sockaddr_in *) to;
-                auto * b = (const struct sockaddr_in *) from;
-                same = a->sin_port == b->sin_port && a->sin_addr.s_addr == b->sin_addr.s_addr;
-            } else if (to->sa_family == AF_INET6) {
-                auto * a = (const struct sockaddr_in6 *) to;
-                auto * b = (const struct sockaddr_in6 *) from;
-                same = a->sin6_port == b->sin6_port && memcmp(&a->sin6_addr, &b->sin6_addr, sizeof(a->sin6_addr)) == 0;
-            }
-            if (same) {
-                c.repliesReceived++;
-                if (c.bestRttMs < 0.0 || rtt < c.bestRttMs) c.bestRttMs = rtt;
-                break;
-            }
+        if (auto * c = findContact(fromAddr)) {
+            c->repliesReceived++;
+            if (c->bestRttMs < 0.0 || rtt < c->bestRttMs) c->bestRttMs = rtt;
+        }
+    }
+    catch (...) {
+        // not a message we understand; ignore
+    }
+}
+
+PeekClient::PeerContact * PeekClient::findContact (const void * fromAddr)
+{
+    // match a sender against the addresses we reached people at
+    auto * from = (const struct sockaddr *) fromAddr;
+    for (auto & kv : contacts) {
+        auto & c = kv.second;
+        if (c.addr.empty()) continue;
+        auto * to = (const struct sockaddr *) c.addr.data();
+        if (to->sa_family != from->sa_family) continue;
+        if (to->sa_family == AF_INET) {
+            auto * a = (const struct sockaddr_in *) to;
+            auto * b = (const struct sockaddr_in *) from;
+            if (a->sin_port == b->sin_port && a->sin_addr.s_addr == b->sin_addr.s_addr) return &c;
+        } else if (to->sa_family == AF_INET6) {
+            auto * a = (const struct sockaddr_in6 *) to;
+            auto * b = (const struct sockaddr_in6 *) from;
+            if (a->sin6_port == b->sin6_port && memcmp(&a->sin6_addr, &b->sin6_addr, sizeof(a->sin6_addr)) == 0) return &c;
+        }
+    }
+    return nullptr;
+}
+
+void PeekClient::handlePeerInfo (const char * data, int size, const void * fromAddr)
+{
+    try {
+        osc::ReceivedPacket packet(data, size);
+        if (!packet.IsMessage()) return;
+        osc::ReceivedMessage message(packet);
+        if (strcmp(message.AddressPattern(), sbPeerInfoAddress) != 0) return;
+
+        const void * blob = nullptr;
+        osc::osc_bundle_element_size_t blobsize = 0;
+        message.ArgumentsBegin()->AsBlob(blob, blobsize);
+        if (!blob || blobsize <= 0 || blobsize > 4000) return;
+
+        var info;
+        if (JSON::parse(String::fromUTF8((const char *) blob, (int) blobsize), info).failed()) return;
+
+        if (auto * c = findContact(fromAddr)) {
+            auto num = [&info](const char * key) -> float {
+                const var v = info.getProperty(key, var());
+                return (v.isDouble() || v.isInt() || v.isInt64()) ? (float) (double) v : -1.0f;
+            };
+            c->inLatMs  = num("inlat");
+            c->outLatMs = num("outlat");
+            c->jitterMs = num("jitbuf");
+            c->haveInfo = true;
         }
     }
     catch (...) {
@@ -334,6 +372,9 @@ void PeekClient::run()
                 else if (n > 10 && memcmp(buf, sbPingAckAddress, strlen(sbPingAckAddress)) == 0) {
                     handlePingAck(buf, (int) n, &from);
                 }
+                else if (n > 10 && memcmp(buf, sbPeerInfoAddress, strlen(sbPeerInfoAddress)) == 0) {
+                    handlePeerInfo(buf, (int) n, &from);
+                }
             }
 
             cl->send();
@@ -357,7 +398,7 @@ void PeekClient::run()
                 for (auto & u : result.users) {
                     if (u == currentName) continue;
                     auto f = contacts.find(u);
-                    if (f == contacts.end() || f->second.repliesReceived < repliesWanted) { allAnswered = false; break; }
+                    if (f == contacts.end() || f->second.repliesReceived < repliesWanted || !f->second.haveInfo) { allAnswered = false; break; }
                 }
                 const double inRoom = now - joinedAtMs;
                 if ((inRoom >= minCollectTimeMs && allAnswered) || inRoom >= maxCollectTimeMs) {
@@ -403,6 +444,11 @@ void PeekClient::run()
             const auto loc = GeoLocator::lookup(f->second.ipAddress);
             p.location = loc.toShortText();
             p.countryCode = loc.countryCode;
+            if (f->second.haveInfo) {
+                p.remoteInLatMs  = f->second.inLatMs;
+                p.remoteOutLatMs = f->second.outLatMs;
+                p.remoteJitterMs = f->second.jitterMs;
+            }
         }
         result.people.add(p);
     }

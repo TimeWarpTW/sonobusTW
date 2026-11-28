@@ -31,6 +31,12 @@ public:
             float pingMs = -1.0f;
             String location;     // e.g. "US (Ohio)", "" if unknown
             String countryCode;  // e.g. "US", for the flag
+
+            // what their SonoBus app reported about its own audio delays
+            // (-1 if it didn't tell us in time)
+            float remoteInLatMs  = -1.0f;   // their input (sound card) latency
+            float remoteOutLatMs = -1.0f;   // their output latency
+            float remoteJitterMs = -1.0f;   // their jitter buffer for audio from us
         };
         Array<Person> people;
     };
@@ -62,6 +68,9 @@ private:
     void handleEvent (const struct aoo_event * ev);
     void sendPings (double nowMs);
     void handlePingAck (const char * data, int size, const void * fromAddr);
+    void handlePeerInfo (const char * data, int size, const void * fromAddr);
+    struct PeerContact;
+    PeerContact * findContact (const void * fromAddr);
     void finish (bool success, const String & error);
 
     // request (set before the thread starts)
@@ -92,6 +101,8 @@ private:
         int repliesReceived = 0;
         double lastPingMs = 0.0;
         double bestRttMs = -1.0;
+        bool   haveInfo = false;
+        float  inLatMs = -1.0f, outLatMs = -1.0f, jitterMs = -1.0f;
     };
     std::map<String, PeerContact> contacts;   // by user name
     Result result;
