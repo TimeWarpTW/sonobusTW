@@ -2,6 +2,7 @@
 // SonobusTW: side panel listing the public groups (sessions) that are open.
 
 #include "SessionsView.h"
+#include "IdentityPicker.h"
 
 namespace {
     const Colour panelBgColour   (0xff141614);
@@ -101,8 +102,9 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
     const int pingW = 70;
     g.drawText(total, width - pingW - pad, 0, pingW, line1, Justification::centredRight, false);
 
-    // name
-    const int textX = pad;
+    // their flag and instrument icon (if they use SonobusTW and picked them), then the name
+    const int badgeW = IdentityBadge::paintIdentity(g, Rectangle<int>(pad, 0, 60, line1), p.countryCode, p.instrument);
+    const int textX = pad + (badgeW > 0 ? badgeW + 2 : 0);
     g.setFont(Font(14.0f));
     g.setColour(Colours::whitesmoke);
     g.drawFittedText(p.name, textX, 0, width - textX - pingW - pad - 4, line1, Justification::centredLeft, 1, 0.85f);

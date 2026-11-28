@@ -8,6 +8,7 @@
 #include <JuceHeader.h>
 
 #include "SonobusPluginProcessor.h"
+#include "IdentityPicker.h"
 #include "SonoLookAndFeel.h"
 #include "SonoChoiceButton.h"
 #include "SonoDrawableButton.h"
@@ -287,6 +288,7 @@ private:
     std::unique_ptr<Label> mMainPeerLabel;
     std::unique_ptr<ImageComponent> mMainGroupImage;
     std::unique_ptr<ImageComponent> mMainPersonImage;
+    std::unique_ptr<IdentityBadge> mMainUserBadge;   // SonobusTW: your flag + instrument by your name
     std::unique_ptr<Label> mMainMessageLabel;
 
     std::unique_ptr<SonoDrawableButton> mPeerLayoutFullButton;

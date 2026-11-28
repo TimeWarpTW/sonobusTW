@@ -377,6 +377,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mMainUserLabel->setMouseCursor(MouseCursor::PointingHandCursor);
     mMainUserLabel->addMouseListener(this, false);
     mMainUserLabel->setInterceptsMouseClicks(true, false);   // plain labels pass clicks through to the link button behind
+    mMainUserBadge = std::make_unique<IdentityBadge>();
+    mMainUserBadge->attachTo(*mMainUserLabel);
+    mMainUserBadge->setIdentity(processor.getTwCountry(), processor.getTwInstrument());
 
     mMainPeerLabel = std::make_unique<Label>("peers", "");
     mMainPeerLabel->setTitle(TRANS("User Count"));
@@ -941,7 +944,10 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
     mConnectView = std::make_unique<ConnectView>(processor, currConnectionInfo);
     // SonobusTW: tell everyone right away when you change your country or instrument
-    mConnectView->onIdentityChanged = [this]() { processor.sendTwIdentityToAll(); };
+    mConnectView->onIdentityChanged = [this]() {
+        processor.sendTwIdentityToAll();
+        if (mMainUserBadge) mMainUserBadge->setIdentity(processor.getTwCountry(), processor.getTwInstrument());
+    };
     mConnectView->setWantsKeyboardFocus(true);
     mConnectView->updateServerFieldsFromConnectionInfo();
     mConnectView->addComponentListener(this);
@@ -3756,6 +3762,7 @@ void SonobusAudioProcessorEditor::updateState(bool rebuildInputChannels)
 
         mMainPeerLabel->setText(userstr, dontSendNotification);
         mMainUserLabel->setText(currConnectionInfo.userName, dontSendNotification);
+        if (mMainUserBadge) mMainUserBadge->setIdentity(processor.getTwCountry(), processor.getTwInstrument());
 
         mMainUserLabel->setEnabled(true);
         mMainPeerLabel->setEnabled(true);

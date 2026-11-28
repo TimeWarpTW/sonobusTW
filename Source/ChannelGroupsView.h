@@ -18,6 +18,7 @@
 #include "ReverbSendView.h"
 #include "PolarityInvertView.h"
 #include "ReverbView.h"
+#include "IdentityPicker.h"
 
 class ChannelGroupEffectsView :
 public Component,
@@ -489,6 +490,9 @@ protected:
     Colour dimTextColor;
     Colour outlineColor;
     Colour bgColor;
+
+    // SonobusTW: flag + instrument icon inside the peer's name (declared last so it goes first)
+    std::unique_ptr<IdentityBadge> mPeerBadge;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChannelGroupsView)
 

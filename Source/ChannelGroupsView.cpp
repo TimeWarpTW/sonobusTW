@@ -2982,6 +2982,18 @@ void ChannelGroupsView::updatePeerModeChannelViews(int specific)
     String username = processor.getRemotePeerUserName(mPeerIndex);
 
     mMainChannelView->nameLabel->setText(username, dontSendNotification);
+
+    // SonobusTW: their flag and instrument icon, if they picked them
+    {
+        if (!mPeerBadge) mPeerBadge = std::make_unique<IdentityBadge>();
+        if (mPeerBadge->getParentComponent() != mMainChannelView->nameLabel.get()) {
+            mPeerBadge->attachTo(*mMainChannelView->nameLabel);
+        }
+        String cc, inst;
+        processor.getRemotePeerTwIdentity(mPeerIndex, cc, inst);
+        mPeerBadge->setIdentity(cc, inst);
+    }
+
     if (username.length() > 32) {
         mMainChannelView->nameLabel->setTooltip(username);
     } else {

@@ -198,3 +198,77 @@ void IdentityPicker::showInstrumentMenu()
         if (safeThis->onChange) safeThis->onChange();
     });
 }
+
+//==============================================================================
+// IdentityBadge
+
+IdentityBadge::IdentityBadge()
+{
+    setInterceptsMouseClicks(false, false);
+    setVisible(false);
+}
+
+void IdentityBadge::attachTo (Label & label)
+{
+    owner = &label;
+    label.addChildComponent(this);
+    updateBounds();
+}
+
+void IdentityBadge::setIdentity (const String & countryCode, const String & instrumentId)
+{
+    if (countryCode == country && instrumentId == instrument) return;
+    country = countryCode;
+    instrument = instrumentId;
+    icon = Instruments::iconFor(instrument);
+    updateBounds();
+    repaint();
+}
+
+int IdentityBadge::preferredWidth() const
+{
+    int w = 0;
+    if (country.isNotEmpty() && CountryFlags::flagFor(country).isValid()) w += 18 + 3;
+    if (icon) w += 16 + 3;
+    return w;
+}
+
+void IdentityBadge::updateBounds()
+{
+    if (owner == nullptr) return;
+    const int w = preferredWidth();
+    setVisible(w > 0);
+    setBounds(4, 0, w, owner->getHeight());
+    // keep the name text clear of the badge
+    owner->setBorderSize(BorderSize<int>(1, w > 0 ? 4 + w + 2 : 5, 1, 5));
+}
+
+int IdentityBadge::paintIdentity (Graphics & g, Rectangle<int> area, const String & countryCode,
+                                  const String & instrumentId, Drawable * iconIn)
+{
+    int x = area.getX();
+    const int cy = area.getCentreY();
+    if (countryCode.isNotEmpty()) {
+        const auto flag = CountryFlags::flagFor(countryCode);
+        if (flag.isValid()) {
+            Rectangle<float> fr((float) x, cy - 6.5f, 18.0f, 13.0f);
+            g.drawImage(flag, fr, RectanglePlacement::stretchToFit);
+            g.setColour(Colours::black.withAlpha(0.4f));
+            g.drawRect(fr, 0.5f);
+            x += 18 + 3;
+        }
+    }
+    std::unique_ptr<Drawable> own;
+    Drawable * ic = iconIn;
+    if (ic == nullptr && instrumentId.isNotEmpty()) { own = Instruments::iconFor(instrumentId); ic = own.get(); }
+    if (ic != nullptr) {
+        ic->drawWithin(g, Rectangle<float>((float) x, cy - 8.0f, 16.0f, 16.0f), RectanglePlacement::centred, 0.9f);
+        x += 16 + 3;
+    }
+    return x - area.getX();
+}
+
+void IdentityBadge::paint (Graphics & g)
+{
+    paintIdentity(g, getLocalBounds(), country, instrument, icon.get());
+}
