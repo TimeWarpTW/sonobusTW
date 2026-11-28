@@ -372,6 +372,11 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mMainUserLabel->setTitle(TRANS("Your Name"));
     mMainUserLabel->setFont(14);
     mMainUserLabel->setEnabled(false);
+    // SonobusTW: click your name to change it while in a group
+    mMainUserLabel->setTooltip(TRANS("Click to change your name"));
+    mMainUserLabel->setMouseCursor(MouseCursor::PointingHandCursor);
+    mMainUserLabel->addMouseListener(this, false);
+    mMainUserLabel->setInterceptsMouseClicks(true, false);   // plain labels pass clicks through to the link button behind
 
     mMainPeerLabel = std::make_unique<Label>("peers", "");
     mMainPeerLabel->setTitle(TRANS("User Count"));
@@ -2954,6 +2959,26 @@ bool SonobusAudioProcessorEditor::changeNameInSession(const String & newName)
     return true;
 }
 
+void SonobusAudioProcessorEditor::showChangeNameDialog()
+{
+    if (!processor.isConnectedToServer() || processor.getCurrentJoinedGroup().isEmpty()) return;
+
+    auto * aw = new AlertWindow(TRANS("Change your name"),
+                                TRANS("Everyone in the group will see you leave and come right back with the new name. Your audio drops out for a moment."),
+                                MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor("name", processor.getCurrentUsername(), TRANS("New name:"));
+    aw->addButton(TRANS("Change"), 1, KeyPress(KeyPress::returnKey));
+    aw->addButton(TRANS("Cancel"), 0, KeyPress(KeyPress::escapeKey));
+    if (auto * ed = aw->getTextEditor("name")) ed->selectAll();
+
+    Component::SafePointer<SonobusAudioProcessorEditor> safethis (this);
+    aw->enterModalState(true, ModalCallbackFunction::create([safethis, aw] (int result) {
+        if (result == 1 && safethis != nullptr) {
+            safethis->changeNameInSession(aw->getTextEditorContents("name"));
+        }
+    }), true);   // the window deletes itself after this callback
+}
+
 
 void SonobusAudioProcessorEditor::showMetConfig(bool flag)
 {
@@ -3329,7 +3354,12 @@ void SonobusAudioProcessorEditor::mouseDown (const MouseEvent& event)
 
 void SonobusAudioProcessorEditor::mouseUp (const MouseEvent& event)
 {
-    if (event.eventComponent == mTitleLabel.get() || event.eventComponent == mTitleImage.get()) {
+    if (event.eventComponent == mMainUserLabel.get()) {
+        if (mMainUserLabel->isEnabled() && event.mouseWasClicked()) {
+            showChangeNameDialog();
+        }
+    }
+    else if (event.eventComponent == mTitleLabel.get() || event.eventComponent == mTitleImage.get()) {
         if (Time::getMillisecondCounter() > settingsClosedTimestamp + 1000) {
             // only show if it wasn't just dismissed
             showSettings(true);

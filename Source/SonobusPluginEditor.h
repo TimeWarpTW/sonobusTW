@@ -122,6 +122,7 @@ public:
     // The server only knows the login name, so this quickly leaves and rejoins
     // the same group (same password) under the new name. Returns false if not in a group.
     bool changeNameInSession(const String & newName);
+    void showChangeNameDialog();   // asks for the new name (click on your name at the top)
 
     void showPopTip(const String & message, int timeoutMs, Component * target, int maxwidth=100);
 
