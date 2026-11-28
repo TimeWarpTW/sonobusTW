@@ -315,6 +315,12 @@ private:
 
     std::unique_ptr<TextButton> mInMuteButton;
     std::unique_ptr<TextButton> mInSoloButton;
+    // SonobusTW Jamulus Mode
+    std::unique_ptr<TextButton> mJamulusButton;
+    void toggleJamulusMode();
+    void updateJamulusButton();
+    int    mJamLastPeerCount = -1;        // to re-measure when people join or leave
+    double mJamRemeasureAtMs = 0.0;
 
     std::unique_ptr<TextButton> mMonDelayButton;
 

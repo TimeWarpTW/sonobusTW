@@ -467,6 +467,16 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mInSoloButton->setTooltip(TRANS("Listen to only yourself, and other soloed users. Alt-click to exclusively solo yourself."));
     mInMonSoloAttachment = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (p.getValueTreeState(), SonobusAudioProcessor::paramMainMonitorSolo, *mInSoloButton);
 
+    // SonobusTW: Jamulus Mode toggle
+    mJamulusButton = std::make_unique<TextButton>("jamulus");
+    mJamulusButton->setButtonText(TRANS("JAMULUS"));
+    mJamulusButton->setTitle(TRANS("Jamulus Mode"));
+    mJamulusButton->setLookAndFeel(&smallLNF);
+    mJamulusButton->setColour(TextButton::buttonOnColourId, Colour(0xff48f773).withAlpha(0.85f));
+    mJamulusButton->setColour(TextButton::textColourOnId, Colours::black);
+    mJamulusButton->setTooltip(TRANS("Jamulus Mode: you hear everyone, including yourself, with the same delay, and everyone hears you with that delay too - like playing through a Jamulus server. Turn off your audio interface's direct monitoring while it's on."));
+    mJamulusButton->onClick = [this]() { toggleJamulusMode(); };
+
 
     mMonDelayButton = std::make_unique<TextButton>("mondel");
     mMonDelayButton->setButtonText(TRANS("MON DELAY"));
@@ -1242,6 +1252,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mTopLevelContainer->addAndMakeVisible(mMainPushToTalkButton.get());
     mTopLevelContainer->addAndMakeVisible(mInMuteButton.get());
     mTopLevelContainer->addAndMakeVisible(mInSoloButton.get());
+    mTopLevelContainer->addAndMakeVisible(mJamulusButton.get());
     //addAndMakeVisible(mMonDelayButton.get());
 
     mTopLevelContainer->addAndMakeVisible(mPatchbayButton.get());
@@ -1931,7 +1942,21 @@ void SonobusAudioProcessorEditor::updateTransportState()
 void SonobusAudioProcessorEditor::timerCallback(int timerid)
 {
     if (timerid == PeriodicUpdateTimerId) {
-        
+
+        // SonobusTW Jamulus Mode: re-measure a few seconds after someone joins or leaves
+        if (processor.isJamulusModeActive()) {
+            const int n = processor.getNumberRemotePeers();
+            const double now = Time::getMillisecondCounterHiRes();
+            if (mJamLastPeerCount >= 0 && n != mJamLastPeerCount) mJamRemeasureAtMs = now + 4000.0;
+            mJamLastPeerCount = n;
+            if (mJamRemeasureAtMs > 0.0 && now >= mJamRemeasureAtMs) {
+                mJamRemeasureAtMs = 0.0;
+                String summary;
+                if (!processor.startJamulusMode(summary)) processor.stopJamulusMode();
+                updateJamulusButton();
+            }
+        }
+
         bool stateUpdated = updatePeerState();
         
         updateChannelState();
@@ -2951,6 +2976,30 @@ void SonobusAudioProcessorEditor::connectWithInfo(const AooServerConnectionInfo 
 }
 
 
+
+void SonobusAudioProcessorEditor::toggleJamulusMode()
+{
+    String summary;
+    if (processor.isJamulusModeActive()) {
+        processor.stopJamulusMode();
+        summary = TRANS("Jamulus Mode off: your previous settings are back.");
+    }
+    else if (processor.startJamulusMode(summary)) {
+        mJamLastPeerCount = processor.getNumberRemotePeers();
+        mJamRemeasureAtMs = 0.0;
+        summary << "\n\n" << TRANS("Turn off your audio interface's direct monitoring, so you only hear yourself through SonobusTW.");
+    }
+    updateJamulusButton();
+    showPopTip(summary, 9000, mJamulusButton.get(), 320);
+}
+
+void SonobusAudioProcessorEditor::updateJamulusButton()
+{
+    if (!mJamulusButton) return;
+    const bool on = processor.isJamulusModeActive();
+    mJamulusButton->setToggleState(on, dontSendNotification);
+    mJamulusButton->setButtonText(on ? (TRANS("JAM ") + String((int) processor.getJamulusModeTargetMs()) + "ms") : TRANS("JAMULUS"));
+}
 
 bool SonobusAudioProcessorEditor::changeNameInSession(const String & newName)
 {
@@ -4052,6 +4101,11 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
             updateState();
         }
         else if (ev.type == ClientEvent::DisconnectEvent) {
+            // SonobusTW: nobody left to even out, put your settings back
+            if (processor.isJamulusModeActive()) {
+                processor.stopJamulusMode();
+                updateJamulusButton();
+            }
             String statstr;
             if (ev.success) {
                 statstr = TRANS("Disconnected from server");
@@ -4854,6 +4908,8 @@ void SonobusAudioProcessorEditor::updateLayout()
     inputButtonBox.flexDirection = FlexBox::Direction::row;
     inputButtonBox.items.add(FlexItem(4, 6).withMargin(0).withFlex(0.1));
     inputButtonBox.items.add(FlexItem(mutew, minitemheight, *mInSoloButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
+    inputButtonBox.items.add(FlexItem(3, 4));
+    inputButtonBox.items.add(FlexItem(mutew + 26, minitemheight, *mJamulusButton).withMargin(0).withFlex(0) );
     inputButtonBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0.2));
     //inputButtonBox.items.add(FlexItem(mutew, minitemheight, *mMonDelayButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(3, 4));
