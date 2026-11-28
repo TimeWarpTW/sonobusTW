@@ -54,6 +54,14 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   automatically agree on ONE shared delay (the biggest any of them needs),
   so the whole group hears each other like through one Jamulus server.
   People without it (or with regular SonoBus) are fitted in too.
+  Who sets the delay: while it's on, click the small arrow next to the
+  JAM button. "Automatic" (the default) uses the slowest connection.
+  You can instead pick a person (their delay is used) or "Custom..." and
+  type any number (1-500 ms). Anyone in Jamulus Mode can change it and
+  everyone uses the latest choice; the button shows a * when it isn't
+  automatic. If the delay is lower than someone's connection, that
+  person falls behind (the menu shows who and by how much) - they hear
+  themselves at their own delay so they stay in time with what they hear.
   IMPORTANT: turn off your audio interface's direct monitoring while
   it's on, or you'll hear yourself twice. Others don't need SonobusTW.
 It is a separate app from the regular SonoBus, with its own settings.
