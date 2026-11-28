@@ -34,6 +34,7 @@
 #include "JuceHeader.h"
 #include "TWVersion.h"  // SonobusTW build version
 #include "PeekClient.h" // SonobusTW peek connection
+#include "GeoLocator.h" // SonobusTW approximate location lookup
 
 #include "juce_core/system/juce_TargetPlatform.h"
 #include "juce_audio_plugin_client/detail/juce_CheckSettingMacros.h"
@@ -396,12 +397,23 @@ public:
                         std::cout << "  - " << person.name;
                         if (person.pingMs >= 0.0f) std::cout << "  (ping " << (int) std::lround(person.pingMs) << " ms)";
                         else                       std::cout << "  (no ping reply)";
+                        if (person.location.isNotEmpty()) std::cout << "  " << person.location;
                         std::cout << std::endl;
                     }
                 } else {
                     std::cout << "Peek failed: " << res.error << std::endl;
                 }
             }
+            doImmediateQuit = true;
+        }
+
+        // SonobusTW test option: --locate <IPv4 address>  (offline approximate location)
+        if (arglist.containsOption("--locate")) {
+            const int idx = arglist.indexOfOption("--locate");
+            String ip = arglist.getValueForOption("--locate").trim();
+            if (ip.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) ip = arglist[idx + 1].text.trim();
+            const auto where = GeoLocator::describe(ip);
+            std::cout << ip << " -> " << (where.isNotEmpty() ? where : String("unknown")) << std::endl;
             doImmediateQuit = true;
         }
 

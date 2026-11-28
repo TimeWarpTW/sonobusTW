@@ -2,6 +2,7 @@
 // SonobusTW: separate, audio-less "peek" connection. See PeekClient.h.
 
 #include "PeekClient.h"
+#include "GeoLocator.h"
 
 #include "aoo/aoo.h"
 #include "aoo/aoo_net.h"
@@ -398,7 +399,8 @@ void PeekClient::run()
         auto f = contacts.find(u);
         if (f != contacts.end()) {
             p.pingMs = (float) f->second.bestRttMs;
-            p.ipAddress = f->second.ipAddress;
+            // offline lookup, on this background thread
+            p.location = GeoLocator::describe(f->second.ipAddress);
         }
         result.people.add(p);
     }

@@ -341,6 +341,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/SoundboardEditView.h
         Source/SoundboardProcessor.cpp
         Source/SoundboardProcessor.h
+        Source/GeoLocator.cpp
+        Source/GeoLocator.h
         Source/PeekClient.cpp
         Source/PeekClient.h
         Source/SessionsView.cpp
@@ -582,6 +584,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         images/skipback_icon.svg
         images/skipforward_icon.svg
         images/sonobus_logo_96.png
+        data/geoip-ipv4.bin.gz
         images/sonobus_title_small.png
         images/soundboard.svg
         images/speaker.svg

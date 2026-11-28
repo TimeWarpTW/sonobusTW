@@ -23,13 +23,13 @@ public:
         StringArray users;   // everyone the server said was in the group
         String error;        // set when success is false
 
-        // per person: round-trip ping from us (-1 if they didn't answer) and the
-        // internet address we reached them at (kept in memory only, for the
-        // approximate location lookup)
+        // per person: round-trip ping from us (-1 if they didn't answer) and an
+        // approximate location looked up offline from the address we reached them
+        // at (the address itself is not kept)
         struct Person {
             String name;
             float pingMs = -1.0f;
-            String ipAddress;
+            String location;   // e.g. "United States (Ohio)", "" if unknown
         };
         Array<Person> people;
     };
