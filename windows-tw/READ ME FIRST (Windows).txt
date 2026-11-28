@@ -65,6 +65,17 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   choice is in use. Picking Automatic again withdraws your vote. If the delay is lower than someone's connection, that
   person falls behind (the menu shows who and by how much) - they hear
   themselves at their own delay so they stay in time with what they hear.
+  Volunteering: if your connection allows it, you can take MORE delay so
+  the others get LESS. Click the small arrow and pick "Take extra delay
+  so others have less...". Move the slider (or press Max for the most
+  that helps); the preview shows when you'd hear yourself, when the
+  others would hear each other, and when you and they hear each other.
+  Press "Use it". Example: with 40 ms, volunteering 10 ms makes everyone
+  else hear each other (and themselves) at 20 ms, you hear yourself at
+  60 ms, and you and they still hear each other at 40 ms. The others
+  can't go below their own slowest connection, so the slider stops where
+  more delay wouldn't help anyone. Pick "Stop volunteering" to go back.
+  This works with other SonobusTW users in Jamulus Mode.
   IMPORTANT: turn off your audio interface's direct monitoring while
   it's on, or you'll hear yourself twice. Others don't need SonobusTW.
 It is a separate app from the regular SonoBus, with its own settings.
