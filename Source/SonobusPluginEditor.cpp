@@ -325,6 +325,7 @@ namespace {
             addAndMakeVisible(status);
 
             stopButton.setButtonText(TRANS("Stop following"));
+            stopButton.setLookAndFeel(&boldLnf);
             stopButton.onClick = [this] { proc.stopLeaderMode(); lastSummary.clear(); refresh(); if (onChanged) onChanged(); };
             addAndMakeVisible(stopButton);
 
@@ -362,8 +363,9 @@ namespace {
             r.removeFromTop(6);
             maxLabel.setBounds(r.removeFromTop(20));
             maxSlider.setBounds(r.removeFromTop(26));
-            auto bottom = r.removeFromBottom(30);
-            stopButton.setBounds(bottom.removeFromRight(150).reduced(0, 2));
+            auto bottom = r.removeFromBottom(40);
+            stopButton.setBounds(bottom.removeFromRight(190).withSizeKeepingCentre(190, 36));
+            bottom = bottom.withSizeKeepingCentre(bottom.getWidth(), 30);
             detailsButton.setBounds(bottom.removeFromLeft(110).reduced(0, 2));
             bottom.removeFromLeft(6);
             clearAdjButton.setBounds(bottom.removeFromLeft(160).reduced(0, 2));
@@ -411,7 +413,7 @@ namespace {
         void updateSize()
         {
             setSize(showDetails ? 720 : 440, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 20 + 26 + 4 + 110
-                                             + (showDetails ? detailsHeight() + 4 : 0) + 30 + 10);
+                                             + (showDetails ? detailsHeight() + 4 : 0) + 40 + 10);
             resized();
         }
         static String ms (float v) { return v < 0.0f ? String("  ?") : String((int) std::lround(v)).paddedLeft(' ', 3); }
@@ -459,6 +461,9 @@ namespace {
             const String leader = proc.getLeaderName();
             for (auto * b : peopleButtons) b->setToggleState(active && b->getButtonText() == leader, dontSendNotification);
             stopButton.setEnabled(active);
+            stopButton.setColour(TextButton::buttonColourId, active ? Colour(0xffe0552b) : Colour(0xff3a3a3a));
+            stopButton.setColour(TextButton::textColourOffId, active ? Colours::white : Colours::grey);
+            stopButton.setAlpha(active ? 1.0f : 0.6f);
             String t;
             if (!active) {
                 t = lastSummary.isNotEmpty() ? lastSummary : TRANS("Not following anyone.");
@@ -500,6 +505,9 @@ namespace {
         std::function<void()> onChanged;
         Label title, help, maxLabel, status;
         Slider maxSlider;
+        struct BoldLnf : public LookAndFeel_V4 {
+            Font getTextButtonFont (TextButton &, int h) override { return Font(jmin(17.0f, h * 0.55f), Font::bold); }
+        } boldLnf;
         TextButton stopButton, detailsButton, clearAdjButton;
         Label details;
         bool showDetails = false;
