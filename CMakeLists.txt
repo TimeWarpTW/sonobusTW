@@ -359,6 +359,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/SoundboardEditView.h
         Source/SoundboardProcessor.cpp
         Source/SoundboardProcessor.h
+        Source/ConnectWhosHere.cpp
+        Source/ConnectWhosHere.h
         Source/GeoLocator.cpp
         Source/GeoLocator.h
         Source/CountryFlags.cpp

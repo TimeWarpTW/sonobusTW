@@ -12,6 +12,7 @@
 #include "SonoDrawableButton.h"
 #include "GenericItemChooser.h"
 #include "IdentityPicker.h"
+#include "ConnectWhosHere.h"
 
 class RandomSentenceGenerator;
 
@@ -228,6 +229,7 @@ private:
         void returnKeyPressed (int) override;
 
         void updateState();
+        StringArray roomNames() const { StringArray n; for (auto & g : groups) n.add(g.groupName); return n; }
 
     protected:
         ConnectView * parent;
@@ -244,6 +246,7 @@ private:
     PublicGroupsListModel publicGroupsListModel;
 
     std::unique_ptr<ListBox> mPublicGroupsListBox;
+    std::unique_ptr<ConnectWhosHere> mConnectWhosHere;   // SonobusTW: Who's here? on the Connect screen
 
 
     // layout boxes
@@ -263,6 +266,7 @@ private:
     FlexBox remoteBox;
 
     FlexBox publicGroupsBox;
+    int twItemHeight = 36;   // SonobusTW: row height, for the compact wide Public Groups layout
     FlexBox publicServAddressBox;
     FlexBox publicServUserBox;
     FlexBox publicAddGroupBox;

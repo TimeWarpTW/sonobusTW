@@ -113,6 +113,18 @@ IdentityPicker::~IdentityPicker() = default;
 void IdentityPicker::resized()
 {
     auto area = getLocalBounds();
+    if (area.getHeight() < 60 && area.getWidth() >= 560) {
+        // one row (wide screens): Country | Instrument | 2nd
+        const int third = area.getWidth() / 3;
+        auto place = [] (Rectangle<int> r, Label & l, Component & b, int labw) {
+            l.setBounds(r.removeFromLeft(labw));
+            b.setBounds(r.reduced(2, 1));
+        };
+        place(area.removeFromLeft(third), *countryLabel, *countryButton, jmin(70, third / 3));
+        place(area.removeFromLeft(third), *instrumentLabel, *instrumentButton, jmin(84, third / 3));
+        place(area, *instrument2Label, *instrument2Button, jmin(40, third / 4));
+        return;
+    }
     // row 1: Country | Instrument     row 2: (empty) | 2nd instrument
     auto row2 = area.removeFromBottom(area.getHeight() / 2);
     const int half = area.getWidth() / 2;

@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
+// SonobusTW: "Who's here?" on the Connect screen. See ConnectWhosHere.h.
+
+#include "ConnectWhosHere.h"
+#include "IdentityPicker.h"
+#include "Instruments.h"
+
+namespace {
+    const Colour edgeColour   (0xff3a3a3a);
+    const Colour headerColour (0xff1f2a22);
+}
+
+//==============================================================================
+class ConnectWhosHere::RowsModel : public ListBoxModel
+{
+public:
+    explicit RowsModel (ConnectWhosHere & o) : owner(o) {}
+    int getNumRows() override { return owner.rows.size(); }
+
+    void paintListBoxItem (int rowNumber, Graphics & g, int width, int height, bool) override
+    {
+        if (rowNumber < 0 || rowNumber >= owner.rows.size()) return;
+        const auto & r = owner.rows.getReference(rowNumber);
+        const int pad = 6;
+        if (r.header) {
+            g.fillAll(headerColour);
+            g.setFont(Font(14.0f, Font::bold));
+            g.setColour(Colours::whitesmoke);
+            String t = r.room;
+            auto f = owner.results.find(r.room);
+            if (f != owner.results.end()) {
+                if (!f->second.success) t << "  -  " << (f->second.error.isNotEmpty() ? f->second.error : TRANS("couldn't check"));
+                else t << "  -  " << f->second.people.size() << (f->second.people.size() == 1 ? TRANS(" person") : TRANS(" people"));
+            }
+            g.drawFittedText(t, pad, 0, width - 2 * pad, height, Justification::centredLeft, 1, 0.8f);
+            return;
+        }
+        g.setColour(edgeColour.withAlpha(0.6f));
+        g.drawLine(0, height - 0.5f, (float) width, height - 0.5f);
+
+        const auto & p = r.person;
+        const int line1 = height * 11 / 20;
+        // estimated total round trip on the right, e.g. "≈ 52 ms"
+        String total = r.roundTripMs < 0.0f ? TRANS("no reply")
+                                            : String(CharPointer_UTF8("\xe2\x89\x88 ")) + String((int) std::lround(r.roundTripMs)) + " ms";
+        g.setFont(Font(14.0f, Font::bold));
+        g.setColour(Colours::whitesmoke.withAlpha(0.85f));
+        const int pingW = 70;
+        g.drawText(total, width - pingW - pad, 0, pingW, line1, Justification::centredRight, false);
+
+        // flag (picked, or guessed = faded), name, instrument icons
+        const int flagW = IdentityBadge::paintFlag(g, Rectangle<int>(pad + 8, 0, 24, line1), p.countryCode);
+        const int textX = pad + 8 + (flagW > 0 ? flagW + 2 : 0);
+        const int iconsW = IdentityBadge::iconsWidth(Instruments::split(p.instrument).size());
+        const Font nameFont (14.0f);
+        const int maxTextW = width - textX - pingW - pad - 4 - iconsW;
+        const int textW = jmin(maxTextW, (int) std::ceil(nameFont.getStringWidthFloat(p.name)));
+        g.setFont(nameFont);
+        g.setColour(Colours::whitesmoke);
+        g.drawFittedText(p.name, textX, 0, maxTextW, line1, Justification::centredLeft, 1, 0.85f);
+        if (iconsW > 0) IdentityBadge::paintIcons(g, Rectangle<int>(textX + textW + 3, 0, iconsW, line1), p.instrument);
+
+        String line2 = p.pingMs >= 0.0f ? TRANS("ping ") + (p.pingMs < 1.0f ? String("<1") : String((int) std::lround(p.pingMs))) + " ms"
+                                        : TRANS("no ping reply");
+        g.setFont(Font(12.0f));
+        g.setColour(Colours::whitesmoke.withAlpha(0.55f));
+        g.drawFittedText(line2, textX, line1 - 2, width - textX - pad, height - line1, Justification::centredLeft, 1, 0.85f);
+    }
+
+    String getTooltipForRow (int row) override
+    {
+        if (row < 0 || row >= owner.rows.size() || owner.rows.getReference(row).header) return {};
+        if (IdentityBadge::isGuessedCountry(owner.rows.getReference(row).person.countryCode))
+            return TRANS("Flag guessed from their internet address (they didn't pick a country)");
+        return {};
+    }
+
+private:
+    ConnectWhosHere & owner;
+};
+
+//==============================================================================
+ConnectWhosHere::ConnectWhosHere (SonobusAudioProcessor & proc,
+                                  std::function<StringArray()> allPublicRooms,
+                                  std::function<String()> serverHost,
+                                  std::function<int()> serverPort)
+    : processor(proc), getRooms(std::move(allPublicRooms)), getHost(std::move(serverHost)), getPort(std::move(serverPort))
+{
+    nameLabel = std::make_unique<Label>("", TRANS("Name shown in other rooms:"));
+    nameLabel->setFont(Font(13.0f));
+    nameLabel->setColour(Label::textColourId, Colours::whitesmoke.withAlpha(0.8f));
+    addAndMakeVisible(nameLabel.get());
+
+    nameEditor = std::make_unique<TextEditor>("peekname");
+    nameEditor->setTitle(TRANS("Name shown in other rooms"));
+    nameEditor->setTooltip(TRANS("The name people in a room briefly see join and leave when you check who's there (and when you message someone in another room). It can be anything."));
+    nameEditor->setText(defaultPeekName(), false);
+    nameEditor->onTextChange = [this] { processor.setPeekName(nameEditor->getText()); };
+    addAndMakeVisible(nameEditor.get());
+
+    checkAllButton = std::make_unique<TextButton>(TRANS("Check all rooms"));
+    checkAllButton->setTooltip(TRANS("Checks every public room once, one after another, and lists who's in each. People in each room briefly see your 'Name shown in other rooms' join and leave."));
+    checkAllButton->onClick = [this] { checkAll(); };
+    addAndMakeVisible(checkAllButton.get());
+
+    statusLabel = std::make_unique<Label>();
+    statusLabel->setFont(Font(13.0f));
+    statusLabel->setColour(Label::textColourId, Colours::whitesmoke.withAlpha(0.75f));
+    statusLabel->setJustificationType(Justification::centredLeft);
+    addAndMakeVisible(statusLabel.get());
+
+    rowsModel = std::make_unique<RowsModel>(*this);
+    rowsList = std::make_unique<ListBox>("whosherelist", rowsModel.get());
+    rowsList->setRowHeight(38);
+    rowsList->setColour(ListBox::backgroundColourId, Colour(0xff141614));
+    rowsList->setColour(ListBox::outlineColourId, edgeColour);
+    rowsList->setOutlineThickness(1);
+    addAndMakeVisible(rowsList.get());
+
+    updateStatus();
+    startTimer(1000);
+}
+
+ConnectWhosHere::~ConnectWhosHere()
+{
+    stopTimer();
+}
+
+void ConnectWhosHere::paint (Graphics &) {}
+
+void ConnectWhosHere::resized()
+{
+    // name box on its own line, then Check all + status, then the people
+    auto r = getLocalBounds();
+    nameLabel->setBounds(r.removeFromTop(18));
+    nameEditor->setBounds(r.removeFromTop(26).reduced(0, 1));
+    r.removeFromTop(4);
+    auto row = r.removeFromTop(28);
+    checkAllButton->setBounds(row.removeFromRight(130).reduced(0, 2));
+    statusLabel->setBounds(row);
+    r.removeFromTop(4);
+    rowsList->setBounds(r);
+}
+
+String ConnectWhosHere::defaultPeekName() const
+{
+    auto saved = processor.getPeekName();
+    if (saved.endsWith(" (peek)")) saved = saved.dropLastCharacters(7) + " (from another session)";
+    if (saved.isNotEmpty()) return saved;
+    auto base = processor.getCurrentUsername().trim();
+    if (base.isEmpty()) base = "SonobusTW";
+    return base + " (from another session)";
+}
+
+String ConnectWhosHere::peekName()
+{
+    String n = nameEditor->getText().trim();
+    if (n.isEmpty()) { n = defaultPeekName(); nameEditor->setText(n, false); }
+    return n;
+}
+
+float ConnectWhosHere::estimateRoundTrip (const PeekClient::Result::Person & p) const
+{
+    // same estimate as the Open Sessions panel: ping + their in/out latency + both jitter buffers + codec
+    if (p.pingMs < 0.0f) return -1.0f;
+    const double sr = processor.getSampleRate() > 0.0 ? processor.getSampleRate() : 48000.0;
+    const double blockMs = 1000.0 * processor.getCurrSamplesPerBlock() / sr;
+    const double myJitterMs = jmax((double) processor.getDefaultJitterBufferMs(), blockMs);
+    double sendCodecMs = 0.0;
+    SonobusAudioProcessor::AudioCodecFormatInfo fmt;
+    if (processor.getAudioCodeFormatInfo(processor.getDefaultAudioCodecFormat(), fmt)
+        && fmt.codec == SonobusAudioProcessor::CodecOpus) sendCodecMs = 2.5;
+    const double recvCodecMs = 2.5;
+    const double theirIn     = p.remoteInLatMs  >= 0.0f ? p.remoteInLatMs  : blockMs;
+    const double theirOut    = p.remoteOutLatMs >= 0.0f ? p.remoteOutLatMs : blockMs;
+    const double theirJitter = p.remoteJitterMs >= 0.0f ? p.remoteJitterMs : myJitterMs;
+    return (float) (p.pingMs + theirIn + theirOut + theirJitter + myJitterMs + sendCodecMs + recvCodecMs);
+}
+
+void ConnectWhosHere::checkRoom (const String & group)
+{
+    if (group.isEmpty()) return;
+    showAll = false;
+    shownRoom = group;
+    const double now = Time::getMillisecondCounterHiRes();
+    auto f = results.find(group);
+    // checks only happen when you press the button; pressing again re-checks
+    // (ignored for a few seconds after a check, so a double-click doesn't pop in twice)
+    const bool justChecked = f != results.end() && now - f->second.checkedAtMs < 5000.0;
+    if (!justChecked && !peekClient.isBusy() && queue.isEmpty()) startPeekOf(group);
+    rebuildRows();
+    updateStatus();
+}
+
+void ConnectWhosHere::checkAll()
+{
+    const double now = Time::getMillisecondCounterHiRes();
+    if (peekClient.isBusy() || !queue.isEmpty() || now - lastCheckAllMs < checkAllCooldownMs) { updateStatus(); return; }
+    StringArray rooms = getRooms();
+    if (rooms.isEmpty()) { updateStatus(); return; }
+    lastCheckAllMs = now;
+    showAll = true;
+    queue = rooms;
+    queueTotal = rooms.size();
+    startNextInQueue();
+    rebuildRows();
+    updateStatus();
+}
+
+void ConnectWhosHere::startNextInQueue()
+{
+    while (!queue.isEmpty()) {
+        const String g = queue[0];
+        queue.remove(0);
+        auto f = results.find(g);
+        // a room checked in the last 30 s keeps its result (no need to pop in again)
+        if (f != results.end() && Time::getMillisecondCounterHiRes() - f->second.checkedAtMs < roomCooldownMs) continue;
+        startPeekOf(g);
+        return;
+    }
+}
+
+void ConnectWhosHere::startPeekOf (const String & group)
+{
+    Component::SafePointer<ConnectWhosHere> safeThis(this);
+    const bool started = peekClient.startPeek(getHost(), getPort(), peekName(), group,
+        [safeThis, group] (const PeekClient::Result & res) {
+            if (!safeThis) return;
+            RoomResult rr;
+            rr.success = res.success;
+            rr.error = res.error;
+            rr.people = res.people;
+            rr.checkedAtMs = Time::getMillisecondCounterHiRes();
+            safeThis->results[group] = rr;
+            safeThis->peekingRoom.clear();
+            // next room after a short pause, so it isn't a burst of joins
+            if (!safeThis->queue.isEmpty())
+                Timer::callAfterDelay(1500, [safeThis] { if (safeThis) { safeThis->startNextInQueue(); safeThis->updateStatus(); } });
+            safeThis->rebuildRows();
+            safeThis->updateStatus();
+        });
+    if (started) peekingRoom = group;
+}
+
+void ConnectWhosHere::rebuildRows()
+{
+    rows.clearQuick();
+    auto addRoom = [this] (const String & room) {
+        Row h; h.header = true; h.room = room;
+        rows.add(h);
+        auto f = results.find(room);
+        if (f == results.end() || !f->second.success) return;
+        for (auto & p : f->second.people) {
+            Row r; r.room = room; r.person = p; r.roundTripMs = estimateRoundTrip(p);
+            rows.add(r);
+        }
+    };
+    if (showAll) {
+        // every room checked, in the order of the room list
+        for (auto & room : getRooms()) if (results.find(room) != results.end()) addRoom(room);
+    } else if (shownRoom.isNotEmpty() && results.find(shownRoom) != results.end()) {
+        addRoom(shownRoom);
+    }
+    rowsList->updateContent();
+    rowsList->repaint();
+}
+
+void ConnectWhosHere::updateStatus()
+{
+    const double now = Time::getMillisecondCounterHiRes();
+    String t;
+    if (peekingRoom.isNotEmpty()) {
+        if (queueTotal > 0 && (showAll && (queue.size() > 0 || peekingRoom.isNotEmpty())))
+            t << TRANS("Checking ") << (queueTotal - queue.size()) << TRANS(" of ") << queueTotal << ": " << peekingRoom << "...";
+        else
+            t << TRANS("Checking ") << peekingRoom << "...";
+    }
+    else if (!queue.isEmpty()) {
+        t << TRANS("Checking ") << (queueTotal - queue.size()) << TRANS(" of ") << queueTotal << "...";
+    }
+    else if (showAll && queueTotal > 0) {
+        t << TRANS("Checked all ") << queueTotal << TRANS(" rooms.");
+    }
+    else if (shownRoom.isNotEmpty() && results.find(shownRoom) != results.end()) {
+        const int secs = (int) ((now - results[shownRoom].checkedAtMs) / 1000.0);
+        t << TRANS("Checked ") << shownRoom << " " << secs << TRANS(" s ago. Press \"Who?\" to check again.");
+    }
+    else {
+        t = TRANS("Press \"Who?\" on a room, or Check all rooms.");
+    }
+    const double wait = checkAllCooldownMs - (now - lastCheckAllMs);
+    const bool busy = peekClient.isBusy() || !queue.isEmpty();
+    checkAllButton->setEnabled(!busy && wait <= 0.0);
+    checkAllButton->setButtonText(wait > 0.0 && !busy ? TRANS("Check all (wait ") + String((int) std::ceil(wait / 1000.0)) + "s)"
+                                                       : TRANS("Check all rooms"));
+    statusLabel->setText(t, dontSendNotification);
+}
+
+void ConnectWhosHere::timerCallback()
+{
+    updateStatus();
+}

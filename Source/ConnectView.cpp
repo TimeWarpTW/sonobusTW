@@ -297,12 +297,27 @@ publicGroupsListModel(this)
     mPublicServerStatusInfoLabel = std::make_unique<Label>("pubsrvinfo", "");
     configServerLabel(mPublicServerStatusInfoLabel.get());
     mPublicServerStatusInfoLabel->setJustificationType(Justification::centredLeft);
+    // SonobusTW: the server is less prominent than your name (smaller, dimmer)
+    mPublicServerHostEditor->setFont(Font(12 * SonoLookAndFeel::getFontScale()));
+    mPublicServerHostEditor->applyFontToAllText(Font(12 * SonoLookAndFeel::getFontScale()));
+    mPublicServerHostEditor->setColour(TextEditor::textColourId, Colours::whitesmoke.withAlpha(0.6f));
+    mPublicServerHostEditor->setIndents(6, 4);
+    for (auto * l : { mPublicServerHostStaticLabel.get(), mPublicServerStatusInfoLabel.get() }) {
+        l->setFont(Font(12 * SonoLookAndFeel::getFontScale()));
+        l->setColour(Label::textColourId, Colours::whitesmoke.withAlpha(0.5f));
+    }
 
     mPublicServerUsernameEditor = std::make_unique<TextEditor>("pubsrvaddredit");
     mPublicServerUsernameEditor->setTitle(TRANS("Your Displayed Name:"));
     mPublicServerUsernameEditor->setFont(Font(16 * SonoLookAndFeel::getFontScale()));
     mPublicServerUsernameEditor->setText(processor.getCurrentUsername(), false);
     configEditor(mPublicServerUsernameEditor.get());
+    // SonobusTW: your displayed name is the first and most prominent box on the Public Groups tab
+    mPublicServerUsernameEditor->setFont(Font(19 * SonoLookAndFeel::getFontScale(), Font::bold));
+    mPublicServerUsernameEditor->applyFontToAllText(Font(19 * SonoLookAndFeel::getFontScale(), Font::bold));
+    mPublicServerUsernameEditor->setColour(TextEditor::outlineColourId, Colour(0xff48f773).withAlpha(0.5f));
+    mPublicServerUserStaticLabel->setFont(Font(16 * SonoLookAndFeel::getFontScale(), Font::bold));
+    mPublicServerUserStaticLabel->setColour(Label::textColourId, Colours::whitesmoke);
 
     mPublicGroupComponent = std::make_unique<GroupComponent>("", TRANS("Active Public Groups"));
     mPublicGroupComponent->setColour(GroupComponent::textColourId, Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.8));
@@ -365,6 +380,11 @@ publicGroupsListModel(this)
 
     mPublicServerConnectContainer->addAndMakeVisible(mPublicGroupComponent.get());
     mPublicGroupComponent->addAndMakeVisible(mPublicGroupsListBox.get());
+    mConnectWhosHere = std::make_unique<ConnectWhosHere>(processor,
+        [this] { return publicGroupsListModel.roomNames(); },
+        [this] { return currConnectionInfo.serverHost.isNotEmpty() ? currConnectionInfo.serverHost : String(DEFAULT_SERVER_HOST); },
+        [this] { return currConnectionInfo.serverPort > 0 ? currConnectionInfo.serverPort : (int) DEFAULT_SERVER_PORT; });
+    mPublicGroupComponent->addAndMakeVisible(mConnectWhosHere.get());
 
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerHostEditor.get());
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerHostStaticLabel.get());
@@ -611,6 +631,7 @@ void ConnectView::updateLayout()
     serverBox.items.add(FlexItem(5, 8).withFlex(0));
 
     minHeight = 6*minitemheight + 3*minpassheight + 64;   // SonobusTW: + 2nd instrument row
+    twItemHeight = minitemheight;
 
     // public groups stuff
 
@@ -731,10 +752,44 @@ void ConnectView::resized()  {
 
 
 
-    publicGroupsBox.performLayout(mPublicServerConnectContainer->getLocalBounds());
+    if (mPublicServerConnectContainer->getWidth() >= 860) {
+        // SonobusTW: wide window - compact top (server + name on one line, Country / Instrument / 2nd
+        // on one line), so the rooms and people get most of the height
+        const int h = twItemHeight;
+        // your displayed name first (top left, bigger), the server + "Connected" status to its right
+        FlexBox topRow;
+        topRow.flexDirection = FlexBox::Direction::row;
+        topRow.items.add(FlexItem(320, h + 8, publicServUserBox).withFlex(1).withMargin(2).withMaxWidth(480));
+        topRow.items.add(FlexItem(60, 4).withFlex(0));   // a little gap, so the server sits further right
+        topRow.items.add(FlexItem(260, h - 10, publicServAddressBox).withFlex(1).withMargin(2).withMaxWidth(440)
+                                                                    .withAlignSelf(FlexItem::AlignSelf::center));
+        FlexBox col;
+        col.flexDirection = FlexBox::Direction::column;
+        col.items.add(FlexItem(5, 3).withFlex(0));
+        col.items.add(FlexItem(400, h + 8, topRow).withFlex(0));
+        col.items.add(FlexItem(400, h, *mPublicIdentityPicker).withMargin(2).withFlex(0).withMaxWidth(760));
+        col.items.add(FlexItem(400, h, publicAddGroupBox).withMargin(2).withFlex(0).withMaxWidth(600));
+        col.items.add(FlexItem(5, 4).withFlex(0));
+        col.items.add(FlexItem(100, h, *mPublicGroupComponent).withMargin(2).withFlex(1));
+        col.performLayout(mPublicServerConnectContainer->getLocalBounds());
+    }
+    else
+        publicGroupsBox.performLayout(mPublicServerConnectContainer->getLocalBounds());
     //publicGroupsBox.performLayout(mPublicServerConnectContainer->getLocalBounds().withSizeKeepingCentre(jmin(400, mPublicServerConnectContainer->getWidth()), mPublicServerConnectContainer->getHeight()));
 
-    mPublicGroupsListBox->setBounds(mPublicGroupComponent->getLocalBounds().reduced(4).withTrimmedTop(10));
+    {
+        // rooms on the left, SonobusTW "Who's here?" (people) on the right, both full height
+        // (on a narrow screen: rooms on top, people below)
+        auto area = mPublicGroupComponent->getLocalBounds().reduced(4).withTrimmedTop(10);
+        if (area.getWidth() >= 560) {
+            mPublicGroupsListBox->setBounds(area.removeFromLeft(area.getWidth() / 2));
+            mConnectWhosHere->setBounds(area.withTrimmedLeft(6));
+        } else {
+            const int whoH = jlimit(140, 340, area.getHeight() * 45 / 100);
+            mConnectWhosHere->setBounds(area.removeFromBottom(whoH).withTrimmedTop(6));
+            mPublicGroupsListBox->setBounds(area);
+        }
+    }
 
 
     if (mConnectTab->getNumTabs() < 3) {
@@ -1703,8 +1758,20 @@ void ConnectView::PublicGroupsListModel::paintListBoxItem (int rowNumber, Graphi
     g.setColour (parent->findColour(nameTextColourId).withAlpha(0.8f));
     g.drawImageWithin(personImage, adjwidth*xratio, 0, iconsize, iconsize, RectanglePlacement::fillDestination);
     String usertext;
-    usertext << info.activeCount << (info.activeCount > 1 ? TRANS(" active users") : TRANS(" active user"));
-    g.drawFittedText (usertext, adjwidth*xratio + iconsize, 0, adjwidth*(1.0f - xratio) - 4 - iconsize, groupheight, Justification::centredLeft, true);
+    usertext << info.activeCount << (info.activeCount > 1 ? TRANS(" users") : TRANS(" user"));   // SonobusTW: shorter, the list is half as wide now
+    // SonobusTW: a small "Who?" button at the right end of each room (checks who's there instead of joining)
+    const int whoW = 52;
+    g.drawFittedText (usertext, adjwidth*xratio + iconsize, 0, adjwidth*(1.0f - xratio) - 4 - iconsize - whoW, groupheight, Justification::centredLeft, true);
+    {
+        Rectangle<float> pill ((float) (width - whoW - 4), height * 0.2f, (float) whoW, height * 0.6f);
+        g.setColour(Colour(0xff2b3a30));
+        g.fillRoundedRectangle(pill, 6.0f);
+        g.setColour(Colour(0xff48f773).withAlpha(0.6f));
+        g.drawRoundedRectangle(pill, 6.0f, 1.0f);
+        g.setColour(Colours::whitesmoke);
+        g.setFont(Font(13.0f));
+        g.drawText(TRANS("Who?"), pill, Justification::centred, false);
+    }
 
 
     //g.setColour (parent->findColour(nameTextColourId).withAlpha(0.5f));
@@ -1733,6 +1800,12 @@ void ConnectView::PublicGroupsListModel::listBoxItemClicked (int rowNumber, cons
 {
     // use this
     DBG("Clicked " << rowNumber << "  x: " << e.getPosition().x << "  width: " << cachedWidth);
+
+    // SonobusTW: the "Who?" button checks who's there instead of joining
+    if (cachedWidth > 0 && e.getPosition().x >= cachedWidth - 52 - 6 && rowNumber >= 0 && rowNumber < groups.size()) {
+        if (parent->mConnectWhosHere) parent->mConnectWhosHere->checkRoom(groups.getReference(rowNumber).groupName);
+        return;
+    }
 
     groupSelected(rowNumber);
 

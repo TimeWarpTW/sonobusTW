@@ -20,6 +20,16 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   what SonoBus would show if you joined - network ping plus both sides'
   audio and jitter buffers) and their plain ping. The list scrolls for
   big rooms.
+- Who's here? on the Connect screen (Public Groups tab): the rooms are
+  on the left, the people on the right. Each room has a small "Who?"
+  button - it checks just that room (clicking anywhere else on the room
+  still joins it). "Check all rooms" checks every public room once, one
+  after another ("Checking 4 of 15..."), and lists everyone under each
+  room's name; it can be pressed again after 2 minutes. Rooms are only
+  checked when you press a button - never by themselves. It uses your
+  "Name shown in other rooms" (the box above the people list; it can be
+  anything), and people in each room briefly see that name join and
+  leave. Your Displayed Name is the first, larger box at the top left.
 - Country and instruments: on the Connect screen, under your name, pick
   your Country (shown as a flag and 2-letter code), your Instrument and,
   if you play two, a "2nd" instrument (or "None"). Other SonobusTW users
