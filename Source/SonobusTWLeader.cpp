@@ -93,6 +93,7 @@ bool SonobusAudioProcessor::startLeaderMode (const String & leaderName, String &
 {
     if (leaderName.isEmpty()) return false;
     if (mJamActive) stopJamulusMode();   // the two modes change the same settings
+    if (mEarActive) stopEarSync();
     if (mLeadActive) stopLeaderMode();   // picking someone else starts fresh
 
     saveJamOriginals();

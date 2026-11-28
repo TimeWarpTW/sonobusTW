@@ -150,6 +150,7 @@ public:
     String testAudioDevice;   // SonobusTW test option --test-audio <device name> (one device for in + out)
     String testLead;          // SonobusTW test option --test-lead <name> [--test-lead-max <ms>] [--test-lead-cover]
     float testLeadMax = -1.0f;
+    bool testEar = false;     // --test-ear: Hear in sync on at 20 s, off at 45 s (log)
     String testLeadAdjust;    // --test-lead-adjust NAME:ms (change NAME's Send Delay by hand while following)
     bool testLeadCover = false;
     String testCountry;       // SonobusTW test option --test-country <CC | none | hide> (not saved by test copies)
@@ -568,6 +569,7 @@ public:
             testLeadMax = v.getFloatValue();
         }
         if (arglist.containsOption("--test-lead-cover")) testLeadCover = true;
+        if (arglist.containsOption("--test-ear")) testEar = true;
         if (arglist.containsOption("--test-lead-adjust")) {
             const int idx = arglist.indexOfOption("--test-lead-adjust");
             testLeadAdjust = arglist.getValueForOption("--test-lead-adjust").trim();
@@ -712,6 +714,32 @@ public:
                                     proc->setJamulusSelection(SonobusAudioProcessor::JamSelVirtual, {}, 0.0f);
                             };
                             Timer::callAfterDelay(15000, [tryStart] { (*tryStart)(); });
+                        }
+
+                        if (testEar) {
+                            auto * proc = sonoproc;
+                            auto dumpEar = [proc](const char * when) {
+                                const auto st = proc->getEarSyncStatus();
+                                std::cout << "[ear " << when << "] on " << (int) proc->isEarSyncActive() << ", everyone at " << st.targetMs << " ms, people " << st.count << std::endl;
+                                for (auto & p : st.people) std::cout << "   ear " << p.name << ": base " << p.baseMs << " + wait " << p.padMs << std::endl;
+                                for (auto & m : st.notSynced) std::cout << "   not synced " << m.name << " short " << m.shortMs << std::endl;
+                                for (int i = 0; i < proc->getNumberRemotePeers(); ++i) {
+                                    bool init = false;
+                                    SonobusAudioProcessor::LatencyInfo li; proc->getRemotePeerLatencyInfo(i, li);
+                                    std::cout << "   " << proc->getRemotePeerUserName(i) << ": buffer " << proc->getRemotePeerBufferTime(i)
+                                              << " (auto mode " << (int) proc->getRemotePeerAutoresizeBufferMode(i, init) << "), in " << li.incomingMs << std::endl;
+                                }
+                            };
+                            Timer::callAfterDelay(15000, [proc] {   // make TestC slow (fixed 40 ms buffer) to see the padding
+                                for (int i = 0; i < proc->getNumberRemotePeers(); ++i)
+                                    if (proc->getRemotePeerUserName(i) == "TestC") {
+                                        proc->setRemotePeerAutoresizeBufferMode(i, SonobusAudioProcessor::AutoNetBufferModeOff);
+                                        proc->setRemotePeerBufferTime(i, 40.0f);
+                                    }
+                            });
+                            Timer::callAfterDelay(20000, [proc, dumpEar] { dumpEar("before"); proc->startEarSync(); });
+                            Timer::callAfterDelay(32000, [proc, dumpEar] { proc->updateEarSync(); dumpEar("12 s later"); });
+                            Timer::callAfterDelay(45000, [proc, dumpEar] { proc->stopEarSync(); dumpEar("off again"); });
                         }
 
                         if (testLead.isNotEmpty()) {

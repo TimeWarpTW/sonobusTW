@@ -1232,6 +1232,37 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mBufferMinButton->setTitle(TRANS("Reset All Jitter Buffers"));
     mBufferMinButton->setAlpha(0.8f);
 
+    // SonobusTW: ear = "Hear in sync" (everyone reaches your ears the same ms after they play)
+    {
+        auto earSvg = [] (const char * colour) {
+            String svg = String("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\">"
+                "<path d=\"M6.5 9.5a5.5 5.5 0 0 1 11 0c0 3.2-3.2 4.3-3.2 7.3a3.3 3.3 0 0 1-6.3 1.3\" fill=\"none\" stroke=\"C\" stroke-width=\"2\" stroke-linecap=\"round\"/>"
+                "<path d=\"M9.6 9.8a2.4 2.4 0 0 1 4.8 0c0 1.6-2.1 2.1-2.1 3.8\" fill=\"none\" stroke=\"C\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>"
+                "</svg>").replace("C", colour);
+            return Drawable::createFromSVG(*XmlDocument::parse(svg));
+        };
+        auto offImg = earSvg("#e6e6e6");
+        auto onImg  = earSvg("#55dd77");
+        mEarButton = std::make_unique<SonoDrawableButton>("", DrawableButton::ButtonStyle::ImageFitted);
+        mEarButton->setImages(offImg.get(), nullptr, nullptr, nullptr, onImg.get());
+        mEarButton->setClickingTogglesState(false);
+        mEarButton->setTitle(TRANS("Hear in sync"));
+        mEarButton->setTooltip(TRANS("Hear in sync: everyone's sound reaches your ears the same number of ms after they play it (faster ones wait a bit longer). Only what you hear changes. Click again to put everything back."));
+        mEarButton->setAlpha(0.85f);
+        mEarButton->onClick = [this] {
+            if (processor.isEarSyncActive()) {
+                processor.stopEarSync();
+                showPopTip(TRANS("Hear in sync is off - everyone's receive buffer is back to what it was."), 3000, mEarButton.get());
+            } else {
+                processor.startEarSync();
+                showPopTip(TRANS("Hear in sync is on: everyone reaches your ears the same number of ms after they play."), 3500, mEarButton.get());
+            }
+            updateEarButton();
+            updateJamulusButton();
+            updateLeaderButton();
+        };
+    }
+
     mSendChannelsChoice = std::make_unique<SonoChoiceButton>();
     mSendChannelsChoice->setTitle(TRANS("Send Channels"));
     mSendChannelsChoice->addChoiceListener(this);
@@ -1527,6 +1558,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mTopLevelContainer->addAndMakeVisible(mMetConfigButton.get());
     mTopLevelContainer->addAndMakeVisible(mEffectsButton.get());
     mTopLevelContainer->addAndMakeVisible(mBufferMinButton.get());
+    mTopLevelContainer->addAndMakeVisible(mEarButton.get());
 
     mMetContainer->addAndMakeVisible(mMetLevelSlider.get());
     mMetContainer->addAndMakeVisible(mMetTempoSlider.get());
@@ -2205,6 +2237,8 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
                 mTwPathsAtMs = now + 2000.0;
                 processor.updateTwPaths();
                 if (processor.isLeaderModeActive()) { processor.updateLeaderMode(); updateLeaderButton(); }
+                if (processor.isEarSyncActive()) processor.updateEarSync();
+                updateEarButton();
             }
         }
         // SonobusTW Jamulus Mode: every 2 s, re-check everyone (people joining/leaving,
@@ -3277,6 +3311,28 @@ void SonobusAudioProcessorEditor::updateLeaderButton()
     if (widthChanged) resized();
 }
 
+void SonobusAudioProcessorEditor::updateEarButton()
+{
+    if (!mEarButton) return;
+    const bool on = processor.isEarSyncActive();
+    if (mEarButton->getToggleState() != on) mEarButton->setToggleState(on, dontSendNotification);
+    String tip;
+    if (!on) tip = TRANS("Hear in sync: everyone's sound reaches your ears the same number of ms after they play it (faster ones wait a bit longer). Only what you hear changes. Click again to put everything back.");
+    else {
+        const auto st = processor.getEarSyncStatus();
+        if (st.count == 0) tip = TRANS("Hear in sync is on - nobody measured yet.");
+        else {
+            tip << TRANS("Hear in sync is on: everyone reaches your ears ") << (int) std::lround(st.targetMs) << TRANS(" ms after they play.");
+            for (auto & p : st.people)
+                tip << "\n  " << p.name << ": " << (int) std::lround(p.baseMs) << " ms" << (p.padMs >= 0.5f ? " + " + String((int) std::lround(p.padMs)) + TRANS(" ms wait") : String());
+            for (auto & m : st.notSynced)
+                tip << "\n" << m.name << TRANS(" would need ") << (int) std::lround(m.shortMs) << TRANS(" ms more than the limit - heard that much early.");
+            tip << "\n" << TRANS("Click to turn off (puts everyone's receive buffer back).");
+        }
+    }
+    if (mEarButton->getTooltip() != tip) mEarButton->setTooltip(tip);
+}
+
 void SonobusAudioProcessorEditor::showLeaderPanel()
 {
     Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
@@ -3284,6 +3340,7 @@ void SonobusAudioProcessorEditor::showLeaderPanel()
         if (!safeThis) return;
         safeThis->updateLeaderButton();
         safeThis->updateJamulusButton();   // (Leader mode turns Jamulus Mode off)
+        safeThis->updateEarButton();       // (and Hear in sync)
         safeThis->resized();
     });
     CallOutBox::launchAsynchronously(std::move(panel), mLeaderButton->getScreenBounds(), nullptr);
@@ -4690,6 +4747,10 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
                 processor.stopLeaderMode();
                 updateLeaderButton();
             }
+            if (processor.isEarSyncActive()) {
+                processor.stopEarSync();
+                updateEarButton();
+            }
             String statstr;
             if (ev.success) {
                 statstr = TRANS("Disconnected from server");
@@ -5529,6 +5590,8 @@ void SonobusAudioProcessorEditor::updateLayout()
     outputMainBox.flexDirection = FlexBox::Direction::row;
     outputMainBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
     outputMainBox.items.add(FlexItem(toolwidth, minitemheight, *mBufferMinButton).withMargin(0).withFlex(0));
+    outputMainBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0));
+    outputMainBox.items.add(FlexItem(toolwidth, minitemheight, *mEarButton).withMargin(0).withFlex(0));
     outputMainBox.items.add(FlexItem(4, 6).withMargin(0).withFlex(0));
     outputMainBox.items.add(FlexItem(toolwidth, minitemheight, *mEffectsButton).withMargin(0).withFlex(0));
     outputMainBox.items.add(FlexItem(4, 6).withMargin(0).withFlex(0));

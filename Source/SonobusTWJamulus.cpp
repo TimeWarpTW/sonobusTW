@@ -97,6 +97,7 @@ bool SonobusAudioProcessor::startJamulusMode (String & summary)
     if (mJamActive) stopJamulusMode();   // pressing again re-measures from scratch
 
     if (mLeadActive) stopLeaderMode();   // the two modes change the same settings
+    if (mEarActive) stopEarSync();
     // remember your own monitor settings, then hear yourself through the app
     saveJamOriginals();
 

@@ -415,6 +415,19 @@ public:
     LeadStatus getLeaderStatus() const;
     // a Send Delay you change by hand while following is kept on top of ours, until you stop / clear
     void clearLeaderAdjustments();
+
+    // SonobusTW "Hear in sync" (ear button): everyone reaches YOUR ears the same number of ms
+    // after they play (faster ones wait longer in your receive buffer). See SonobusTWEar.cpp.
+    bool startEarSync();
+    void stopEarSync();                            // puts every buffer (and Auto) back
+    void updateEarSync();                          // re-check (every 2 s)
+    bool isEarSyncActive() const { return mEarActive; }
+    struct EarStatus { bool active = false; int count = 0; float targetMs = 0.0f;   // everyone reaches you this long after playing
+                       struct Person { String name; float baseMs = 0.0f; float padMs = 0.0f; };
+                       struct Miss { String name; float shortMs = 0.0f; };       // would need more than the limit
+                       Array<Person> people; Array<Miss> notSynced; };
+    EarStatus getEarSyncStatus() const { return mEarStatus; }
+    float getEarMaxPadMs() const { return 150.0f; }
     // extra play-ahead allowed above the round trip, used only when someone needs it
     void setLeaderExtraMaxMs (float ms);
     float getLeaderExtraMaxMs() const { return (float) (double) mState.state.getProperty("twLeadExtraMax", 20.0); }
@@ -1034,6 +1047,11 @@ private:
     LeadStatus mLeadStatus;
     std::map<String, float> mLeadAdj;      // your own Send Delay changes per person (ms)
     std::map<String, float> mLeadLastSd;   // the Send Delay we last left in place
+    void applyEarSync (bool force);
+    struct EarPeerOrig { float bufferMs = 0.0f; int autoMode = 0; };
+    std::map<String, EarPeerOrig> mEarOrig;   // by user name
+    bool mEarActive = false;
+    EarStatus mEarStatus;
     var mTwDirPaths;               // { name: [in, out] } ms, what we measure; sent as "twjd"
     int64 mTwJoinMs = 0;            // when we joined the current room (wall clock, sent as "twjoin")
     float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)

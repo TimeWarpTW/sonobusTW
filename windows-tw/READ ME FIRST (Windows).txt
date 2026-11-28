@@ -149,6 +149,15 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   when you disconnect. It needs to know the leader's connection to each
   person: that's known when the leader or that person uses SonobusTW
   TW66 or newer.
+- Hear in sync (ear button at the bottom left, next to the jitter buffer
+  reset arrow): everyone's sound reaches your ears the same number of ms
+  after they play it - the faster connections wait a bit longer in your
+  receive buffer (at most 150 ms extra each). Only what you hear changes.
+  Hover over it to see each person's ms and the added wait. Re-checked
+  every 2 seconds, also for people who join later. Click again to turn it
+  off: every person's receive buffer (and its Auto setting) goes back to
+  what it was. It turns off when you disconnect or turn on JAMULUS or FWL
+  Leader (they change the same buffers).
 It is a separate app from the regular SonoBus, with its own settings.
 Version: see Settings > Options inside the app (it also appears in the
 ZIP file name). Works on 64-bit Windows 10 and 11.
