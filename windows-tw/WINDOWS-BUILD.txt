@@ -112,7 +112,10 @@ the folder C:\SonobusTW\sonobus. Then paste this:
    by running build-windows.bat (instructions in ..\WINDOWS-BUILD.txt),
    fix any compile errors (most likely in the SonobusTW files:
    PeekClient, SessionsView, IdentityPicker, CountryFlags, Instruments,
-   SonobusTWJamulus), explain in plain language, and git commit each fix.
+   SonobusTWJamulus), explain in plain language, and if this folder
+   has git history, git commit each fix (the "slim" ZIP has none -
+   then list every changed file at the end so I can bring the fixes
+   back to my Mac).
 
 Then copy the finished Setup.exe (and ZIP) back to the Mac (USB stick, cloud drive...)
 so it can be kept with the other releases.
