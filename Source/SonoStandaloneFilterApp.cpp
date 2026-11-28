@@ -584,11 +584,17 @@ public:
                         }
 
                         if (testJamStay) {
+                            // keep trying every 5 s until someone is there to play with, then stay on
                             auto * proc = sonoproc;
-                            Timer::callAfterDelay(15000, [proc] {
+                            auto tryStart = std::make_shared<std::function<void()>>();
+                            *tryStart = [proc, tryStart] {
+                                if (proc->isJamulusModeActive()) return;
                                 String summary;
-                                std::cout << "Jamulus Mode " << (proc->startJamulusMode(summary) ? "ON: " : "not started: ") << summary << std::endl;
-                            });
+                                const bool ok = proc->startJamulusMode(summary);
+                                std::cout << "Jamulus Mode " << (ok ? "ON: " : "not yet: ") << summary << std::endl;
+                                if (!ok) Timer::callAfterDelay(5000, [tryStart] { (*tryStart)(); });
+                            };
+                            Timer::callAfterDelay(15000, [tryStart] { (*tryStart)(); });
                         }
 
                         if (testJamulus) {
