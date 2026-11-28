@@ -11,6 +11,10 @@
 //   you -> person  : your input + Send Delay + their path from you     = T
 //   person -> you  : their path to you (incl. padded jitter buffer) + your output = T
 // T is the slowest of those paths (nobody can be made faster), plus a little margin.
+// SonobusTW users in Jamulus Mode tell each other the delay they need ("twjam" in the
+// peer info) and all use the biggest one, so the whole group shares one T - like one
+// Jamulus server. Between two of them only the receiver pads (no Send Delay), so
+// nothing is counted twice.
 // Everything it changes is remembered and put back when it's turned off,
 // and also at the next start if the app was quit while it was on.
 
@@ -39,15 +43,73 @@ namespace {
 
 bool SonobusAudioProcessor::startJamulusMode (String & summary)
 {
-    if (mJamActive) stopJamulusMode();   // pressing again re-measures
+    if (mJamActive) stopJamulusMode();   // pressing again re-measures from scratch
 
+    // remember your own monitor settings, then hear yourself through the app
+    mJamPeerOrig.clear();
+    mJamInputMonOrig.clearQuick();
+    for (int g = 0; g < getInputGroupCount(); ++g) {
+        SonoAudio::DelayParams d;
+        getInputMonitorDelayParams(g, d);
+        mJamInputMonOrig.add(d);
+    }
+    getMetronomeMonitorDelayParams(mJamMetMonOrig);
+    getFilePlaybackMonitorDelayParams(mJamFileMonOrig);
+    mJamDryOrig = mState.getRawParameterValue(paramDry)->load();
+
+    mJamActive = true;
+    mJamMyNeedMs = 0.0f;
+    mJamTargetMs = 0.0f;
+
+    String detail;
+    applyJamulusMode(true, &detail);
+    if (mJamPeerOrig.empty()) {
+        // nobody measured yet: put everything back
+        stopJamulusMode();
+        summary = detail;
+        return false;
+    }
+
+    bool turnedOnMonitor = false;
+    if (mJamDryOrig < 0.01f) {
+        if (auto * prm = mState.getParameter(paramDry)) prm->setValueNotifyingHost(prm->convertTo0to1(1.0f));
+        turnedOnMonitor = true;
+    }
+    saveJamulusMarker();
+
+    summary.clear();
+    summary << TRANS("Jamulus Mode: you hear everyone, including yourself, about ") << (int) mJamTargetMs << " ms "
+            << TRANS("after it's played, and everyone hears you after the same time.");
+    if (mJamSharedCount > 0)
+        summary << " " << TRANS("Shared with ") << mJamSharedCount << (mJamSharedCount == 1 ? TRANS(" other person") : TRANS(" other people"))
+                << " " << TRANS("in Jamulus Mode, so you all use the same delay.");
+    if (turnedOnMonitor) summary << " " << TRANS("Monitor was off, so it's been turned on.");
+    if (detail.isNotEmpty()) summary << " " << detail;
+    return true;
+}
+
+void SonobusAudioProcessor::updateJamulusMode()
+{
+    if (mJamActive) applyJamulusMode(false, nullptr);
+}
+
+// Works out the shared delay T and applies it. All measurements are taken
+// back to each person's ORIGINAL buffer, so our own padding (and other
+// people's) never feeds back into T - it can't creep up.
+//   - toward someone else in Jamulus Mode: only the receiver pads (we pad what we
+//     hear from them; we send to them with no extra delay - they pad for us)
+//   - toward anyone else: we pad what we hear AND add Send Delay, as before
+void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
+{
     const double sr = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
     const float blockMs = (float) (1e3 * currSamplesPerBlock / sr);   // your own input / output latency
+    const float changeMs = 2.0f;   // ignore smaller wobbles (network jitter), to avoid constant re-tuning
 
-    // 1) measure every connected person
-    struct Path { int index; String name; float in; float out; };   // in = them->you, out = you->them (no Send Delay)
+    struct Path { int index; String name; float inBase; float outBase; float jamNeed; };
     Array<Path> paths;
     StringArray notReady;
+    bool newPeople = false;
+
     const int numPeers = getNumberRemotePeers();
     for (int i = 0; i < numPeers; ++i) {
         const String name = getRemotePeerUserName(i);
@@ -57,75 +119,97 @@ bool SonobusAudioProcessor::startJamulusMode (String & summary)
             notReady.add(name);
             continue;
         }
-        paths.add({ i, name, li.incomingMs + blockMs, blockMs + li.outgoingMs });
+        // first time we see them: remember their settings, to put back later
+        if (mJamPeerOrig.find(name) == mJamPeerOrig.end()) {
+            JamPeerOrig orig;
+            bool initDone = false;
+            orig.bufferMs    = getRemotePeerBufferTime(i);
+            orig.autoMode    = (int) getRemotePeerAutoresizeBufferMode(i, initDone);
+            orig.sendDelayMs = getRemotePeerSendDelay(i);
+            mJamPeerOrig[name] = orig;
+            newPeople = true;
+        }
+        const auto & o = mJamPeerOrig[name];
+        // the measurement uses the CURRENT buffer (maybe padded by us): take it back to the original
+        const float curBufEff  = jmax(getRemotePeerBufferTime(i), blockMs);
+        const float origBufEff = jmax(o.bufferMs, blockMs);
+        const float inBase  = li.incomingMs - (curBufEff - origBufEff) + blockMs;   // them -> your ears
+        const float outBase = blockMs + li.outgoingMs;                               // you -> their ears, no Send Delay
+        paths.add({ i, name, inBase, outBase, getRemotePeerJamNeed(i) });
     }
 
     if (paths.isEmpty()) {
-        summary = notReady.isEmpty() ? TRANS("Nobody to play with yet: join a room with other people first.")
-                                     : TRANS("Still measuring the connection to everyone. Try again in a few seconds.");
-        return false;
+        if (summary) *summary = notReady.isEmpty() ? TRANS("Nobody to play with yet: join a room with other people first.")
+                                                   : TRANS("Still measuring the connection to everyone. Try again in a few seconds.");
+        return;
     }
 
-    // 2) T = the slowest path, so everything else gets padded up to it
-    float T = 2.0f * blockMs;
-    for (auto & p : paths) T = jmax(T, p.in, p.out);
-    T = std::ceil(T + jamMarginMs);
+    // the delay WE need: our slowest path (paths to Jamulus Mode people don't count - they pad for us)
+    float need = 2.0f * blockMs;
+    for (auto & p : paths) {
+        need = jmax(need, p.inBase);
+        if (p.jamNeed <= 0.0f) need = jmax(need, p.outBase);
+    }
+    need = std::ceil(need + jamMarginMs);
+    if (force || mJamMyNeedMs <= 0.0f || std::abs(need - mJamMyNeedMs) >= changeMs) {
+        if (need != mJamMyNeedMs) {
+            mJamMyNeedMs = need;
+            { const ScopedLock tl (mTwIdentityLock); mJamNeedForSend = need; }
+            sendRemotePeerInfoUpdate(-1);   // tell the others what we need
+        }
+    }
+
+    // shared T = the biggest need of everyone in Jamulus Mode (us included)
+    float T = mJamMyNeedMs;
+    int shared = 0;
+    for (auto & p : paths) {
+        if (p.jamNeed > 0.0f) { T = jmax(T, p.jamNeed); ++shared; }
+    }
+    mJamSharedCount = shared;
+    const bool tChanged = std::abs(T - mJamTargetMs) >= 0.5f;
     mJamTargetMs = T;
 
-    // 3) each person: pad what you hear from them, delay what you send them
     bool anyCapped = false;
-    mJamPeerOrig.clear();
     for (auto & p : paths) {
-        JamPeerOrig orig;
+        const auto & o = mJamPeerOrig[p.name];
         bool initDone = false;
-        orig.bufferMs    = getRemotePeerBufferTime(p.index);
-        orig.autoMode    = (int) getRemotePeerAutoresizeBufferMode(p.index, initDone);
-        orig.sendDelayMs = getRemotePeerSendDelay(p.index);
-        mJamPeerOrig[p.name] = orig;
+        if (getRemotePeerAutoresizeBufferMode(p.index, initDone) != AutoNetBufferModeOff)
+            setRemotePeerAutoresizeBufferMode(p.index, AutoNetBufferModeOff);   // or auto would undo the padding
 
-        // the measurement counts a buffer of at least one block
-        const float curBuf = jmax(orig.bufferMs, blockMs);
-        setRemotePeerAutoresizeBufferMode(p.index, AutoNetBufferModeOff);   // or auto would undo the padding
-        setRemotePeerBufferTime(p.index, curBuf + (T - p.in));
+        // what you hear from them: padded up to T
+        const float targetBuf = jmax(o.bufferMs, blockMs) + jmax(0.0f, T - p.inBase);
+        if (force || tChanged || std::abs(getRemotePeerBufferTime(p.index) - targetBuf) >= changeMs)
+            setRemotePeerBufferTime(p.index, targetBuf);
 
-        float sd = T - p.out;
-        if (sd > maxSendDelayMs) { sd = maxSendDelayMs; anyCapped = true; }
-        setRemotePeerSendDelay(p.index, jmax(0.0f, sd));
+        // what they hear from you: no extra delay if they're in Jamulus Mode (they pad), else Send Delay
+        float sd = 0.0f;
+        if (p.jamNeed <= 0.0f) {
+            sd = T - p.outBase;
+            if (sd > maxSendDelayMs) { sd = maxSendDelayMs; anyCapped = true; }
+            sd = jmax(0.0f, sd);
+        }
+        if (force || tChanged || std::abs(getRemotePeerSendDelay(p.index) - sd) >= 1.0f)
+            setRemotePeerSendDelay(p.index, sd);
     }
 
-    // 4) you: hear yourself (and your metronome / file playback) after T too
+    // you hear yourself (and your metronome / file playback) after T too
     const float monMs = jmax(0.0f, T - 2.0f * blockMs);
-    mJamInputMonOrig.clearQuick();
-    for (int g = 0; g < getInputGroupCount(); ++g) {
-        SonoAudio::DelayParams d;
-        getInputMonitorDelayParams(g, d);
-        mJamInputMonOrig.add(d);
+    SonoAudio::DelayParams cur;
+    getInputMonitorDelayParams(0, cur);
+    if (force || !cur.enabled || std::abs(cur.delayTimeMs - monMs) >= 0.5f) {
         SonoAudio::DelayParams nd; nd.enabled = true; nd.delayTimeMs = monMs;
-        setInputMonitorDelayParams(g, nd);
-    }
-    getMetronomeMonitorDelayParams(mJamMetMonOrig);
-    getFilePlaybackMonitorDelayParams(mJamFileMonOrig);
-    { SonoAudio::DelayParams nd; nd.enabled = true; nd.delayTimeMs = monMs; setMetronomeMonitorDelayParams(nd); }
-    { SonoAudio::DelayParams nd; nd.enabled = true; nd.delayTimeMs = monMs; setFilePlaybackMonitorDelayParams(nd); }
-
-    // you have to hear yourself through the app for this to work
-    mJamDryOrig = mState.getRawParameterValue(paramDry)->load();
-    bool turnedOnMonitor = false;
-    if (mJamDryOrig < 0.01f) {
-        if (auto * prm = mState.getParameter(paramDry)) prm->setValueNotifyingHost(prm->convertTo0to1(1.0f));
-        turnedOnMonitor = true;
+        for (int g = 0; g < getInputGroupCount(); ++g) { auto d = nd; setInputMonitorDelayParams(g, d); }
+        { auto d = nd; setMetronomeMonitorDelayParams(d); }
+        { auto d = nd; setFilePlaybackMonitorDelayParams(d); }
     }
 
-    mJamActive = true;
-    saveJamulusMarker();
+    if (newPeople && !force) saveJamulusMarker();
 
-    summary.clear();
-    summary << TRANS("Jamulus Mode: you hear everyone, including yourself, about ") << (int) T << " ms "
-            << TRANS("after it's played, and everyone hears you after the same time.");
-    if (turnedOnMonitor) summary << " " << TRANS("Monitor was off, so it's been turned on.");
-    if (anyCapped) summary << " " << TRANS("Someone's connection is very slow, so they're only partly evened out.");
-    if (notReady.size() > 0) summary << " " << TRANS("Not measured yet: ") << notReady.joinIntoString(", ") << ".";
-    return true;
+    if (summary) {
+        summary->clear();
+        if (anyCapped) *summary << TRANS("Someone's connection is very slow, so they're only partly evened out.") << " ";
+        if (notReady.size() > 0) *summary << TRANS("Not measured yet: ") << notReady.joinIntoString(", ") << ".";
+    }
 }
 
 void SonobusAudioProcessor::stopJamulusMode()
@@ -166,6 +250,10 @@ void SonobusAudioProcessor::stopJamulusMode()
     mJamInputMonOrig.clearQuick();
     mJamActive = false;
     mJamTargetMs = 0.0f;
+    mJamMyNeedMs = 0.0f;
+    mJamSharedCount = 0;
+    { const ScopedLock tl (mTwIdentityLock); mJamNeedForSend = 0.0f; }
+    sendRemotePeerInfoUpdate(-1);   // tell the others we're out of Jamulus Mode
     mState.state.removeProperty(jamMarkerKey, nullptr);
 }
 

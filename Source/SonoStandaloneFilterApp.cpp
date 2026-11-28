@@ -576,7 +576,8 @@ public:
                         if (testJamulus) {
                             auto * proc = sonoproc;
                             auto dump = [proc](const char * when) {
-                                std::cout << "[" << when << "] monitor level " << proc->getValueTreeState().getRawParameterValue(SonobusAudioProcessor::paramDry)->load();
+                                std::cout << "[" << when << "] T " << proc->getJamulusModeTargetMs() << " ms, shared with " << proc->getJamulusModeSharedCount()
+                                          << ", monitor level " << proc->getValueTreeState().getRawParameterValue(SonobusAudioProcessor::paramDry)->load();
                                 SonoAudio::DelayParams d; proc->getInputMonitorDelayParams(0, d);
                                 std::cout << ", monitor delay " << (d.enabled ? String(d.delayTimeMs, 1) + " ms" : String("off")) << std::endl;
                                 for (int i = 0; i < proc->getNumberRemotePeers(); ++i) {
@@ -584,7 +585,8 @@ public:
                                     SonobusAudioProcessor::LatencyInfo li; proc->getRemotePeerLatencyInfo(i, li);
                                     std::cout << "   " << proc->getRemotePeerUserName(i) << ": buffer " << proc->getRemotePeerBufferTime(i)
                                               << " ms (auto mode " << (int) proc->getRemotePeerAutoresizeBufferMode(i, init) << "), send delay "
-                                              << proc->getRemotePeerSendDelay(i) << " ms, in " << li.incomingMs << " ms, out " << li.outgoingMs << " ms" << std::endl;
+                                              << proc->getRemotePeerSendDelay(i) << " ms, in " << li.incomingMs << " ms, out " << li.outgoingMs << " ms, their jam need "
+                                              << proc->getRemotePeerJamNeed(i) << std::endl;
                                 }
                             };
                             Timer::callAfterDelay(15000, [proc, dump] {
@@ -594,7 +596,8 @@ public:
                                 std::cout << "Jamulus Mode " << (ok ? "ON" : "not started") << ": " << summary << std::endl;
                                 dump("on");
                             });
-                            Timer::callAfterDelay(30000, [proc, dump] {
+                            Timer::callAfterDelay(27000, [dump] { dump("12 s later"); });
+                            Timer::callAfterDelay(40000, [proc, dump] {
                                 proc->stopJamulusMode();
                                 dump("off again");
                             });

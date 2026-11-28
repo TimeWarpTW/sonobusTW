@@ -367,6 +367,7 @@ struct SonobusAudioProcessor::RemotePeer {
     bool remoteIsRecording = false;
     String remoteTwCountry;      // SonobusTW: country they picked ("" = none/unknown)
     String remoteTwInstrument;   // SonobusTW: instrument id they picked
+    float  remoteTwJamNeedMs = 0.0f;  // SonobusTW: >0 = they're in Jamulus Mode and need this delay
     bool hasRemoteInfo = false;
     bool blockedUs = false;
 
@@ -3173,6 +3174,9 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
     if (infodata.hasProperty("twinst")) {
         peer->remoteTwInstrument = infodata.getProperty("twinst", "").toString().trim().substring(0, 20);
     }
+    if (infodata.hasProperty("twjam")) {
+        peer->remoteTwJamNeedMs = jlimit(0.0f, 2000.0f, (float) (double) infodata.getProperty("twjam", 0.0));
+    }
     if (infodata.hasProperty("inlat")) {
         float latms = infodata.getProperty("inlat", 0.0f);
         DBG("peerinfo: Got remote input latency: " << latms);
@@ -3213,6 +3217,7 @@ void SonobusAudioProcessor::sendRemotePeerInfoUpdate(int index, RemotePeer * top
         const ScopedLock tl (mTwIdentityLock);
         info->setProperty("twcc", mTwCountryCache);
         info->setProperty("twinst", mTwInstrumentCache);
+        info->setProperty("twjam", mJamNeedForSend);   // 0 = not in Jamulus Mode
     }
 
     // nettype TODO
@@ -9000,6 +9005,13 @@ void SonobusAudioProcessor::updateTwIdentityCache()
     const ScopedLock tl (mTwIdentityLock);
     mTwCountryCache = cc;
     mTwInstrumentCache = inst;
+}
+
+float SonobusAudioProcessor::getRemotePeerJamNeed(int index) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return 0.0f;
+    return mRemotePeers.getUnchecked(index)->remoteTwJamNeedMs;
 }
 
 bool SonobusAudioProcessor::getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const

@@ -319,8 +319,7 @@ private:
     std::unique_ptr<TextButton> mJamulusButton;
     void toggleJamulusMode();
     void updateJamulusButton();
-    int    mJamLastPeerCount = -1;        // to re-measure when people join or leave
-    double mJamRemeasureAtMs = 0.0;
+    double mJamRemeasureAtMs = 0.0;       // next Jamulus Mode re-check
 
     std::unique_ptr<TextButton> mMonDelayButton;
 

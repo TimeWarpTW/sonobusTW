@@ -1943,16 +1943,13 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
 {
     if (timerid == PeriodicUpdateTimerId) {
 
-        // SonobusTW Jamulus Mode: re-measure a few seconds after someone joins or leaves
+        // SonobusTW Jamulus Mode: every 2 s, re-check everyone (people joining/leaving,
+        // others turning Jamulus Mode on/off) and adjust only what changed
         if (processor.isJamulusModeActive()) {
-            const int n = processor.getNumberRemotePeers();
             const double now = Time::getMillisecondCounterHiRes();
-            if (mJamLastPeerCount >= 0 && n != mJamLastPeerCount) mJamRemeasureAtMs = now + 4000.0;
-            mJamLastPeerCount = n;
-            if (mJamRemeasureAtMs > 0.0 && now >= mJamRemeasureAtMs) {
-                mJamRemeasureAtMs = 0.0;
-                String summary;
-                if (!processor.startJamulusMode(summary)) processor.stopJamulusMode();
+            if (now >= mJamRemeasureAtMs) {
+                mJamRemeasureAtMs = now + 2000.0;
+                processor.updateJamulusMode();
                 updateJamulusButton();
             }
         }
@@ -2985,8 +2982,7 @@ void SonobusAudioProcessorEditor::toggleJamulusMode()
         summary = TRANS("Jamulus Mode off: your previous settings are back.");
     }
     else if (processor.startJamulusMode(summary)) {
-        mJamLastPeerCount = processor.getNumberRemotePeers();
-        mJamRemeasureAtMs = 0.0;
+        mJamRemeasureAtMs = Time::getMillisecondCounterHiRes() + 2000.0;
         summary << "\n\n" << TRANS("Turn off your audio interface's direct monitoring, so you only hear yourself through SonobusTW.");
     }
     updateJamulusButton();
@@ -2999,6 +2995,14 @@ void SonobusAudioProcessorEditor::updateJamulusButton()
     const bool on = processor.isJamulusModeActive();
     mJamulusButton->setToggleState(on, dontSendNotification);
     mJamulusButton->setButtonText(on ? (TRANS("JAM ") + String((int) processor.getJamulusModeTargetMs()) + "ms") : TRANS("JAMULUS"));
+    if (on) {
+        const int shared = processor.getJamulusModeSharedCount();
+        mJamulusButton->setTooltip(TRANS("Jamulus Mode is on: everyone, including you, is heard about ") + String((int) processor.getJamulusModeTargetMs())
+                                   + TRANS(" ms after playing.") + (shared > 0 ? " " + String(shared) + TRANS(" other SonobusTW user(s) in Jamulus Mode share this delay.") : String())
+                                   + " " + TRANS("Click to turn it off."));
+    } else {
+        mJamulusButton->setTooltip(TRANS("Jamulus Mode: you hear everyone, including yourself, with the same delay, and everyone hears you with that delay too - like playing through a Jamulus server. If others in the room also turn it on (SonobusTW), you all share one delay automatically. Turn off your audio interface's direct monitoring while it's on."));
+    }
 }
 
 bool SonobusAudioProcessorEditor::changeNameInSession(const String & newName)

@@ -337,6 +337,12 @@ public:
     bool isJamulusModeActive() const { return mJamActive; }
     float getJamulusModeTargetMs() const { return mJamTargetMs; }
     int getJamulusModePeerCount() const { return (int) mJamPeerOrig.size(); }
+    // keep it right while on: re-measures, agrees one shared delay with other SonobusTW users
+    // in Jamulus Mode, and adjusts only what changed. Call every couple of seconds.
+    void updateJamulusMode();
+    int getJamulusModeSharedCount() const { return mJamSharedCount; }   // others in Jamulus Mode
+    // >0 if that person is in Jamulus Mode (SonobusTW), = the delay they need
+    float getRemotePeerJamNeed(int index) const;
 
     // what another person picked (SonobusTW users only; empty if none / unknown)
     bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
@@ -920,6 +926,10 @@ private:
     float mJamDryOrig = 0.0f;
     bool  mJamActive = false;
     float mJamTargetMs = 0.0f;
+    float mJamNeedForSend = 0.0f;   // what we tell others (0 = off); guarded by mTwIdentityLock
+    float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)
+    int   mJamSharedCount = 0;
+    void applyJamulusMode (bool force, String * summary);
     void saveJamulusMarker();                // remembers the originals in the saved settings
     void restoreJamulusLeftoversFromState(); // at startup: undo a Jamulus Mode left on at quit
 
