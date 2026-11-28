@@ -318,6 +318,10 @@ public:
     bool setCurrentUsername(const String & name);
     String getCurrentUsername() const { return mCurrentUsername; }
 
+    // SonobusTW: name used by the "Who's here?" peek connection (saved with the app's settings)
+    void setPeekName(const String & name) { mState.state.setProperty("twPeekName", name.trim(), nullptr); }
+    String getPeekName() const { return mState.state.getProperty("twPeekName", "").toString(); }
+
     // peer stuff
     
     EndpointState * findOrAddEndpoint(const String & host, int port);

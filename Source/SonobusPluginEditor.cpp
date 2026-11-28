@@ -841,7 +841,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mChatButton->setTooltip(TRANS("Show/Hide Chat"));
 
     // SonobusTW: open sessions side panel
-    mSessionsView = std::make_unique<SessionsView>(processor);
+    mSessionsView = std::make_unique<SessionsView>(processor, currConnectionInfo);
     mSessionsView->setVisible(false);
     mSessionsView->onCloseRequested = [this]() { showSessionsPanel(false); };
     mSessionsView->onJoinGroup = [this](const String & group) {

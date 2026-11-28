@@ -7,11 +7,13 @@
 #include <JuceHeader.h>
 
 #include "SonobusPluginProcessor.h"
+#include "PeekClient.h"
+#include <map>
 
 class SessionsView : public Component, public Timer
 {
 public:
-    explicit SessionsView(SonobusAudioProcessor & proc);
+    SessionsView(SonobusAudioProcessor & proc, AooServerConnectionInfo & connectInfo);
     ~SessionsView() override;
 
     void paint (Graphics &) override;
@@ -36,6 +38,7 @@ private:
         void paintListBoxItem (int rowNumber, Graphics & g, int width, int height, bool rowIsSelected) override;
         void listBoxItemDoubleClicked (int rowNumber, const MouseEvent &) override;
         void returnKeyPressed (int rowNumber) override;
+        void selectedRowsChanged (int lastRowSelected) override;
         String getNameForRow (int rowNumber) override;
 
         Array<AooPublicGroupInfo> groups;
@@ -49,7 +52,15 @@ private:
     void askToJoin (int rowNumber);
     void updateStatusText();
 
+    // "Who's here?" peeking
+    String selectedGroupName() const;
+    int selectedGroupCount() const;
+    void startPeekForSelected();
+    void updateDetails();
+    String defaultPeekName() const;
+
     SonobusAudioProcessor & processor;
+    AooServerConnectionInfo & connectionInfo;
 
     GroupsListModel listModel;
     std::unique_ptr<Label> titleLabel;
@@ -57,6 +68,23 @@ private:
     std::unique_ptr<Label> statusLabel;
     std::unique_ptr<TextButton> closeButton;
     std::unique_ptr<ListBox> listBox;
+
+    std::unique_ptr<Label> peekNameLabel;
+    std::unique_ptr<TextEditor> peekNameEditor;
+    std::unique_ptr<Label> detailsTitleLabel;
+    std::unique_ptr<TextButton> whoButton;
+    std::unique_ptr<Label> peekResultLabel;
+
+    struct PeekInfo
+    {
+        bool success = false;
+        StringArray users;
+        String error;
+        double checkedAtMs = 0.0;
+    };
+    std::map<String, PeekInfo> peekResults;   // by group name, kept while the app runs
+    String peekingGroup;                      // group being checked right now
+    PeekClient peekClient;
 
     double shownSinceMs = 0.0;   // when the panel was last shown (to say "Looking..." at first)
     String lastCurrentGroup;     // to redraw the highlight when you switch groups

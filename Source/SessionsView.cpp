@@ -9,6 +9,18 @@ namespace {
     const Colour currRowColour   (0xff1f3a26);   // dark green: the group you're in
     const Colour selRowColour    (0xff2a2a2a);
     const Colour accentColour    (0xff48f773);   // SonobusTW green
+
+    const double peekCooldownMs  = 30000.0;      // don't re-check the same room within 30 s
+
+    String agoText (double sinceMs)
+    {
+        const int secs = (int) (sinceMs / 1000.0);
+        if (secs < 10)   return TRANS("just now");
+        if (secs < 60)   return String(secs) + TRANS(" sec ago");
+        const int mins = secs / 60;
+        if (mins < 60)   return String(mins) + (mins == 1 ? TRANS(" min ago") : TRANS(" mins ago"));
+        return String(mins / 60) + TRANS(" hr ago");
+    }
 }
 
 //==============================================================================
@@ -73,6 +85,11 @@ void SessionsView::GroupsListModel::returnKeyPressed (int rowNumber)
     parent.askToJoin(rowNumber);
 }
 
+void SessionsView::GroupsListModel::selectedRowsChanged (int)
+{
+    parent.updateDetails();
+}
+
 String SessionsView::GroupsListModel::getNameForRow (int rowNumber)
 {
     if (rowNumber >= 0 && rowNumber < groups.size()) {
@@ -82,8 +99,8 @@ String SessionsView::GroupsListModel::getNameForRow (int rowNumber)
 }
 
 //==============================================================================
-SessionsView::SessionsView(SonobusAudioProcessor & proc)
-: processor(proc), listModel(*this)
+SessionsView::SessionsView(SonobusAudioProcessor & proc, AooServerConnectionInfo & connectInfo)
+: processor(proc), connectionInfo(connectInfo), listModel(*this)
 {
     setOpaque(true);
 
@@ -92,7 +109,8 @@ SessionsView::SessionsView(SonobusAudioProcessor & proc)
     titleLabel->setColour(Label::textColourId, accentColour);
     addAndMakeVisible(titleLabel.get());
 
-    hintLabel = std::make_unique<Label>("sesshint", TRANS("Public groups only. Double-click one to join it."));
+    hintLabel = std::make_unique<Label>("sesshint", TRANS("Public groups only. Select one to see who's there; double-click to join."));
+    hintLabel->setJustificationType(Justification::topLeft);
     hintLabel->setFont(Font(12.5f));
     hintLabel->setColour(Label::textColourId, Colours::whitesmoke.withAlpha(0.6f));
     hintLabel->setMinimumHorizontalScale(0.8f);
@@ -118,6 +136,39 @@ SessionsView::SessionsView(SonobusAudioProcessor & proc)
     listBox->setColour(ListBox::backgroundColourId, Colours::transparentBlack);
     listBox->setColour(ListBox::outlineColourId, Colours::transparentBlack);
     addAndMakeVisible(listBox.get());
+
+    // the name the peek connection uses when you ask "Who's here?"
+    peekNameLabel = std::make_unique<Label>("peeknamelab", TRANS("Peek name:"));
+    peekNameLabel->setFont(Font(13.0f));
+    peekNameLabel->setColour(Label::textColourId, Colours::whitesmoke.withAlpha(0.75f));
+    addAndMakeVisible(peekNameLabel.get());
+
+    peekNameEditor = std::make_unique<TextEditor>("peekname");
+    peekNameEditor->setFont(Font(14.0f));
+    peekNameEditor->setTitle(TRANS("Peek name"));
+    peekNameEditor->setTooltip(TRANS("The name people see briefly join and leave their room when you check who's there."));
+    peekNameEditor->setSelectAllWhenFocused(true);
+    peekNameEditor->setText(defaultPeekName(), false);
+    peekNameEditor->onTextChange = [this]() { processor.setPeekName(peekNameEditor->getText()); };
+    peekNameEditor->onReturnKey  = [this]() { unfocusAllComponents(); };
+    addAndMakeVisible(peekNameEditor.get());
+
+    // details for the selected room
+    detailsTitleLabel = std::make_unique<Label>("detailstitle", "");
+    detailsTitleLabel->setFont(Font(15.0f, Font::bold));
+    detailsTitleLabel->setColour(Label::textColourId, Colours::whitesmoke);
+    addChildComponent(detailsTitleLabel.get());
+
+    whoButton = std::make_unique<TextButton>(TRANS("Who's here?"));
+    whoButton->setTooltip(TRANS("Briefly joins this room under your peek name (muted, no audio) to see who is in it. People in the room will see your peek name join and leave."));
+    whoButton->onClick = [this]() { startPeekForSelected(); };
+    addChildComponent(whoButton.get());
+
+    peekResultLabel = std::make_unique<Label>("peekresult", "");
+    peekResultLabel->setFont(Font(13.5f));
+    peekResultLabel->setJustificationType(Justification::topLeft);
+    peekResultLabel->setColour(Label::textColourId, Colours::whitesmoke.withAlpha(0.85f));
+    addChildComponent(peekResultLabel.get());
 }
 
 SessionsView::~SessionsView()
@@ -141,8 +192,24 @@ void SessionsView::resized()
     closeButton->setBounds(top.removeFromRight(30));
     titleLabel->setBounds(top);
 
-    hintLabel->setBounds(area.removeFromTop(20));
-    area.removeFromTop(4);
+    hintLabel->setBounds(area.removeFromTop(32));
+    area.removeFromTop(2);
+
+    auto namerow = area.removeFromTop(26);
+    peekNameLabel->setBounds(namerow.removeFromLeft(78));
+    peekNameEditor->setBounds(namerow);
+    area.removeFromTop(6);
+
+    // details area at the bottom, when a room is selected
+    if (detailsTitleLabel->isVisible()) {
+        auto details = area.removeFromBottom(jmin(200, area.getHeight() / 2));
+        details.removeFromTop(6);
+        auto titlerow = details.removeFromTop(28);
+        whoButton->setBounds(titlerow.removeFromRight(96).reduced(0, 1));
+        detailsTitleLabel->setBounds(titlerow);
+        details.removeFromTop(4);
+        peekResultLabel->setBounds(details);
+    }
 
     listBox->setBounds(area);
     statusLabel->setBounds(area.withHeight(80).reduced(4));
@@ -152,6 +219,9 @@ void SessionsView::visibilityChanged()
 {
     if (isVisible()) {
         shownSinceMs = Time::getMillisecondCounterHiRes();
+        if (!peekNameEditor->hasKeyboardFocus(true)) {
+            peekNameEditor->setText(defaultPeekName(), false);
+        }
         timerCallback(); // refresh right away
         startTimer(1000);
     } else {
@@ -169,6 +239,7 @@ void SessionsView::timerCallback()
     }
 
     updateGroups();
+    updateDetails(); // keeps "checked X ago" current
 }
 
 void SessionsView::updateGroups()
@@ -274,4 +345,147 @@ void SessionsView::askToJoin (int rowNumber)
             safeThis->onJoinGroup(groupName);
         }
     }));
+}
+
+//==============================================================================
+// "Who's here?" peeking
+
+String SessionsView::defaultPeekName() const
+{
+    auto saved = processor.getPeekName();
+    if (saved.isNotEmpty()) return saved;
+
+    auto base = connectionInfo.userName.trim();
+    if (base.isEmpty()) base = processor.getCurrentUsername().trim();
+    if (base.isEmpty()) base = "SonobusTW";
+    return base + " (peek)";
+}
+
+String SessionsView::selectedGroupName() const
+{
+    const int row = listBox->getSelectedRow();
+    if (row >= 0 && row < listModel.groups.size()) {
+        return listModel.groups.getReference(row).groupName;
+    }
+    return {};
+}
+
+int SessionsView::selectedGroupCount() const
+{
+    const int row = listBox->getSelectedRow();
+    if (row >= 0 && row < listModel.groups.size()) {
+        return listModel.groups.getReference(row).activeCount;
+    }
+    return 0;
+}
+
+void SessionsView::startPeekForSelected()
+{
+    const String group = selectedGroupName();
+    if (group.isEmpty() || peekClient.isBusy()) return;
+
+    const double now = Time::getMillisecondCounterHiRes();
+
+    // safety: don't pop in and out of the same room repeatedly
+    auto found = peekResults.find(group);
+    if (found != peekResults.end() && now - found->second.checkedAtMs < peekCooldownMs) {
+        updateDetails();
+        return;
+    }
+
+    String peekname = peekNameEditor->getText().trim();
+    if (peekname.isEmpty()) {
+        peekname = defaultPeekName();
+        peekNameEditor->setText(peekname, false);
+    }
+
+    const String host = connectionInfo.serverHost.isNotEmpty() ? connectionInfo.serverHost : String(DEFAULT_SERVER_HOST);
+    const int port    = connectionInfo.serverPort > 0 ? connectionInfo.serverPort : DEFAULT_SERVER_PORT;
+
+    Component::SafePointer<SessionsView> safeThis(this);
+
+    const bool started = peekClient.startPeek(host, port, peekname, group,
+        [safeThis, group](const PeekClient::Result & res) {
+            if (!safeThis) return;
+            PeekInfo info;
+            info.success = res.success;
+            info.users = res.users;
+            info.error = res.error;
+            info.checkedAtMs = Time::getMillisecondCounterHiRes();
+            safeThis->peekResults[group] = info;
+            safeThis->peekingGroup.clear();
+            safeThis->updateDetails();
+        });
+
+    if (started) {
+        peekingGroup = group;
+    }
+    updateDetails();
+}
+
+void SessionsView::updateDetails()
+{
+    const String group = selectedGroupName();
+    const bool show = group.isNotEmpty();
+
+    if (show != detailsTitleLabel->isVisible()) {
+        detailsTitleLabel->setVisible(show);
+        whoButton->setVisible(show);
+        peekResultLabel->setVisible(show);
+        resized();
+    }
+    if (!show) return;
+
+    detailsTitleLabel->setText(group, dontSendNotification);
+
+    const double now = Time::getMillisecondCounterHiRes();
+    const bool iscurrent = processor.isConnectedToServer() && group == processor.getCurrentJoinedGroup();
+    auto found = peekResults.find(group);
+    const bool haveResult = found != peekResults.end();
+    const bool coolingDown = haveResult && now - found->second.checkedAtMs < peekCooldownMs;
+
+    String text;
+    bool canPeek = true;
+
+    if (iscurrent) {
+        text = TRANS("You're in this room.");
+        canPeek = false;
+    }
+    else if (peekingGroup == group) {
+        text = TRANS("Checking who's here...");
+        canPeek = false;
+    }
+    else {
+        if (haveResult) {
+            const auto & info = found->second;
+            if (info.success) {
+                text << TRANS("Checked ") << agoText(now - info.checkedAtMs) << ":\n";
+                if (info.users.isEmpty()) {
+                    text << TRANS("Nobody else was there.");
+                } else {
+                    text << info.users.joinIntoString("\n");
+                }
+            } else {
+                text << TRANS("Couldn't check: ") << info.error;
+            }
+        }
+        else {
+            text = TRANS("Press \"Who's here?\" to see who is in this room. They'll see your peek name join and leave.");
+        }
+
+        if (selectedGroupCount() <= 0) {
+            canPeek = false; // nobody there, and joining would create the room
+        }
+        if (coolingDown) {
+            canPeek = false;
+            const int waitsecs = (int) std::ceil((peekCooldownMs - (now - found->second.checkedAtMs)) / 1000.0);
+            text << "\n\n" << TRANS("You can check again in ") << waitsecs << TRANS(" sec.");
+        }
+        if (peekClient.isBusy()) {
+            canPeek = false; // one peek at a time
+        }
+    }
+
+    peekResultLabel->setText(text, dontSendNotification);
+    whoButton->setEnabled(canPeek);
 }
