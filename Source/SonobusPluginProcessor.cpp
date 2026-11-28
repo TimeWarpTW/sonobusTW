@@ -365,6 +365,8 @@ struct SonobusAudioProcessor::RemotePeer {
     float remoteOutLatMs = 0.0f;
     int remoteNetType = RemoteNetTypeUnknown;
     bool remoteIsRecording = false;
+    String remoteTwCountry;      // SonobusTW: country they picked ("" = none/unknown)
+    String remoteTwInstrument;   // SonobusTW: instrument id they picked
     bool hasRemoteInfo = false;
     bool blockedUs = false;
 
@@ -3164,6 +3166,13 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
         DBG("peerinfo: Got remote jitter buffer: " << jitbufms);
         peer->remoteJitterBufMs = jitbufms;
     }
+    // SonobusTW: the country and instrument they picked (regular SonoBus doesn't send these)
+    if (infodata.hasProperty("twcc")) {
+        peer->remoteTwCountry = infodata.getProperty("twcc", "").toString().trim().toUpperCase().substring(0, 2);
+    }
+    if (infodata.hasProperty("twinst")) {
+        peer->remoteTwInstrument = infodata.getProperty("twinst", "").toString().trim().substring(0, 20);
+    }
     if (infodata.hasProperty("inlat")) {
         float latms = infodata.getProperty("inlat", 0.0f);
         DBG("peerinfo: Got remote input latency: " << latms);
@@ -3198,6 +3207,13 @@ void SonobusAudioProcessor::sendRemotePeerInfoUpdate(int index, RemotePeer * top
     info->setProperty("inlat", 1e3 * currSamplesPerBlock / getSampleRate());
     info->setProperty("outlat", 1e3 * currSamplesPerBlock / getSampleRate());
     info->setProperty("rec", isRecordingToFile());
+
+    // SonobusTW: your country and instrument (always sent, "" = none, so a change to None reaches them)
+    {
+        const ScopedLock tl (mTwIdentityLock);
+        info->setProperty("twcc", mTwCountryCache);
+        info->setProperty("twinst", mTwInstrumentCache);
+    }
 
     // nettype TODO
 
@@ -8782,6 +8798,9 @@ void SonobusAudioProcessor::getStateInformation (MemoryBlock& destData)
 
 void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, int sizeInBytes, bool includecache, bool includeInputGroups, bool xmlformat)
 {
+    // SonobusTW: whichever way this returns, refresh the copy of your country/instrument
+    struct TwCacheOnExit { SonobusAudioProcessor & p; ~TwCacheOnExit() { p.updateTwIdentityCache(); } } twCacheOnExit { *this };
+
     // You should use this method to restore your parameters from this memory block,
     // whose contents will have been created by the getStateInformation() call.
     ValueTree tree;
@@ -8972,6 +8991,25 @@ void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, in
 void SonobusAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     setStateInformationWithOptions(data, sizeInBytes, true, true);
+}
+
+void SonobusAudioProcessor::updateTwIdentityCache()
+{
+    const String cc = getTwCountry();
+    const String inst = getTwInstrument();
+    const ScopedLock tl (mTwIdentityLock);
+    mTwCountryCache = cc;
+    mTwInstrumentCache = inst;
+}
+
+bool SonobusAudioProcessor::getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return false;
+    auto * remote = mRemotePeers.getUnchecked(index);
+    countryCode = remote->remoteTwCountry;
+    instrumentId = remote->remoteTwInstrument;
+    return true;
 }
 
 

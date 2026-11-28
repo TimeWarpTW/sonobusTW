@@ -940,6 +940,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
 
     mConnectView = std::make_unique<ConnectView>(processor, currConnectionInfo);
+    // SonobusTW: tell everyone right away when you change your country or instrument
+    mConnectView->onIdentityChanged = [this]() { processor.sendTwIdentityToAll(); };
     mConnectView->setWantsKeyboardFocus(true);
     mConnectView->updateServerFieldsFromConnectionInfo();
     mConnectView->addComponentListener(this);

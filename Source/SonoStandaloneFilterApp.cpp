@@ -397,6 +397,9 @@ public:
                         std::cout << "  - " << person.name;
                         if (person.pingMs >= 0.0f) std::cout << "  (ping " << (int) std::lround(person.pingMs) << " ms)";
                         else                       std::cout << "  (no ping reply)";
+                        if (person.countryCode.isNotEmpty() || person.instrument.isNotEmpty())
+                            std::cout << "  {country " << (person.countryCode.isNotEmpty() ? person.countryCode : String("-"))
+                                      << ", instrument " << (person.instrument.isNotEmpty() ? person.instrument : String("-")) << "}";
                         if (person.remoteJitterMs >= 0.0f)
                             std::cout << "  [their in " << person.remoteInLatMs << " ms, out " << person.remoteOutLatMs
                                       << " ms, jitter buffer " << person.remoteJitterMs << " ms]";

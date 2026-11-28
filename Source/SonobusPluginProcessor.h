@@ -322,10 +322,14 @@ public:
     void setPeekName(const String & name) { mState.state.setProperty("twPeekName", name.trim(), nullptr); }
     String getPeekName() const { return mState.state.getProperty("twPeekName", "").toString(); }
     // SonobusTW: your own country (2-letter code, "" = none) and instrument id ("" = none)
-    void setTwCountry(const String & code) { mState.state.setProperty("twCountry", code.trim().toUpperCase(), nullptr); }
+    void setTwCountry(const String & code) { mState.state.setProperty("twCountry", code.trim().toUpperCase(), nullptr); updateTwIdentityCache(); }
     String getTwCountry() const { return mState.state.getProperty("twCountry", "").toString(); }
-    void setTwInstrument(const String & id) { mState.state.setProperty("twInstrument", id.trim(), nullptr); }
+    void setTwInstrument(const String & id) { mState.state.setProperty("twInstrument", id.trim(), nullptr); updateTwIdentityCache(); }
     String getTwInstrument() const { return mState.state.getProperty("twInstrument", "").toString(); }
+    // send your (changed) country / instrument to everyone you're connected to
+    void sendTwIdentityToAll() { sendRemotePeerInfoUpdate(-1); }
+    // what another person picked (SonobusTW users only; empty if none / unknown)
+    bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
 
     // SonobusTW: the jitter buffer new connections start with (ms), for round-trip estimates
     float getDefaultJitterBufferMs() const { return (float) (mBufferTime.get() * 1000.0); }
@@ -892,6 +896,11 @@ private:
 
     void handleRemotePeerInfoUpdate(RemotePeer * peer, const juce::var & infodata);
     void sendRemotePeerInfoUpdate(int peerindex = -1, RemotePeer * topeer = nullptr);
+
+    // SonobusTW: copy of your country/instrument that the network thread can read safely
+    void updateTwIdentityCache();
+    CriticalSection mTwIdentityLock;
+    String mTwCountryCache, mTwInstrumentCache;
 
 
     void handlePingEvent(EndpointState * endpoint, uint64_t tt1, uint64_t tt2, uint64_t tt3);

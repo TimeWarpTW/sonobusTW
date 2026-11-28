@@ -350,6 +350,8 @@ void PeekClient::handlePeerInfo (const char * data, int size, const void * fromA
             c->inLatMs  = num("inlat");
             c->outLatMs = num("outlat");
             c->jitterMs = num("jitbuf");
+            c->twCountry    = info.getProperty("twcc", "").toString().trim().toUpperCase().substring(0, 2);
+            c->twInstrument = info.getProperty("twinst", "").toString().trim().substring(0, 20);
             c->haveInfo = true;
         }
     }
@@ -531,6 +533,8 @@ void PeekClient::run()
         auto f = contacts.find(u);
         if (f != contacts.end()) {
             p.pingMs = (float) f->second.bestRttMs;
+            p.countryCode = f->second.twCountry;
+            p.instrument = f->second.twInstrument;
             if (f->second.haveInfo) {
                 p.remoteInLatMs  = f->second.inLatMs;
                 p.remoteOutLatMs = f->second.outLatMs;

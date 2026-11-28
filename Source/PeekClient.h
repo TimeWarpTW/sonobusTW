@@ -24,11 +24,14 @@ public:
         String error;        // set when success is false
 
         // per person: round-trip ping from us (-1 if they didn't answer) and an
-        // (no location is worked out from anyone's internet address)
+        // (no location is worked out from anyone's internet address; country and
+        // instrument are what SonobusTW users picked themselves, "" otherwise)
         // at (the address itself is not kept)
         struct Person {
             String name;
             float pingMs = -1.0f;
+            String countryCode;   // e.g. "US", picked by them; "" if none / not SonobusTW
+            String instrument;    // instrument id, e.g. "drums"; "" if none
 
             // what their SonoBus app reported about its own audio delays
             // (-1 if it didn't tell us in time)
@@ -127,6 +130,7 @@ private:
         double bestRttMs = -1.0;
         bool   haveInfo = false;
         float  inLatMs = -1.0f, outLatMs = -1.0f, jitterMs = -1.0f;
+        String twCountry, twInstrument;
     };
     std::map<String, PeerContact> contacts;   // by user name
     Result result;
