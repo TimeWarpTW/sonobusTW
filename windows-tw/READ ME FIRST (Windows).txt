@@ -48,8 +48,9 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   Delay, the jitter buffers and Monitor Delay (also for the metronome and
   file playback), and turns your Monitor on if it was off. It keeps
   checking every couple of seconds (people joining or leaving) and turns
-  off when you disconnect. Press it again to turn it off: all your
-  previous settings come back.
+  off when you disconnect. To turn it off, click it twice (the first
+  click shows "Click Again to turn OFF" for 3 seconds, so a stray click
+  does nothing): all your previous settings come back.
   SonobusTW users in Jamulus Mode in the same room work together: they
   all use the same choice (below). People without it (or with regular
   SonoBus) are fitted in too.
@@ -76,18 +77,23 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   is lower than someone's connection, that person falls behind (the menu
   shows who and by how much) - they hear themselves at their own delay
   so they stay in time with what they hear.
-  Volunteering (only with Everyone equal): if your connection allows it,
-  you can take MORE delay so the others get LESS. Click the small arrow
+  Volunteering: you can take MORE delay so the others get LESS. With
+  Everyone equal anyone can; with a server only the server can (everyone
+  else is held in place by their own connection to the server). While
+  you're doing it, a red * shows on the JAM button; turning Jamulus Mode
+  off also stops it. Click the small arrow
   and pick "Take extra delay so others have less...". Move the slider
   (or press Max for the most that helps); the preview shows when you'd
   hear yourself, when the others would hear each other, and when you and
   they hear each other. Press "Use it". Example: with 40 ms, volunteering
   10 ms makes everyone else hear each other (and themselves) at 20 ms,
   you hear yourself at 60 ms, and you and they still hear each other at
-  40 ms. The others can't go below their own slowest connection, so the
-  slider stops where more delay wouldn't help anyone. Pick "Stop
-  volunteering" to go back.
-  Everyone in Jamulus Mode should use SonobusTW TW61 or newer (older
+  40 ms. With a server: if the server takes 10 ms, everyone else hears
+  each other and themselves 20 ms sooner, and the server and they hear
+  each other as before. The others can't go below their own slowest
+  connection, so the slider stops where more delay wouldn't help anyone.
+  Pick "Stop volunteering" to go back.
+  Everyone in Jamulus Mode should use SonobusTW TW64 or newer (older
   versions don't know about the server choice).
   IMPORTANT: turn off your audio interface's direct monitoring while
   it's on, or you'll hear yourself twice. Others don't need SonobusTW.

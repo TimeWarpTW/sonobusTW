@@ -3005,6 +3005,18 @@ void SonobusAudioProcessorEditor::toggleJamulusMode()
 {
     String summary;
     if (processor.isJamulusModeActive()) {
+        // turning it off takes 2 clicks (easy to hit by accident, e.g. next to the Monitor slider)
+        const double now = Time::getMillisecondCounterHiRes();
+        if (now >= mJamOffArmedUntilMs) {
+            mJamOffArmedUntilMs = now + 3000.0;
+            updateJamulusButton();
+            resized();   // the button gets wider for its "Click Again to turn OFF" text
+            Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+            Timer::callAfterDelay(3100, [safeThis] { if (safeThis) { safeThis->updateJamulusButton(); safeThis->resized(); } });
+            return;
+        }
+        mJamOffArmedUntilMs = 0.0;
+        resized();
         processor.stopJamulusMode();
         summary = TRANS("Jamulus Mode off: your previous settings are back.");
     }
@@ -3024,9 +3036,11 @@ void SonobusAudioProcessorEditor::updateJamulusButton()
     const auto sel = processor.getJamulusEffectiveSelection();   // what the group uses (after votes)
     const auto myVote = processor.getJamulusSelection();
     // a "*" shows a voted choice is in use (not the default: first in the room is the server)
-    mJamulusButton->setButtonText(on ? (TRANS("JAM ") + String((int) std::lround(processor.getJamulusSelfMs())) + "ms"
-                                        + (sel.mode != SonobusAudioProcessor::JamSelAuto ? "*" : ""))
-                                     : TRANS("JAMULUS"));
+    const bool armed = on && Time::getMillisecondCounterHiRes() < mJamOffArmedUntilMs;   // waiting for the 2nd click
+    mJamulusButton->setButtonText(armed ? TRANS("Click Again to turn OFF")
+                                  : on ? (TRANS("JAM ") + String((int) std::lround(processor.getJamulusSelfMs())) + "ms"
+                                          + (sel.mode != SonobusAudioProcessor::JamSelAuto ? "*" : ""))
+                                       : TRANS("JAMULUS"));
     if (mJamVolunteerMark) {
         // red * while you're taking extra delay so others have less
         const bool vol = on && processor.getJamulusCanVolunteer() && processor.getJamulusVolunteerMs() > 0.0f;
@@ -3061,7 +3075,7 @@ void SonobusAudioProcessorEditor::updateJamulusButton()
         mJamulusButton->setTooltip(TRANS("Jamulus Mode is on: you hear yourself ") + String((int) std::lround(processor.getJamulusSelfMs()))
                                    + TRANS(" ms after playing") + (hub.isEmpty() ? TRANS(" (shared delay ") + String((int) processor.getJamulusModeTargetMs()) + " ms). " : String(". ")) + volText
                                    + TRANS("Others hear you consistently.") + (shared > 0 ? " " + String(shared) + TRANS(" other SonobusTW user(s) in Jamulus Mode share this delay.") : String())
-                                   + " " + setby + TRANS("Click to turn it off; use the arrow next to it to choose the server or the delay."));
+                                   + " " + setby + TRANS("Click twice to turn it off; use the arrow next to it to choose the server or the delay."));
     } else {
         mJamulusButton->setTooltip(TRANS("Jamulus Mode: you hear everyone, including yourself, with the same delay, and everyone hears you with that delay too - like playing through a Jamulus server. If others in the room also turn it on (SonobusTW), you all share one delay automatically. Turn off your audio interface's direct monitoring while it's on."));
     }
@@ -5208,7 +5222,8 @@ void SonobusAudioProcessorEditor::updateLayout()
     inputButtonBox.items.add(FlexItem(4, 6).withMargin(0).withFlex(0.1));
     inputButtonBox.items.add(FlexItem(mutew, minitemheight, *mInSoloButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(3, 4));
-    inputButtonBox.items.add(FlexItem(mutew + 26, minitemheight, *mJamulusButton).withMargin(0).withFlex(0) );
+    const bool jamOffArmed = Time::getMillisecondCounterHiRes() < mJamOffArmedUntilMs && processor.isJamulusModeActive();
+    inputButtonBox.items.add(FlexItem(jamOffArmed ? 170 : mutew + 26, minitemheight, *mJamulusButton).withMargin(0).withFlex(0) );
     if (mJamulusMenuButton->isVisible())
         inputButtonBox.items.add(FlexItem(20, minitemheight, *mJamulusMenuButton).withMargin(0).withFlex(0) );
     inputButtonBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0.2));

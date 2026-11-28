@@ -325,6 +325,7 @@ private:
     void toggleJamulusMode();
     void updateJamulusButton();
     double mJamRemeasureAtMs = 0.0;       // next Jamulus Mode re-check
+    double mJamOffArmedUntilMs = 0.0;     // a 2nd click on JAM before this turns Jamulus Mode off
 
     std::unique_ptr<TextButton> mMonDelayButton;
 

@@ -88,8 +88,6 @@ bool SonobusAudioProcessor::startJamulusMode (String & summary)
     if (mJamSharedCount > 0)
         summary << " " << TRANS("Shared with ") << mJamSharedCount << (mJamSharedCount == 1 ? TRANS(" other person") : TRANS(" other people"))
                 << " " << TRANS("in Jamulus Mode, so you all use the same delay.");
-    if (mJamVolunteerMs > 0.0f && mJamCanVolunteer)
-        summary << " " << TRANS("You're still taking ") << (int) mJamVolunteerMs << TRANS(" ms extra so others have less (red *).");
     if (turnedOnMonitor) summary << " " << TRANS("Monitor was off, so it's been turned on.");
     if (detail.isNotEmpty()) summary << " " << detail;
     return true;
@@ -480,8 +478,7 @@ void SonobusAudioProcessor::stopJamulusMode()
     mJamVotes.clearQuick();
     mJamSelfMs = 0.0f; mJamR = 0.0f; mJamRPrev = 0.0f; mJamVolCap = 0.0f; mJamVolSlack = 0.0f; mJamMyBase = 0.0f; mJamCanVolunteer = false;
     { const ScopedLock tl (mTwIdentityLock); mJamNeedForSend = 0.0f; mJamSel = JamSelection();
-      mJamMyPaths = var(); mJamMySelfMin = 0.0f; }
-    // (your extra-delay amount is kept: it's only turned off with "Stop volunteering")
+      mJamVolunteerMs = 0.0f; mJamMyPaths = var(); mJamMySelfMin = 0.0f; }   // turning it off also stops taking extra delay
     sendRemotePeerInfoUpdate(-1);   // tell the others we're out of Jamulus Mode
     mState.state.removeProperty(jamMarkerKey, nullptr);
 }
