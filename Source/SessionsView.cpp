@@ -2,7 +2,6 @@
 // SonobusTW: side panel listing the public groups (sessions) that are open.
 
 #include "SessionsView.h"
-#include "GeoLocator.h"
 
 namespace {
     const Colour panelBgColour   (0xff141614);
@@ -89,21 +88,8 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
     g.setColour(edgeColour.withAlpha(0.6f));
     g.drawLine(0, height - 0.5f, (float) width, height - 0.5f);
 
-    const int pad = 4;
-    const int flagW = 20, flagH = 15;
+    const int pad = 6;
     const int line1 = height * 11 / 20;
-
-    // flag (or an empty outline if we don't know the country)
-    const auto flag = GeoLocator::flagFor(p.countryCode);
-    Rectangle<float> flagRect((float) pad, (line1 - flagH) * 0.5f + 1.0f, (float) flagW, (float) flagH);
-    if (flag.isValid()) {
-        g.drawImage(flag, flagRect, RectanglePlacement::stretchToFit);
-        g.setColour(Colours::black.withAlpha(0.4f));
-        g.drawRect(flagRect, 0.5f);
-    } else {
-        g.setColour(Colours::whitesmoke.withAlpha(0.25f));
-        g.drawRect(flagRect, 1.0f);
-    }
 
     // estimated total round trip on the right of the first line, e.g. "≈ 52 ms"
     const float rtt = rowNumber < roundTripMs.size() ? roundTripMs[rowNumber] : -1.0f;
@@ -116,16 +102,17 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
     g.drawText(total, width - pingW - pad, 0, pingW, line1, Justification::centredRight, false);
 
     // name
-    const int textX = pad + flagW + 6;
+    const int textX = pad;
     g.setFont(Font(14.0f));
     g.setColour(Colours::whitesmoke);
     g.drawFittedText(p.name, textX, 0, width - textX - pingW - pad - 4, line1, Justification::centredLeft, 1, 0.85f);
 
-    // location and plain network ping on the second line, e.g. "US (Ohio) · ping 24 ms"
-    String line2 = p.location.isNotEmpty() ? p.location : TRANS("Location unknown");
+    // plain network ping on the second line, e.g. "ping 24 ms"
+    String line2;
     if (p.pingMs >= 0.0f) {
-        line2 << "  " << String(CharPointer_UTF8("\xc2\xb7")) << "  " << TRANS("ping ")
-              << (p.pingMs < 1.0f ? String("<1") : String((int) std::lround(p.pingMs))) << " ms";
+        line2 << TRANS("ping ") << (p.pingMs < 1.0f ? String("<1") : String((int) std::lround(p.pingMs))) << " ms";
+    } else {
+        line2 = TRANS("no ping reply");
     }
     g.setFont(Font(12.0f));
     g.setColour(Colours::whitesmoke.withAlpha(0.55f));
@@ -140,7 +127,6 @@ String SessionsView::PeopleListModel::getNameForRow (int rowNumber)
     const float rtt = rowNumber < roundTripMs.size() ? roundTripMs[rowNumber] : -1.0f;
     if (rtt >= 0.0f) s << ", " << TRANS("about ") << (int) std::lround(rtt) << TRANS(" ms round trip");
     if (p.pingMs >= 0.0f) s << ", " << TRANS("ping ") << (int) std::lround(p.pingMs) << " ms";
-    if (p.location.isNotEmpty()) s << ", " << p.location;
     return s;
 }
 
@@ -269,7 +255,7 @@ SessionsView::SessionsView(SonobusAudioProcessor & proc, AooServerConnectionInfo
     addChildComponent(messageButton.get());
 
     peekCreditsLabel = std::make_unique<Label>("peekcredits",
-        String(CharPointer_UTF8("\xe2\x89\x88 ")) + TRANS("= estimated round trip if you joined (network + audio buffers). Locations are approximate.") + "\n" + GeoLocator::attribution() + "  " + String(CharPointer_UTF8("\xc2\xb7")) + "  " + GeoLocator::flagAttribution());
+        String(CharPointer_UTF8("\xe2\x89\x88 ")) + TRANS("= estimated round trip if you joined (network + audio buffers)."));
     peekCreditsLabel->setFont(Font(11.0f));
     peekCreditsLabel->setJustificationType(Justification::topLeft);
     peekCreditsLabel->setColour(Label::textColourId, Colours::whitesmoke.withAlpha(0.45f));

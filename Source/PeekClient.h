@@ -24,13 +24,11 @@ public:
         String error;        // set when success is false
 
         // per person: round-trip ping from us (-1 if they didn't answer) and an
-        // approximate location looked up offline from the address we reached them
+        // (no location is worked out from anyone's internet address)
         // at (the address itself is not kept)
         struct Person {
             String name;
             float pingMs = -1.0f;
-            String location;     // e.g. "US (Ohio)", "" if unknown
-            String countryCode;  // e.g. "US", for the flag
 
             // what their SonoBus app reported about its own audio delays
             // (-1 if it didn't tell us in time)
@@ -123,7 +121,6 @@ private:
     // people we've reached directly, for pinging (peek thread only)
     struct PeerContact {
         std::vector<char> addr;      // raw sockaddr from the handshake
-        String ipAddress;
         int pingsSent = 0;
         int repliesReceived = 0;
         double lastPingMs = 0.0;

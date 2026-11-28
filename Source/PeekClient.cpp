@@ -2,7 +2,6 @@
 // SonobusTW: separate, audio-less "peek" connection. See PeekClient.h.
 
 #include "PeekClient.h"
-#include "GeoLocator.h"
 
 #include "aoo/aoo.h"
 #include "aoo/aoo_net.h"
@@ -233,15 +232,6 @@ void PeekClient::handleEvent (const aoo_event * ev)
                 if (ev->type == AOONET_CLIENT_PEER_JOIN_EVENT && e->address && e->length > 0) {
                     auto & c = contacts[user];
                     c.addr.assign((const char *) e->address, (const char *) e->address + e->length);
-
-                    char ipbuf[INET6_ADDRSTRLEN] = {0};
-                    auto * sa = (const struct sockaddr *) e->address;
-                    if (sa->sa_family == AF_INET) {
-                        inet_ntop(AF_INET, &((const struct sockaddr_in *) sa)->sin_addr, ipbuf, sizeof(ipbuf));
-                    } else if (sa->sa_family == AF_INET6) {
-                        inet_ntop(AF_INET6, &((const struct sockaddr_in6 *) sa)->sin6_addr, ipbuf, sizeof(ipbuf));
-                    }
-                    c.ipAddress = String(ipbuf);
                 }
             }
             break;
@@ -541,10 +531,6 @@ void PeekClient::run()
         auto f = contacts.find(u);
         if (f != contacts.end()) {
             p.pingMs = (float) f->second.bestRttMs;
-            // offline lookup, on this background thread
-            const auto loc = GeoLocator::lookup(f->second.ipAddress);
-            p.location = loc.toShortText();
-            p.countryCode = loc.countryCode;
             if (f->second.haveInfo) {
                 p.remoteInLatMs  = f->second.inLatMs;
                 p.remoteOutLatMs = f->second.outLatMs;
