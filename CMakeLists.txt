@@ -590,6 +590,20 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         images/skipforward_icon.svg
         images/sonobus_logo_96.png
         data/flags.bin
+        images/instruments/inst_ebass.svg
+        images/instruments/inst_ubass.svg
+        images/instruments/inst_eguitar.svg
+        images/instruments/inst_aguitar.svg
+        images/instruments/inst_keys.svg
+        images/instruments/inst_drums.svg
+        images/instruments/inst_perc.svg
+        images/instruments/inst_vocals.svg
+        images/instruments/inst_trumpet.svg
+        images/instruments/inst_sax.svg
+        images/instruments/inst_accordion.svg
+        images/instruments/inst_bassoon.svg
+        images/instruments/inst_flute.svg
+        images/instruments/inst_harmonica.svg
         images/sonobus_title_small.png
         images/soundboard.svg
         images/speaker.svg
