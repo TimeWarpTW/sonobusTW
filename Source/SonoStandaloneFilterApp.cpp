@@ -33,6 +33,7 @@
 
 #include "JuceHeader.h"
 #include "TWVersion.h"  // SonobusTW build version
+#include "PeekClient.h" // SonobusTW peek connection
 
 #include "juce_core/system/juce_TargetPlatform.h"
 #include "juce_audio_plugin_client/detail/juce_CheckSettingMacros.h"
@@ -368,6 +369,36 @@ public:
             std::cout << TRANS("Usage: ") << getApplicationName() << " [options...]  [connect_URL]" << std::endl;
 
             printCommandList(app, arglist);
+            doImmediateQuit = true;
+        }
+
+        // SonobusTW test option: --peek <group> [-n <peek name>] [--peek-private]
+        // (--peek-private is for testing against your own private test groups)
+        // Peeks into a group with the separate peek connection, prints who is there, and quits.
+        if (arglist.containsOption("--peek")) {
+            String peekgroup = arglist.getValueForOption("--peek").trim();   // --peek=Group
+            if (peekgroup.isEmpty()) {                                        // --peek Group
+                const int idx = arglist.indexOfOption("--peek");
+                if (idx >= 0 && idx + 1 < arglist.size()) peekgroup = arglist[idx + 1].text.trim();
+            }
+            String peekname = arglist.getValueForOption(userNameSpec).trim();
+            if (peekname.isEmpty()) peekname = "SonobusTW peek test";
+
+            if (peekgroup.isEmpty()) {
+                std::cout << "Usage: --peek <group name> [-n <peek name>]" << std::endl;
+            } else {
+                const bool peekpublic = !arglist.containsOption("--peek-private");
+                auto res = PeekClient::peekAndWait(DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT, peekname, peekgroup, peekpublic);
+                if (res.success) {
+                    std::cout << "Peeked into \"" << res.group << "\" as \"" << res.nameUsed << "\": "
+                              << res.users.size() << " other people" << std::endl;
+                    for (auto & u : res.users) {
+                        std::cout << "  - " << u << std::endl;
+                    }
+                } else {
+                    std::cout << "Peek failed: " << res.error << std::endl;
+                }
+            }
             doImmediateQuit = true;
         }
 
