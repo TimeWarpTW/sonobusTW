@@ -30,6 +30,10 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   "Name shown in other rooms" (the box above the people list; it can be
   anything), and people in each room briefly see that name join and
   leave. Your Displayed Name is the first, larger box at the top left.
+  To message someone there while you're not in a session: select them
+  and press "Message..." (or double-click them). It's delivered as a
+  private chat message with your name at the end; they can't reply
+  unless you're in the same room.
 - Country and instruments: on the Connect screen, under your name, pick
   your Country (shown as a flag and 2-letter code), your Instrument and,
   if you play two, a "2nd" instrument (or "None"). Other SonobusTW users
@@ -136,6 +140,7 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   monitor delay on top of the round trip - just what's needed, never more
   than the slider. Normally it stays at 0. The pop-up shows when you hear
   yourself (round trip + extra) and anyone not fully in time.
+  The "Stop following" button turns red-orange while you're following.
   "Show details" lists each person: ms from the time you play until
   they hear you (and their listening buffer for you), ms from the time
   the leader plays until they hear it, your Send Delay to them, and
@@ -149,6 +154,9 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   when you disconnect. It needs to know the leader's connection to each
   person: that's known when the leader or that person uses SonobusTW
   TW66 or newer.
+- Monitor Delay (in each input's settings) now also shows when you
+  really hear yourself, e.g. "You hear yourself 71 ms after you play
+  (61 ms set here + about 10 ms from your audio interface and SonobusTW)".
 - Hear in sync (ear button at the bottom left, next to the jitter buffer
   reset arrow): everyone's sound reaches your ears the same number of ms
   after they play it - the faster connections wait a bit longer in your
