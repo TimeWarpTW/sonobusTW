@@ -167,30 +167,60 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
     }
     mJamSharedCount = shared;
 
-    // "delay set by": take the newest choice anyone in Jamulus Mode has made
-    for (auto & p : paths) {
-        if (p.jamNeed <= 0.0f) continue;
-        JamSelection sel;
-        if (getRemotePeerJamSelection(p.index, sel) && sel.version > mJamSel.version) {
-            const ScopedLock tl (mTwIdentityLock);
-            mJamSel = sel;
+    // "delay set by": count the votes of everyone in Jamulus Mode (you included).
+    // A non-automatic choice needs at least jamVotesNeeded identical votes;
+    // most votes wins, if tied the most recent.
+    {
+        Array<JamVoteInfo> tally;
+        auto addVote = [&tally] (const JamSelection & v, const String & voter) {
+            if (v.mode == JamSelAuto) return;
+            if (v.mode == JamSelCustom && v.ms <= 0.0f) return;
+            const float ms = v.mode == JamSelCustom ? (float) roundToInt(v.ms) : 0.0f;
+            for (auto & t : tally) {
+                if (t.mode == v.mode && t.who == (v.mode == JamSelPerson ? v.who : String()) && t.ms == ms) {
+                    t.voters.add(voter);
+                    t.latest = jmax(t.latest, v.version);
+                    return;
+                }
+            }
+            JamVoteInfo t;
+            t.mode = v.mode; t.who = v.mode == JamSelPerson ? v.who : String(); t.ms = ms;
+            t.voters.add(voter); t.latest = v.version;
+            tally.add(t);
+        };
+        addVote(mJamSel, getCurrentUsername());
+        for (auto & p : paths) {
+            if (p.jamNeed <= 0.0f) continue;
+            JamSelection sel;
+            if (getRemotePeerJamSelection(p.index, sel)) addVote(sel, p.name);
         }
+        const JamVoteInfo * best = nullptr;
+        for (auto & t : tally) {
+            if (t.voters.size() < jamVotesNeeded) continue;
+            if (best == nullptr || t.voters.size() > best->voters.size()
+                || (t.voters.size() == best->voters.size() && t.latest > best->latest)) best = &t;
+        }
+        JamSelection eff;
+        if (best != nullptr) { eff.mode = best->mode; eff.who = best->who; eff.ms = best->ms; eff.version = best->latest; }
+        mJamEffSel = eff;
+        mJamVotes = tally;
     }
+
     float T = autoT;
     mJamSelNote.clear();
-    if (mJamSel.mode == JamSelPerson) {
-        if (mJamSel.who == getCurrentUsername()) {
+    if (mJamEffSel.mode == JamSelPerson) {
+        if (mJamEffSel.who == getCurrentUsername()) {
             T = mJamMyNeedMs;
         } else {
             bool found = false;
             for (auto & p : paths) {
-                if (p.name == mJamSel.who && p.jamNeed > 0.0f) { T = p.jamNeed; found = true; break; }
+                if (p.name == mJamEffSel.who && p.jamNeed > 0.0f) { T = p.jamNeed; found = true; break; }
             }
-            if (!found) mJamSelNote = mJamSel.who + TRANS(" isn't in Jamulus Mode any more - using automatic for now.");
+            if (!found) mJamSelNote = mJamEffSel.who + TRANS(" isn't in Jamulus Mode any more - using automatic for now.");
         }
     }
-    else if (mJamSel.mode == JamSelCustom && mJamSel.ms > 0.0f) {
-        T = mJamSel.ms;
+    else if (mJamEffSel.mode == JamSelCustom && mJamEffSel.ms > 0.0f) {
+        T = mJamEffSel.ms;
     }
     T = jmax(T, std::ceil(2.0f * blockMs + jamMarginMs));   // can't be quicker than your own input + output
     const bool tChanged = std::abs(T - mJamTargetMs) >= 0.5f;
@@ -283,6 +313,8 @@ void SonobusAudioProcessor::stopJamulusMode()
     mJamMyNeedMs = 0.0f;
     mJamSharedCount = 0;
     mJamSelNote.clear();
+    mJamEffSel = JamSelection();
+    mJamVotes.clearQuick();
     { const ScopedLock tl (mTwIdentityLock); mJamNeedForSend = 0.0f; mJamSel = JamSelection(); }
     sendRemotePeerInfoUpdate(-1);   // tell the others we're out of Jamulus Mode
     mState.state.removeProperty(jamMarkerKey, nullptr);

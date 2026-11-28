@@ -345,11 +345,17 @@ public:
     float getRemotePeerJamNeed(int index) const;
 
     // Who sets the shared delay T: automatic (slowest connection), a person's need,
-    // or a custom number. Shared between SonobusTW users in Jamulus Mode; newest wins.
+    // or a custom number. Each SonobusTW user in Jamulus Mode has a VOTE; a choice other
+    // than automatic is used only while at least 2 of them vote for exactly the same thing
+    // (most votes wins; if tied, the most recent).
     enum JamSelMode { JamSelAuto = 0, JamSelPerson = 1, JamSelCustom = 2 };
     struct JamSelection { int mode = JamSelAuto; String who; float ms = 0.0f; int64 version = 0; };
-    void setJamulusSelection (int mode, const String & who, float ms);   // by you (becomes the newest)
-    JamSelection getJamulusSelection() const { return mJamSel; }
+    void setJamulusSelection (int mode, const String & who, float ms);   // your vote
+    JamSelection getJamulusSelection() const { return mJamSel; }           // your vote
+    JamSelection getJamulusEffectiveSelection() const { return mJamEffSel; } // what the group uses
+    struct JamVoteInfo { int mode = 0; String who; float ms = 0.0f; StringArray voters; int64 latest = 0; };
+    Array<JamVoteInfo> getJamulusVotes() const { return mJamVotes; }       // non-automatic proposals
+    static constexpr int jamVotesNeeded = 2;
     bool getRemotePeerJamSelection(int index, JamSelection & sel) const;
     // people the delay could be set by: you + everyone in Jamulus Mode, with the delay each needs
     struct JamCandidate { String name; float needMs = 0.0f; bool isMe = false; };
@@ -940,7 +946,9 @@ private:
     bool  mJamActive = false;
     float mJamTargetMs = 0.0f;
     float mJamNeedForSend = 0.0f;   // what we tell others (0 = off); guarded by mTwIdentityLock
-    JamSelection mJamSel;           // current "delay set by" choice (also sent to others)
+    JamSelection mJamSel;           // YOUR "delay set by" vote (also sent to others)
+    JamSelection mJamEffSel;        // what the group uses after counting votes
+    Array<JamVoteInfo> mJamVotes;   // current proposals with their voters
     String mJamSelNote;
     float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)
     int   mJamSharedCount = 0;

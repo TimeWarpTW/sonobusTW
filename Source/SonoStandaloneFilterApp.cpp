@@ -600,8 +600,10 @@ public:
                         if (testJamulus) {
                             auto * proc = sonoproc;
                             auto dump = [proc](const char * when) {
-                                const auto sel = proc->getJamulusSelection();
-                                std::cout << "[" << when << "] T " << proc->getJamulusModeTargetMs() << " ms (set by " << (sel.mode == 0 ? String("auto") : sel.mode == 1 ? sel.who : String("custom ") + String(sel.ms)) << ")"
+                                auto selText = [](const SonobusAudioProcessor::JamSelection & sel) {
+                                    return sel.mode == 0 ? String("auto") : sel.mode == 1 ? sel.who : String("custom ") + String(sel.ms); };
+                                std::cout << "[" << when << "] T " << proc->getJamulusModeTargetMs() << " ms (in use: " << selText(proc->getJamulusEffectiveSelection())
+                                          << ", my vote: " << selText(proc->getJamulusSelection()) << ")"
                                           << ", my need " << proc->getJamulusMyNeedMs() << ", shared with " << proc->getJamulusModeSharedCount()
                                           << ", monitor level " << proc->getValueTreeState().getRawParameterValue(SonobusAudioProcessor::paramDry)->load();
                                 SonoAudio::DelayParams d; proc->getInputMonitorDelayParams(0, d);
