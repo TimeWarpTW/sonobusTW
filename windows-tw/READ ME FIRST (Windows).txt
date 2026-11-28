@@ -206,6 +206,6 @@ ACKNOWLEDGMENTS
 - RandomPlanet: for the inspiration, kindness, and knowledge you shared.
 - Kenny: for the ideas about the "load balance" approach to dealing with
   delay.
-- Mendini: for the Hear in Sync function.
+- Mendeni: for the Hear in Sync function.
 
 ASIO is a trademark of Steinberg Media Technologies GmbH.
