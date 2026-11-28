@@ -1,0 +1,113 @@
+SonobusTW - building the Windows version on your PC
+===================================================
+
+You do this once to set up, then double-click one file to build.
+Everything here is free. Total time: about 1 hour the first time
+(mostly waiting for downloads and the first build).
+
+
+STEP 1 - Make a short folder for the project
+--------------------------------------------
+Windows has trouble with very long folder paths, so use a short one:
+
+    C:\SonobusTW
+
+Unzip the project ZIP (SonobusTW-source-for-Windows-....zip) so that
+you end up with:
+
+    C:\SonobusTW\sonobus\build-windows.bat
+    C:\SonobusTW\WINDOWS-BUILD.txt   (this file)
+
+(If Windows puts everything one folder deeper, e.g.
+ C:\SonobusTW\SonobusTW-source-...\sonobus, move the "sonobus" folder
+ up so it's directly inside C:\SonobusTW.)
+
+
+STEP 2 - Install the build tools (one time)
+-------------------------------------------
+a) Visual Studio 2022 Build Tools (Microsoft's free C++ compiler)
+   - Go to https://visualstudio.microsoft.com/downloads/
+   - Scroll to "Tools for Visual Studio", download
+     "Build Tools for Visual Studio 2022".
+   - Run it. In the list of workloads, tick
+     "Desktop development with C++" and click Install (several GB).
+   (If you already have Visual Studio 2022 Community with
+    "Desktop development with C++", that works too.)
+
+b) CMake
+   - https://cmake.org/download/ -> "Windows x64 Installer" (.msi)
+   - During setup choose "Add CMake to the system PATH for all users"
+     (or "for the current user").
+
+c) Git for Windows (recommended - gives the app its correct version
+   number and lets changes be saved as restore points)
+   - https://git-scm.com/download/win -> run the installer,
+     the default choices are fine.
+
+Restart the PC after installing (so Windows picks up the new tools).
+
+
+STEP 3 - The ASIO SDK (for low-latency audio - recommended)
+-----------------------------------------------------------
+ASIO is the low-latency audio driver system most musicians' audio
+interfaces use on Windows. To build SonobusTW with ASIO support you need
+Steinberg's free ASIO SDK. Steinberg asks you to accept their license,
+so you download it yourself:
+
+   - Go to https://www.steinberg.net/developers/
+   - Download the "ASIO SDK" (a ZIP, e.g. asiosdk_2.3.3_2019-06-14.zip),
+     accepting the license.
+   - Unzip it into C:\SonobusTW and RENAME the unzipped folder to
+     "asiosdk", so this file exists:
+
+         C:\SonobusTW\asiosdk\common\asio.h
+
+   Your folder now looks like:
+         C:\SonobusTW\asiosdk\
+         C:\SonobusTW\sonobus\
+
+If you skip this step, the build still works, but only with
+"Windows Audio" (no ASIO). You can add it later and build again.
+
+
+STEP 4 - Build
+--------------
+Double-click:   C:\SonobusTW\sonobus\build-windows.bat
+
+A black window opens and shows progress in 3 steps. The first build
+takes about 10-30 minutes; later builds are much faster.
+When it says DONE, a folder opens with:
+
+    SonobusTW-1.7.2-TW<number>-Windows.zip   <- the app to share/install
+    SonobusTW-1.7.2-TW<number>-Windows\SonobusTW.exe
+
+Double-click SonobusTW.exe to try it. The first time Windows may say
+"Windows protected your PC": click "More info", then "Run anyway".
+Allow network access when Windows Firewall asks.
+
+
+IF SOMETHING GOES WRONG
+-----------------------
+- "CMake was not found": install CMake (step 2b) with the PATH option,
+  restart, try again.
+- "Preparing the build failed": Visual Studio Build Tools aren't
+  installed with "Desktop development with C++" (step 2a).
+- "The build failed": scroll up to the FIRST line containing "error".
+  Errors are most likely in the SonobusTW additions (they were written
+  on a Mac and have never been compiled on Windows before) - see below.
+
+
+EASIEST WAY TO FIX ERRORS: Claude Code on the PC
+------------------------------------------------
+Install the Claude desktop app for Windows, open the Code tab and choose
+the folder C:\SonobusTW\sonobus. Then paste this:
+
+   This is SonobusTW, my customized build of SonoBus (JUCE/C++), which
+   I've only built on macOS so far. Please build it on this Windows PC
+   by running build-windows.bat (instructions in ..\WINDOWS-BUILD.txt),
+   fix any compile errors (most likely in the SonobusTW files:
+   PeekClient, SessionsView, IdentityPicker, CountryFlags, Instruments,
+   SonobusTWJamulus), explain in plain language, and git commit each fix.
+
+Then copy the finished ZIP back to the Mac (USB stick, cloud drive...)
+so it can be kept with the other releases.
