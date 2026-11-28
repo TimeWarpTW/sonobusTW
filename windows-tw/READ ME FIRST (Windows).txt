@@ -208,5 +208,6 @@ ACKNOWLEDGMENTS
   delay.
 - Mendeni: for the Hear in Sync function.
 - Kyle: for showing me how to "code" :)
+- To all who helped test this: thanks!
 
 ASIO is a trademark of Steinberg Media Technologies GmbH.
