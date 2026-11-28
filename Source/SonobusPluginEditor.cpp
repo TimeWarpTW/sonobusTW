@@ -844,6 +844,29 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSessionsView = std::make_unique<SessionsView>(processor, currConnectionInfo);
     mSessionsView->setVisible(false);
     mSessionsView->onCloseRequested = [this]() { showSessionsPanel(false); };
+    mSessionsView->onNeedServerConnection = [this]() {
+        // Not in a session: connect to the server without joining a group, the
+        // same way the Connect page's Public Groups tab does, so the public
+        // list (and Who's here?) work. Closing the panel disconnects again.
+        if (processor.isConnectedToServer()) return;
+
+        AooServerConnectionInfo info = currConnectionInfo;
+        info.groupName.clear();
+        info.groupPassword.clear();
+        info.groupIsPublic = true;
+        if (info.serverHost.isEmpty() || info.serverPort <= 0) {
+            info.serverHost = DEFAULT_SERVER_HOST;
+            info.serverPort = DEFAULT_SERVER_PORT;
+        }
+        if (info.userName.trim().isEmpty()) {
+            info.userName = processor.getCurrentUsername().trim();
+        }
+        if (info.userName.trim().isEmpty()) {
+            info.userName = "SonobusTW user";
+        }
+        connectWithInfo(info, true);
+    };
+
     mSessionsView->onJoinGroup = [this](const String & group) {
         // same steps as joining from the Connect page's Public Groups list
         if (!processor.isConnectedToServer()) return;

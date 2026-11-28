@@ -28,6 +28,9 @@ public:
     std::function<void(const String & groupName)> onJoinGroup;
     // called when the panel's close button is pressed
     std::function<void()> onCloseRequested;
+    // called when the panel is shown but we aren't connected to the server:
+    // should connect (without joining a group) so the public list can be shown
+    std::function<void()> onNeedServerConnection;
 
 private:
     class GroupsListModel : public ListBoxModel
@@ -107,6 +110,7 @@ private:
     PeekClient peekClient;
 
     double shownSinceMs = 0.0;   // when the panel was last shown (to say "Looking..." at first)
+    double connectRequestedMs = 0.0; // when we last asked to connect to the server (0 = not yet)
     String lastCurrentGroup;     // to redraw the highlight when you switch groups
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SessionsView)

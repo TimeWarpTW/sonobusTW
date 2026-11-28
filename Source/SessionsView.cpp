@@ -313,15 +313,32 @@ void SessionsView::visibilityChanged()
         if (!peekNameEditor->hasKeyboardFocus(true)) {
             peekNameEditor->setText(defaultPeekName(), false);
         }
+        connectRequestedMs = 0.0;
         timerCallback(); // refresh right away
         startTimer(1000);
     } else {
         stopTimer();
+        connectRequestedMs = 0.0;
     }
 }
 
 void SessionsView::timerCallback()
 {
+    const double now = Time::getMillisecondCounterHiRes();
+
+    // Not in a session (not connected to the server)? Ask to connect without
+    // joining a group, so the list can be shown. Retry every 15 s if it fails.
+    if (!processor.isConnectedToServer()) {
+        if (onNeedServerConnection && (connectRequestedMs <= 0.0 || now - connectRequestedMs > 15000.0)) {
+            connectRequestedMs = now;
+            onNeedServerConnection();
+        }
+    }
+    else if (connectRequestedMs > 0.0 && shownSinceMs < connectRequestedMs) {
+        // just connected: give the server a moment to send the list
+        shownSinceMs = now;
+    }
+
     // The server only sends the public group list to clients that ask for it
     // ("watch"). Other parts of the app turn watching off (e.g. after joining a
     // group or closing the Connect page), so turn it back on while we're shown.
@@ -390,7 +407,12 @@ void SessionsView::updateStatusText()
     String status;
 
     if (!processor.isConnectedToServer()) {
-        status = TRANS("Join a group to see the other public sessions that are open.");
+        const double since = Time::getMillisecondCounterHiRes() - connectRequestedMs;
+        if (connectRequestedMs > 0.0 && since < 10000.0) {
+            status = TRANS("Connecting to the server to see open sessions...");
+        } else {
+            status = TRANS("Couldn't reach the SonoBus server. Trying again...");
+        }
     }
     else if (listModel.groups.isEmpty()) {
         // the server takes a moment to send the list after we ask for it
