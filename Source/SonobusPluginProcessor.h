@@ -321,6 +321,11 @@ public:
     // SonobusTW: name used by the "Who's here?" peek connection (saved with the app's settings)
     void setPeekName(const String & name) { mState.state.setProperty("twPeekName", name.trim(), nullptr); }
     String getPeekName() const { return mState.state.getProperty("twPeekName", "").toString(); }
+    // SonobusTW: your own country (2-letter code, "" = none) and instrument id ("" = none)
+    void setTwCountry(const String & code) { mState.state.setProperty("twCountry", code.trim().toUpperCase(), nullptr); }
+    String getTwCountry() const { return mState.state.getProperty("twCountry", "").toString(); }
+    void setTwInstrument(const String & id) { mState.state.setProperty("twInstrument", id.trim(), nullptr); }
+    String getTwInstrument() const { return mState.state.getProperty("twInstrument", "").toString(); }
 
     // SonobusTW: the jitter buffer new connections start with (ms), for round-trip estimates
     float getDefaultJitterBufferMs() const { return (float) (mBufferTime.get() * 1000.0); }

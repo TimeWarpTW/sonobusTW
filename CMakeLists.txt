@@ -343,6 +343,11 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/SoundboardProcessor.h
         Source/CountryFlags.cpp
         Source/CountryFlags.h
+        Source/CountryList.h
+        Source/Instruments.cpp
+        Source/Instruments.h
+        Source/IdentityPicker.cpp
+        Source/IdentityPicker.h
         Source/PeekClient.cpp
         Source/PeekClient.h
         Source/SessionsView.cpp

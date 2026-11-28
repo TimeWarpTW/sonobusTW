@@ -340,6 +340,8 @@ publicGroupsListModel(this)
     mServerConnectContainer->addAndMakeVisible(mServerConnectButton.get());
     mServerConnectContainer->addAndMakeVisible(mServerHostEditor.get());
     mServerConnectContainer->addAndMakeVisible(mServerUsernameEditor.get());
+    mServerIdentityPicker = std::make_unique<IdentityPicker>(processor);
+    mServerConnectContainer->addAndMakeVisible(mServerIdentityPicker.get());
     mServerConnectContainer->addAndMakeVisible(mServerUserStaticLabel.get());
     mServerConnectContainer->addAndMakeVisible(mServerGroupEditor.get());
     mServerConnectContainer->addAndMakeVisible(mServerGroupRandomButton.get());
@@ -368,6 +370,11 @@ publicGroupsListModel(this)
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerHostStaticLabel.get());
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerUserStaticLabel.get());
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerUsernameEditor.get());
+    mPublicIdentityPicker = std::make_unique<IdentityPicker>(processor);
+    mPublicServerConnectContainer->addAndMakeVisible(mPublicIdentityPicker.get());
+    // keep both copies of the pickers showing the same choice
+    mServerIdentityPicker->onChange = [this]() { mPublicIdentityPicker->refresh(); if (onIdentityChanged) onIdentityChanged(); };
+    mPublicIdentityPicker->onChange = [this]() { mServerIdentityPicker->refresh(); if (onIdentityChanged) onIdentityChanged(); };
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerAddGroupButton.get());
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerInfoStaticLabel.get());
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerStatusInfoLabel.get());
@@ -595,6 +602,7 @@ void ConnectView::updateLayout()
     serverBox.items.add(FlexItem(180, minpassheight, servGroupPassBox).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
     serverBox.items.add(FlexItem(5, 6).withFlex(0));
     serverBox.items.add(FlexItem(180, minitemheight, servUserBox).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
+    serverBox.items.add(FlexItem(180, minitemheight, *mServerIdentityPicker).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
     serverBox.items.add(FlexItem(5, 6).withFlex(1).withMaxHeight(14));
     serverBox.items.add(FlexItem(minButtonWidth, minitemheight, servButtonBox).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
     serverBox.items.add(FlexItem(5, 10).withFlex(1));
@@ -602,7 +610,7 @@ void ConnectView::updateLayout()
     serverBox.items.add(FlexItem(80, minpassheight, *mServerAudioInfoLabel).withMargin(2).withFlex(1).withMaxWidth(maxservboxwidth).withMaxHeight(60));
     serverBox.items.add(FlexItem(5, 8).withFlex(0));
 
-    minHeight = 4*minitemheight + 3*minpassheight + 58;
+    minHeight = 5*minitemheight + 3*minpassheight + 62;
 
     // public groups stuff
 
@@ -635,6 +643,7 @@ void ConnectView::updateLayout()
     publicGroupsBox.items.add(FlexItem(100, minitemheight, publicServAddressBox).withMargin(2).withFlex(0));
     publicGroupsBox.items.add(FlexItem(5, 4).withFlex(0));
     publicGroupsBox.items.add(FlexItem(180, minitemheight, publicServUserBox).withMargin(2).withFlex(0).withMaxWidth(maxpubservboxwidth));
+    publicGroupsBox.items.add(FlexItem(180, minitemheight, *mPublicIdentityPicker).withMargin(2).withFlex(0).withMaxWidth(maxpubservboxwidth));
     publicGroupsBox.items.add(FlexItem(5, 4).withFlex(0));
     publicGroupsBox.items.add(FlexItem(180, minitemheight, publicAddGroupBox).withMargin(2).withFlex(0).withMaxWidth(maxpubservboxwidth));
     publicGroupsBox.items.add(FlexItem(5, 7).withFlex(0));

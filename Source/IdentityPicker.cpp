@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
+// SonobusTW: Country / Instrument pickers. See IdentityPicker.h.
+
+#include "IdentityPicker.h"
+#include "CountryFlags.h"
+#include "CountryList.h"
+#include "Instruments.h"
+
+// A button that shows an optional picture (flag or icon) and a short text,
+// with a small down arrow, and opens a menu when clicked.
+class IdentityPicker::PickButton : public Button
+{
+public:
+    explicit PickButton (const String & name) : Button(name) {}
+
+    void setContent (const Image & img, std::unique_ptr<Drawable> drw, const String & txt)
+    {
+        image = img;
+        drawable = std::move(drw);
+        text = txt;
+        repaint();
+    }
+
+    void paintButton (Graphics & g, bool highlighted, bool down) override
+    {
+        auto r = getLocalBounds().toFloat().reduced(0.5f);
+        g.setColour(Colour(0xff050505));
+        g.fillRoundedRectangle(r, 4.0f);
+        g.setColour(highlighted || down ? Colour(0xff48f773).withAlpha(0.7f) : Colours::grey.withAlpha(0.5f));
+        g.drawRoundedRectangle(r, 4.0f, 1.0f);
+
+        auto area = getLocalBounds().reduced(6, 3);
+        // down arrow on the right
+        auto arrow = area.removeFromRight(10).toFloat();
+        Path p;
+        const float cx = arrow.getCentreX(), cy = arrow.getCentreY();
+        p.addTriangle(cx - 4.0f, cy - 2.0f, cx + 4.0f, cy - 2.0f, cx, cy + 3.0f);
+        g.setColour(Colours::whitesmoke.withAlpha(0.6f));
+        g.fillPath(p);
+        area.removeFromRight(4);
+
+        const int h = area.getHeight();
+        if (image.isValid()) {
+            const int fh = jmin(h, 16), fw = fh * 4 / 3;
+            Rectangle<float> fr((float) area.getX(), (float) area.getY() + (h - fh) * 0.5f, (float) fw, (float) fh);
+            g.drawImage(image, fr, RectanglePlacement::stretchToFit);
+            area.removeFromLeft(fw + 6);
+        }
+        else if (drawable) {
+            const int ih = jmin(h, 20);
+            Rectangle<float> ir((float) area.getX(), (float) area.getY() + (h - ih) * 0.5f, (float) ih, (float) ih);
+            drawable->drawWithin(g, ir, RectanglePlacement::centred, 1.0f);
+            area.removeFromLeft(ih + 6);
+        }
+
+        g.setColour(Colours::whitesmoke);
+        g.setFont(Font(15.0f));
+        g.drawFittedText(text, area, Justification::centredLeft, 1, 0.8f);
+    }
+
+private:
+    Image image;
+    std::unique_ptr<Drawable> drawable;
+    String text;
+};
+
+namespace {
+    String countryName (const String & code)
+    {
+        for (int i = 0; i < CountryFlags::numCountries; ++i)
+            if (code == CountryFlags::countryList[i].code) return String(CharPointer_UTF8(CountryFlags::countryList[i].name));
+        return {};
+    }
+}
+
+IdentityPicker::IdentityPicker (SonobusAudioProcessor & proc) : processor(proc)
+{
+    countryLabel = std::make_unique<Label>("twcountrylab", TRANS("Country:"));
+    instrumentLabel = std::make_unique<Label>("twinstlab", TRANS("Instrument:"));
+    for (auto * l : { countryLabel.get(), instrumentLabel.get() }) {
+        l->setJustificationType(Justification::centredRight);
+        l->setFont(Font(14.0f));
+        l->setMinimumHorizontalScale(0.8f);
+        addAndMakeVisible(l);
+    }
+
+    countryButton = std::make_unique<PickButton>("twcountry");
+    countryButton->setTitle(TRANS("Your country"));
+    countryButton->setTooltip(TRANS("The country shown with your name to other SonobusTW users"));
+    countryButton->onClick = [this]() { showCountryMenu(); };
+    addAndMakeVisible(countryButton.get());
+
+    instrumentButton = std::make_unique<PickButton>("twinstrument");
+    instrumentButton->setTitle(TRANS("Your instrument"));
+    instrumentButton->setTooltip(TRANS("The instrument shown with your name to other SonobusTW users"));
+    instrumentButton->onClick = [this]() { showInstrumentMenu(); };
+    addAndMakeVisible(instrumentButton.get());
+
+    refresh();
+}
+
+IdentityPicker::~IdentityPicker() = default;
+
+void IdentityPicker::resized()
+{
+    auto area = getLocalBounds();
+    const int half = area.getWidth() / 2;
+    auto left = area.removeFromLeft(half);
+    auto right = area;
+
+    const int labw = jmin(80, left.getWidth() / 3);
+    countryLabel->setBounds(left.removeFromLeft(labw));
+    countryButton->setBounds(left.reduced(2, 1));
+
+    const int labw2 = jmin(84, right.getWidth() / 3);
+    instrumentLabel->setBounds(right.removeFromLeft(labw2));
+    instrumentButton->setBounds(right.reduced(2, 1));
+}
+
+void IdentityPicker::refresh()
+{
+    const String cc = processor.getTwCountry();
+    const Image flag = cc.isNotEmpty() ? CountryFlags::flagFor(cc) : Image();
+    countryButton->setContent(flag, nullptr, cc.isNotEmpty() ? cc : TRANS("None"));
+    countryButton->setDescription(cc.isNotEmpty() ? countryName(cc) : TRANS("None"));
+
+    const String inst = processor.getTwInstrument();
+    const String iname = Instruments::nameFor(inst);
+    instrumentButton->setContent({}, Instruments::iconFor(inst), iname.isNotEmpty() ? iname : TRANS("None"));
+}
+
+void IdentityPicker::showCountryMenu()
+{
+    // "None", then A-Z submenus (249 countries is too long for one list)
+    PopupMenu menu;
+    const String current = processor.getTwCountry();
+    menu.addItem(1, TRANS("None"), true, current.isEmpty());
+    menu.addSeparator();
+
+    std::map<juce_wchar, PopupMenu> byLetter;
+    for (int i = 0; i < CountryFlags::numCountries; ++i) {
+        const auto & c = CountryFlags::countryList[i];
+        const String name (CharPointer_UTF8(c.name));
+        const juce_wchar letter = CharacterFunctions::toUpperCase(name[0]);
+        PopupMenu::Item item (String(c.code) + "  " + name);
+        item.itemID = 1000 + i;
+        item.isTicked = current == c.code;
+        const auto flag = CountryFlags::flagFor(c.code);
+        if (flag.isValid()) {
+            auto img = std::make_unique<DrawableImage>();
+            img->setImage(flag);
+            item.image = std::move(img);
+        }
+        byLetter[letter].addItem(std::move(item));
+    }
+    for (auto & kv : byLetter) {
+        bool hasCurrent = false;
+        for (int i = 0; i < CountryFlags::numCountries; ++i) {
+            const String name (CharPointer_UTF8(CountryFlags::countryList[i].name));
+            if (CharacterFunctions::toUpperCase(name[0]) == kv.first && current == CountryFlags::countryList[i].code) hasCurrent = true;
+        }
+        menu.addSubMenu(String::charToString(kv.first), kv.second, true, nullptr, hasCurrent);
+    }
+
+    Component::SafePointer<IdentityPicker> safeThis(this);
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(countryButton.get()), [safeThis](int result) {
+        if (!safeThis || result == 0) return;
+        if (result == 1) safeThis->processor.setTwCountry({});
+        else if (result >= 1000 && result < 1000 + CountryFlags::numCountries)
+            safeThis->processor.setTwCountry(CountryFlags::countryList[result - 1000].code);
+        safeThis->refresh();
+        if (safeThis->onChange) safeThis->onChange();
+    });
+}
+
+void IdentityPicker::showInstrumentMenu()
+{
+    PopupMenu menu;
+    const String current = processor.getTwInstrument();
+    menu.addItem(1, TRANS("None"), true, current.isEmpty());
+    menu.addSeparator();
+    for (int i = 0; i < Instruments::numInstruments; ++i) {
+        const auto & e = Instruments::list[i];
+        PopupMenu::Item item (TRANS(e.name));
+        item.itemID = 100 + i;
+        item.isTicked = current == e.id;
+        item.image = Instruments::iconFor(e.id);
+        menu.addItem(std::move(item));
+    }
+
+    Component::SafePointer<IdentityPicker> safeThis(this);
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(instrumentButton.get()), [safeThis](int result) {
+        if (!safeThis || result == 0) return;
+        if (result == 1) safeThis->processor.setTwInstrument({});
+        else if (result >= 100 && result < 100 + Instruments::numInstruments)
+            safeThis->processor.setTwInstrument(Instruments::list[result - 100].id);
+        safeThis->refresh();
+        if (safeThis->onChange) safeThis->onChange();
+    });
+}

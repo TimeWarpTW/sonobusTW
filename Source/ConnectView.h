@@ -11,6 +11,7 @@
 #include "SonoChoiceButton.h"
 #include "SonoDrawableButton.h"
 #include "GenericItemChooser.h"
+#include "IdentityPicker.h"
 
 class RandomSentenceGenerator;
 
@@ -123,6 +124,13 @@ protected:
     std::unique_ptr<Label> mPublicServerHostStaticLabel;
     std::unique_ptr<TextEditor> mPublicServerHostEditor;
     std::unique_ptr<TextEditor> mPublicServerUsernameEditor;
+    // SonobusTW: country + instrument pickers under the name, on both tabs
+    std::unique_ptr<IdentityPicker> mServerIdentityPicker;
+    std::unique_ptr<IdentityPicker> mPublicIdentityPicker;
+public:
+    // SonobusTW: called after you change your country or instrument
+    std::function<void()> onIdentityChanged;
+private:
     std::unique_ptr<Label> mPublicServerStatusInfoLabel;
     std::unique_ptr<Label> mPublicServerUserStaticLabel;
     std::unique_ptr<GroupComponent> mPublicGroupComponent;
