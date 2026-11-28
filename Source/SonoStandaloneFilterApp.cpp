@@ -74,6 +74,10 @@ namespace juce
 {
 
 //==============================================================================
+// SonobusTW test output: --test-log <file> sends the test lines straight to that file,
+// because stdout redirected by "open --stdout" may only show up much later
+static String gTwTestLogPath;
+
 class SonobusStandaloneFilterApp  : public JUCEApplication, public Timer
 {
 public:
@@ -128,6 +132,8 @@ public:
     bool testJamulus = false; // SonobusTW test option --test-jamulus
     bool testJamStay = false; // SonobusTW test option --test-jam-stay (Jamulus Mode on after 15 s, stays on)
     String testJamChoose;     // SonobusTW test option --test-jam-choose custom:40 | person:<name> | auto
+    float testJamVolunteer = 0.0f; // SonobusTW test option --test-jam-volunteer <ms>
+    String testAudioDevice;   // SonobusTW test option --test-audio <device name> (one device for in + out)
     bool doImmediateQuit = false;
     bool doHeadless = false;
     String loadSetupFilename;
@@ -193,6 +199,10 @@ public:
 
         AudioDeviceManager::AudioDeviceSetup setupOptions;
         setupOptions.sampleRate = 48000;
+        if (testAudioDevice.isNotEmpty()) {
+            setupOptions.inputDeviceName = testAudioDevice;
+            setupOptions.outputDeviceName = testAudioDevice;
+        }
 #if JUCE_MAC
         setupOptions.bufferSize = 128;
 #elif JUCE_ANDROID
@@ -490,6 +500,27 @@ public:
         if (arglist.containsOption("--test-jam-stay")) {
             testJamStay = true;
         }
+        if (arglist.containsOption("--test-log")) {
+            const int idx = arglist.indexOfOption("--test-log");
+            String v = arglist.getValueForOption("--test-log").trim();
+            if (v.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) v = arglist[idx + 1].text.trim();
+            gTwTestLogPath = v;
+            if (gTwTestLogPath.isNotEmpty() && std::freopen(gTwTestLogPath.toRawUTF8(), "a", stdout) != nullptr) {
+                std::setvbuf(stdout, nullptr, _IONBF, 0);   // write each line right away
+                std::cout << std::unitbuf;
+            }
+        }
+        if (arglist.containsOption("--test-audio")) {
+            const int idx = arglist.indexOfOption("--test-audio");
+            testAudioDevice = arglist.getValueForOption("--test-audio").trim();
+            if (testAudioDevice.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) testAudioDevice = arglist[idx + 1].text.trim();
+        }
+        if (arglist.containsOption("--test-jam-volunteer")) {
+            const int idx = arglist.indexOfOption("--test-jam-volunteer");
+            String v = arglist.getValueForOption("--test-jam-volunteer").trim();
+            if (v.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) v = arglist[idx + 1].text.trim();
+            testJamVolunteer = v.getFloatValue();
+        }
         if (arglist.containsOption("--test-jam-choose")) {
             const int idx = arglist.indexOfOption("--test-jam-choose");
             testJamChoose = arglist.getValueForOption("--test-jam-choose").trim();
@@ -609,6 +640,8 @@ public:
                                     return sel.mode == 0 ? String("auto") : sel.mode == 1 ? sel.who : String("custom ") + String(sel.ms); };
                                 std::cout << "[" << when << "] T " << proc->getJamulusModeTargetMs() << " ms (in use: " << selText(proc->getJamulusEffectiveSelection())
                                           << ", my vote: " << selText(proc->getJamulusSelection()) << ")"
+                                          << ", I hear myself after " << proc->getJamulusSelfMs() << " ms, my volunteer " << proc->getJamulusVolunteerMs()
+                                          << ", others reduced by " << proc->getJamulusOthersReductionMs()
                                           << ", my need " << proc->getJamulusMyNeedMs() << ", shared with " << proc->getJamulusModeSharedCount()
                                           << ", monitor level " << proc->getValueTreeState().getRawParameterValue(SonobusAudioProcessor::paramDry)->load();
                                 SonoAudio::DelayParams d; proc->getInputMonitorDelayParams(0, d);
@@ -638,6 +671,13 @@ public:
                                     else if (kind == "person") proc->setJamulusSelection(SonobusAudioProcessor::JamSelPerson, val, 0.0f);
                                     else                       proc->setJamulusSelection(SonobusAudioProcessor::JamSelAuto, {}, 0.0f);
                                     std::cout << "chose: " << choose << std::endl;
+                                });
+                            }
+                            if (testJamVolunteer > 0.0f) {
+                                const float vol = testJamVolunteer;
+                                Timer::callAfterDelay(20000, [proc, vol] {
+                                    proc->setJamulusVolunteerMs(vol);
+                                    std::cout << "volunteered " << vol << " ms" << std::endl;
                                 });
                             }
                             Timer::callAfterDelay(27000, [dump] { dump("12 s later"); });

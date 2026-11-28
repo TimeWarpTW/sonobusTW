@@ -223,8 +223,93 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
         T = mJamEffSel.ms;
     }
     T = jmax(T, std::ceil(2.0f * blockMs + jamMarginMs));   // can't be quicker than your own input + output
-    const bool tChanged = std::abs(T - mJamTargetMs) >= 0.5f;
     mJamTargetMs = T;
+
+    // ---- shares (volunteering) ------------------------------------------------
+    const String myName = getCurrentUsername();
+    const float selfMin = std::ceil(2.0f * blockMs + jamMarginMs);
+
+    // our connection to each person (what we publish): to someone in Jamulus Mode only
+    // the way IN counts (they report the other way), to anyone else both ways
+    {
+        DynamicObject::Ptr mine = new DynamicObject();
+        bool changed = std::abs(mJamMySelfMin - selfMin) >= 0.5f;
+        for (auto & p : paths) {
+            const float d = std::round((p.jamNeed > 0.0f ? p.inBase : jmax(p.inBase, p.outBase)) * 10.0f) / 10.0f;
+            mine->setProperty(Identifier(p.name), d);
+            const float old = (float) (double) mJamMyPaths.getProperty(Identifier(p.name), -100.0);
+            if (std::abs(old - d) >= 1.0f) changed = true;
+        }
+        if (auto * oldObj = mJamMyPaths.getDynamicObject()) {
+            if (oldObj->getProperties().size() != paths.size()) changed = true;
+        } else changed = true;
+        if (changed) {
+            { const ScopedLock tl (mTwIdentityLock); mJamMyPaths = var(mine.get()); mJamMySelfMin = selfMin; }
+            sendRemotePeerInfoUpdate(-1);
+        }
+    }
+
+    // everyone in the room, with what they shared (index 0 = you)
+    struct Person { String name; bool jam; float volMs; float selfMin; var paths; };
+    Array<Person> people;
+    people.add({ myName, true, mJamVolunteerMs, selfMin, mJamMyPaths });
+    for (auto & p : paths) {
+        Person q { p.name, p.jamNeed > 0.0f, 0.0f, 0.0f, var() };
+        if (q.jam) {
+            float vol = 0.0f, sm = 0.0f; var pp;
+            if (getRemotePeerJamVolunteerInfo(p.index, pp, sm, vol)) { q.volMs = vol; q.selfMin = sm; q.paths = pp; }
+        }
+        people.add(q);
+    }
+    // connection between two people (ms), from whatever either of them reported; < 0 = unknown
+    auto pathBetween = [&people] (int a, int b) {
+        auto look = [] (const var & from, const String & to) { return (float) (double) from.getProperty(Identifier(to), -1.0); };
+        float d = -1.0f;
+        if (people.getReference(a).jam) d = jmax(d, look(people.getReference(a).paths, people.getReference(b).name));
+        if (people.getReference(b).jam) d = jmax(d, look(people.getReference(b).paths, people.getReference(a).name));
+        return d;
+    };
+    // R = how much the non-volunteers' share can shrink.
+    // asVolunteer: index of a person to treat as volunteering asVolMs instead (-1 = as they are)
+    auto computeR = [&] (int asVolunteer, float asVolMs, float * capOut, float * dmeOut) {
+        auto volOf = [&] (int i) { return i == asVolunteer ? asVolMs : people.getReference(i).volMs; };
+        float Dn = 0.0f; bool anyVol = false; float minVol = 1.0e9f;
+        for (int i = 0; i < people.size(); ++i) {
+            if (volOf(i) > 0.0f) { anyVol = true; minVol = jmin(minVol, volOf(i)); continue; }
+            if (people.getReference(i).jam) Dn = jmax(Dn, people.getReference(i).selfMin);
+            for (int j = i + 1; j < people.size(); ++j)
+                if (volOf(j) <= 0.0f) Dn = jmax(Dn, pathBetween(i, j));
+        }
+        float cap = (T - Dn) * 0.5f;                  // others can't go below their own slowest connection
+        float R = anyVol ? jmin(cap, minVol) : 0.0f;  // and not by more than the smallest volunteer amount
+        for (int v = 0; v < people.size(); ++v) {
+            if (volOf(v) <= 0.0f) continue;
+            float Dv = 0.0f;
+            for (int j = 0; j < people.size(); ++j) if (j != v && volOf(j) <= 0.0f) Dv = jmax(Dv, pathBetween(v, j));
+            R = jmin(R, volOf(v) + T - Dv);           // a volunteer can't get below their real connection
+            if (v != asVolunteer) cap = jmin(cap, volOf(v), volOf(v) + T - Dv);
+            else if (dmeOut) *dmeOut = Dv;
+        }
+        if (capOut) *capOut = jmax(0.0f, cap);
+        return jmax(0.0f, R);
+    };
+    const float R = computeR(-1, 0.0f, nullptr, nullptr);
+    mJamR = R;
+    {   // for the slider preview: what R could reach if WE volunteered
+        float cap = 0.0f, dme = 0.0f;
+        computeR(0, 1.0e6f, &cap, &dme);
+        mJamVolCap = cap; mJamVolDme = dme;
+    }
+    std::map<String, float> shareByName;
+    for (auto & q : people) shareByName[q.name] = q.volMs > 0.0f ? T * 0.5f + q.volMs : T * 0.5f - R;
+    const float myShare = shareByName[myName];
+
+    const float prevSelf = mJamSelfMs;
+    // you hear yourself after 2 x your share - or, if your own connection is slower than T
+    // (you're left behind), after your own delay, so you stay in time with what you hear
+    mJamSelfMs = jmax(2.0f * myShare, mJamMyNeedMs > T ? mJamMyNeedMs : 0.0f, selfMin);
+    const bool tChanged = std::abs(mJamSelfMs - prevSelf) >= 0.5f || std::abs(R - mJamRPrev) >= 0.5f;
+    mJamRPrev = R;
 
     bool anyCapped = false;
     for (auto & p : paths) {
@@ -233,15 +318,16 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
         if (getRemotePeerAutoresizeBufferMode(p.index, initDone) != AutoNetBufferModeOff)
             setRemotePeerAutoresizeBufferMode(p.index, AutoNetBufferModeOff);   // or auto would undo the padding
 
-        // what you hear from them: padded up to T
-        const float targetBuf = jmax(o.bufferMs, blockMs) + jmax(0.0f, T - p.inBase);
+        // what you hear from them: padded up to your share + their share
+        const float pairT = myShare + shareByName[p.name];
+        const float targetBuf = jmax(o.bufferMs, blockMs) + jmax(0.0f, pairT - p.inBase);
         if (force || tChanged || std::abs(getRemotePeerBufferTime(p.index) - targetBuf) >= changeMs)
             setRemotePeerBufferTime(p.index, targetBuf);
 
         // what they hear from you: no extra delay if they're in Jamulus Mode (they pad), else Send Delay
         float sd = 0.0f;
         if (p.jamNeed <= 0.0f) {
-            sd = T - p.outBase;
+            sd = pairT - p.outBase;
             if (sd > maxSendDelayMs) { sd = maxSendDelayMs; anyCapped = true; }
             sd = jmax(0.0f, sd);
         }
@@ -252,8 +338,7 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
     // you hear yourself (and your metronome / file playback) after T too - or, if
     // your own connection is slower than T (you're the one left behind), after your
     // own delay, so you stay in time with what you hear
-    const float selfMs = jmax(T, mJamMyNeedMs);
-    const float monMs = jmax(0.0f, selfMs - 2.0f * blockMs);
+    const float monMs = jmax(0.0f, mJamSelfMs - 2.0f * blockMs);
     SonoAudio::DelayParams cur;
     getInputMonitorDelayParams(0, cur);
     if (force || !cur.enabled || std::abs(cur.delayTimeMs - monMs) >= 0.5f) {
@@ -315,7 +400,9 @@ void SonobusAudioProcessor::stopJamulusMode()
     mJamSelNote.clear();
     mJamEffSel = JamSelection();
     mJamVotes.clearQuick();
-    { const ScopedLock tl (mTwIdentityLock); mJamNeedForSend = 0.0f; mJamSel = JamSelection(); }
+    mJamSelfMs = 0.0f; mJamR = 0.0f; mJamRPrev = 0.0f; mJamVolCap = 0.0f; mJamVolDme = 0.0f;
+    { const ScopedLock tl (mTwIdentityLock); mJamNeedForSend = 0.0f; mJamSel = JamSelection();
+      mJamVolunteerMs = 0.0f; mJamMyPaths = var(); mJamMySelfMin = 0.0f; }
     sendRemotePeerInfoUpdate(-1);   // tell the others we're out of Jamulus Mode
     mState.state.removeProperty(jamMarkerKey, nullptr);
 }
@@ -348,6 +435,30 @@ Array<SonobusAudioProcessor::JamCandidate> SonobusAudioProcessor::getJamulusCand
         if (need > 0.0f) list.add({ getRemotePeerUserName(i), need, false });
     }
     return list;
+}
+
+void SonobusAudioProcessor::setJamulusVolunteerMs (float extraMs)
+{
+    { const ScopedLock tl (mTwIdentityLock); mJamVolunteerMs = jlimit(0.0f, 500.0f, std::round(extraMs)); }
+    sendRemotePeerInfoUpdate(-1);              // tell the others
+    if (mJamActive) applyJamulusMode(false, nullptr);
+}
+
+SonobusAudioProcessor::JamVolunteerPreview SonobusAudioProcessor::previewJamulusVolunteer (float X) const
+{
+    JamVolunteerPreview pv;
+    if (!mJamActive || mJamTargetMs <= 0.0f) return pv;
+    const float T = mJamTargetMs;
+    // R if we volunteer X: at most the cap the others allow, at most X, and we can't get
+    // below our own real connection to the non-volunteers (X + T - Dme)
+    const float R = jmax(0.0f, jmin(mJamVolCap, X, X + T - mJamVolDme));
+    pv.valid = true;
+    pv.T = T;
+    pv.maxUsefulMs = std::ceil(jmax(0.0f, mJamVolCap + jmax(0.0f, mJamVolDme - T)));
+    pv.selfMs   = T + 2.0f * X;        // 2 x (T/2 + X)
+    pv.othersMs = T - 2.0f * R;        // 2 x (T/2 - R)
+    pv.crossMs  = T + X - R;           // (T/2 + X) + (T/2 - R)
+    return pv;
 }
 
 void SonobusAudioProcessor::saveJamulusMarker()

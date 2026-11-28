@@ -3004,7 +3004,7 @@ void SonobusAudioProcessorEditor::updateJamulusButton()
     const auto sel = processor.getJamulusEffectiveSelection();   // what the group uses (after votes)
     const auto myVote = processor.getJamulusSelection();
     // a "*" shows the delay isn't automatic (set by a person or a custom number, with enough votes)
-    mJamulusButton->setButtonText(on ? (TRANS("JAM ") + String((int) processor.getJamulusModeTargetMs()) + "ms"
+    mJamulusButton->setButtonText(on ? (TRANS("JAM ") + String((int) std::lround(processor.getJamulusSelfMs())) + "ms"
                                         + (sel.mode != SonobusAudioProcessor::JamSelAuto ? "*" : ""))
                                      : TRANS("JAMULUS"));
     if (mJamulusMenuButton && mJamulusMenuButton->isVisible() != on) {
@@ -3021,8 +3021,15 @@ void SonobusAudioProcessorEditor::updateJamulusButton()
         if (myVote.mode != SonobusAudioProcessor::JamSelAuto
             && !(myVote.mode == sel.mode && myVote.who == sel.who && roundToInt(myVote.ms) == roundToInt(sel.ms)))
             setby << TRANS("Your vote is waiting for someone else to agree. ");
-        mJamulusButton->setTooltip(TRANS("Jamulus Mode is on: everyone, including you, is heard about ") + String((int) processor.getJamulusModeTargetMs())
-                                   + TRANS(" ms after playing.") + (shared > 0 ? " " + String(shared) + TRANS(" other SonobusTW user(s) in Jamulus Mode share this delay.") : String())
+        String volText;
+        if (processor.getJamulusVolunteerMs() > 0.0f)
+            volText << TRANS("You're volunteering ") << (int) processor.getJamulusVolunteerMs() << TRANS(" ms extra, so you hear yourself after ")
+                    << (int) std::lround(processor.getJamulusSelfMs()) << " ms. ";
+        else if (processor.getJamulusOthersReductionMs() > 0.5f)
+            volText << TRANS("Someone is volunteering extra delay, so you have ") << (int) std::lround(2.0f * processor.getJamulusOthersReductionMs()) << TRANS(" ms less. ");
+        mJamulusButton->setTooltip(TRANS("Jamulus Mode is on: you hear yourself ") + String((int) std::lround(processor.getJamulusSelfMs()))
+                                   + TRANS(" ms after playing (shared delay ") + String((int) processor.getJamulusModeTargetMs()) + " ms). " + volText
+                                   + TRANS("Others hear you consistently.") + (shared > 0 ? " " + String(shared) + TRANS(" other SonobusTW user(s) in Jamulus Mode share this delay.") : String())
                                    + " " + setby + TRANS("Click to turn it off; use the arrow next to it to choose who sets the delay."));
     } else {
         mJamulusButton->setTooltip(TRANS("Jamulus Mode: you hear everyone, including yourself, with the same delay, and everyone hears you with that delay too - like playing through a Jamulus server. If others in the room also turn it on (SonobusTW), you all share one delay automatically. Turn off your audio interface's direct monitoring while it's on."));
@@ -3090,6 +3097,10 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
     }
     menu.addItem(2, TRANS("Custom... (propose a number)"), true, false);
     menu.addSeparator();
+    const float myVol = processor.getJamulusVolunteerMs();
+    menu.addItem(4, TRANS("Take extra delay so others have less...") + (myVol > 0.0f ? " (" + TRANS("now ") + String((int) myVol) + " ms)" : String()),
+                 true, myVol > 0.0f);
+    menu.addSeparator();
     menu.addItem(3, TRANS("A choice other than Automatic is used when at least ") + String(needed) + TRANS(" people in Jamulus Mode vote for it."), false, false);
 
     Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
@@ -3098,10 +3109,98 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
         auto & proc = safeThis->processor;
         if (result == 1) proc.setJamulusSelection(SonobusAudioProcessor::JamSelAuto, {}, 0.0f);
         else if (result == 2) { safeThis->askJamulusCustomDelay(); return; }
+        else if (result == 4) { safeThis->showJamulusVolunteerDialog(); return; }
         else if (result >= 100 && result < 200 && result - 100 < cands.size()) proc.setJamulusSelection(SonobusAudioProcessor::JamSelPerson, cands[result - 100].name, 0.0f);
         else if (result >= 200 && result - 200 < customs.size()) proc.setJamulusSelection(SonobusAudioProcessor::JamSelCustom, {}, customs[result - 200]);
         safeThis->updateJamulusButton();
     });
+}
+
+namespace {
+    // slider + Max button + live preview, shown inside the volunteer dialog
+    class JamVolunteerPanel : public Component
+    {
+    public:
+        JamVolunteerPanel (SonobusAudioProcessor & p, int maxMs, int current) : proc(p)
+        {
+            slider.setSliderStyle(Slider::LinearHorizontal);
+            slider.setTextBoxStyle(Slider::TextBoxRight, false, 60, 22);
+            slider.setRange(0.0, (double) jmax(1, maxMs), 1.0);
+            slider.setTextValueSuffix(" ms");
+            slider.setValue((double) jlimit(0, jmax(1, maxMs), current), dontSendNotification);
+            slider.onValueChange = [this] { updatePreview(); };
+            addAndMakeVisible(slider);
+            maxButton.setButtonText(TRANS("Max"));
+            maxButton.onClick = [this, maxMs] { slider.setValue((double) maxMs); };
+            addAndMakeVisible(maxButton);
+            preview.setJustificationType(Justification::topLeft);
+            preview.setFont(Font(14.0f));
+            addAndMakeVisible(preview);
+            setSize(380, 130);
+            updatePreview();
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            auto top = r.removeFromTop(30);
+            maxButton.setBounds(top.removeFromRight(56).reduced(2));
+            slider.setBounds(top);
+            r.removeFromTop(6);
+            preview.setBounds(r);
+        }
+        void updatePreview()
+        {
+            const auto pv = proc.previewJamulusVolunteer((float) slider.getValue());
+            const auto now = proc.previewJamulusVolunteer(0.0f);
+            if (!pv.valid) { preview.setText({}, dontSendNotification); return; }
+            String t;
+            t << TRANS("You'd hear yourself after ") << (int) std::lround(pv.selfMs) << " ms.\n"
+              << TRANS("The others would hear each other and themselves after ") << (int) std::lround(pv.othersMs) << " ms"
+              << " (" << TRANS("without you volunteering: ") << (int) std::lround(now.othersMs) << " ms).\n"
+              << TRANS("You and they would hear each other after ") << (int) std::lround(pv.crossMs) << " ms.";
+            preview.setText(t, dontSendNotification);
+        }
+        int getValue() const { return (int) slider.getValue(); }
+    private:
+        SonobusAudioProcessor & proc;
+        Slider slider;
+        TextButton maxButton;
+        Label preview;
+    };
+}
+
+void SonobusAudioProcessorEditor::showJamulusVolunteerDialog()
+{
+    if (!processor.isJamulusModeActive()) return;
+    const auto pv = processor.previewJamulusVolunteer(0.0f);
+    const int current = (int) processor.getJamulusVolunteerMs();
+    const int maxMs = jmax((int) pv.maxUsefulMs, current);
+
+    if (!pv.valid || maxMs <= 0) {
+        AlertWindow::showMessageBoxAsync(AlertWindow::InfoIcon, TRANS("Take extra delay"),
+            TRANS("Volunteering wouldn't help anyone right now: the others are already at their fastest possible delay with each other."),
+            {}, this);
+        return;
+    }
+
+    auto panel = std::make_shared<JamVolunteerPanel>(processor, maxMs, current > 0 ? current : maxMs);
+    auto * aw = new AlertWindow(TRANS("Take extra delay so others have less"),
+                                TRANS("Each 1 ms you take lets the others hear each other (and themselves) 2 ms sooner. "
+                                      "You'd hear yourself later, but you and the others still hear each other the same as before. ")
+                                + TRANS("Most useful amount right now: ") + String((int) pv.maxUsefulMs) + " ms.",
+                                MessageBoxIconType::NoIcon, this);
+    aw->addCustomComponent(panel.get());
+    aw->addButton(TRANS("Use it"), 1, KeyPress(KeyPress::returnKey));
+    if (current > 0) aw->addButton(TRANS("Stop volunteering"), 2);
+    aw->addButton(TRANS("Cancel"), 0, KeyPress(KeyPress::escapeKey));
+
+    Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+    aw->enterModalState(true, ModalCallbackFunction::create([safeThis, panel] (int result) {
+        if (safeThis == nullptr) return;
+        if (result == 1) safeThis->processor.setJamulusVolunteerMs((float) panel->getValue());
+        else if (result == 2) safeThis->processor.setJamulusVolunteerMs(0.0f);
+        safeThis->updateJamulusButton();
+    }), true);   // the window deletes itself after this callback
 }
 
 void SonobusAudioProcessorEditor::askJamulusCustomDelay()

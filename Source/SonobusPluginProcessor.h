@@ -356,6 +356,18 @@ public:
     struct JamVoteInfo { int mode = 0; String who; float ms = 0.0f; StringArray voters; int64 latest = 0; };
     Array<JamVoteInfo> getJamulusVotes() const { return mJamVotes; }       // non-automatic proposals
     static constexpr int jamVotesNeeded = 2;
+
+    // Volunteering: take X ms extra so the others can have less. Everyone in Jamulus Mode
+    // has a "share" of the delay; you hear someone after your share + theirs, yourself
+    // after twice yours. A volunteer's share grows by X; everyone else's shrinks by R
+    // (at most the smallest volunteer amount, and never below their own connections).
+    void setJamulusVolunteerMs (float extraMs);
+    float getJamulusVolunteerMs() const { return mJamVolunteerMs; }
+    struct JamVolunteerPreview { bool valid = false; float maxUsefulMs = 0.0f; float selfMs = 0.0f; float othersMs = 0.0f; float crossMs = 0.0f; float T = 0.0f; };
+    JamVolunteerPreview previewJamulusVolunteer (float extraMs) const;   // what volunteering extraMs would do
+    float getJamulusSelfMs() const { return mJamSelfMs; }        // when you hear yourself now
+    float getJamulusOthersReductionMs() const { return mJamR; }  // how much the non-volunteers' share is reduced
+    bool getRemotePeerJamVolunteerInfo(int index, var & paths, float & selfMin, float & volMs) const;
     bool getRemotePeerJamSelection(int index, JamSelection & sel) const;
     // people the delay could be set by: you + everyone in Jamulus Mode, with the delay each needs
     struct JamCandidate { String name; float needMs = 0.0f; bool isMe = false; };
@@ -948,6 +960,14 @@ private:
     float mJamNeedForSend = 0.0f;   // what we tell others (0 = off); guarded by mTwIdentityLock
     JamSelection mJamSel;           // YOUR "delay set by" vote (also sent to others)
     JamSelection mJamEffSel;        // what the group uses after counting votes
+    float mJamVolunteerMs = 0.0f;   // extra delay WE volunteer (0 = not volunteering); sent to others
+    var   mJamMyPaths;              // { name: ms } our connection to each person; sent to others
+    float mJamMySelfMin = 0.0f;     // least delay we can hear ourselves with; sent to others
+    float mJamSelfMs = 0.0f;        // when we hear ourselves (2 x our share)
+    float mJamR = 0.0f;             // current reduction of the non-volunteers' share
+    // for the slider preview: what R could reach if WE volunteered (cap), and our slowest path to non-volunteers
+    float mJamVolCap = 0.0f, mJamVolDme = 0.0f;
+    float mJamRPrev = 0.0f;
     Array<JamVoteInfo> mJamVotes;   // current proposals with their voters
     String mJamSelNote;
     float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)

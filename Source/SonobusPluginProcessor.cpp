@@ -373,6 +373,10 @@ struct SonobusAudioProcessor::RemotePeer {
     String remoteJamSelWho;
     float  remoteJamSelMs = 0.0f;
     int64  remoteJamSelVer = 0;
+    // SonobusTW Jamulus Mode volunteer info
+    var    remoteJamPaths;            // { name: ms } their measured connection to each person
+    float  remoteJamSelfMin = 0.0f;   // the least delay they can hear themselves with
+    float  remoteJamVolMs = 0.0f;     // extra delay they volunteer to take (0 = not volunteering)
     bool hasRemoteInfo = false;
     bool blockedUs = false;
 
@@ -3182,6 +3186,11 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
     if (infodata.hasProperty("twjam")) {
         peer->remoteTwJamNeedMs = jlimit(0.0f, 2000.0f, (float) (double) infodata.getProperty("twjam", 0.0));
     }
+    if (infodata.hasProperty("twjp")) {
+        peer->remoteJamPaths   = infodata.getProperty("twjp", var());
+        peer->remoteJamSelfMin = jlimit(0.0f, 2000.0f, (float) (double) infodata.getProperty("twsm", 0.0));
+        peer->remoteJamVolMs   = jlimit(0.0f, 500.0f, (float) (double) infodata.getProperty("twvx", 0.0));
+    }
     if (infodata.hasProperty("twjsv")) {
         peer->remoteJamSelVer  = (int64) infodata.getProperty("twjsv", 0);
         peer->remoteJamSelMode = jlimit(0, 2, (int) infodata.getProperty("twjsm", 0));
@@ -3234,6 +3243,9 @@ void SonobusAudioProcessor::sendRemotePeerInfoUpdate(int index, RemotePeer * top
             info->setProperty("twjsw", mJamSel.who);
             info->setProperty("twjsms", mJamSel.ms);
             info->setProperty("twjsv", mJamSel.version);
+            info->setProperty("twjp", mJamMyPaths);       // our connection to each person
+            info->setProperty("twsm", mJamMySelfMin);
+            info->setProperty("twvx", mJamVolunteerMs);
         }
     }
 
@@ -9022,6 +9034,15 @@ void SonobusAudioProcessor::updateTwIdentityCache()
     const ScopedLock tl (mTwIdentityLock);
     mTwCountryCache = cc;
     mTwInstrumentCache = inst;
+}
+
+bool SonobusAudioProcessor::getRemotePeerJamVolunteerInfo(int index, var & paths, float & selfMin, float & volMs) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return false;
+    auto * r = mRemotePeers.getUnchecked(index);
+    paths = r->remoteJamPaths; selfMin = r->remoteJamSelfMin; volMs = r->remoteJamVolMs;
+    return true;
 }
 
 bool SonobusAudioProcessor::getRemotePeerJamSelection(int index, JamSelection & sel) const

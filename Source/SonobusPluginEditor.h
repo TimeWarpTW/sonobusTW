@@ -320,6 +320,7 @@ private:
     std::unique_ptr<TextButton> mJamulusMenuButton;   // "delay set by" menu
     void showJamulusMenu();
     void askJamulusCustomDelay();
+    void showJamulusVolunteerDialog();
     void toggleJamulusMode();
     void updateJamulusButton();
     double mJamRemeasureAtMs = 0.0;       // next Jamulus Mode re-check
