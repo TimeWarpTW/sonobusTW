@@ -44,6 +44,11 @@ c) Git for Windows (recommended - gives the app its correct version
    - https://git-scm.com/download/win -> run the installer,
      the default choices are fine.
 
+d) Inno Setup 6 (makes the one-click installer, SonobusTW-...-Setup.exe)
+   - https://jrsoftware.org/isdl.php -> download and run "innosetup-6...exe",
+     the default choices are fine.
+   (Without it you still get the app as a ZIP, just no Setup.exe.)
+
 Restart the PC after installing (so Windows picks up the new tools).
 
 
@@ -74,16 +79,16 @@ STEP 4 - Build
 --------------
 Double-click:   C:\SonobusTW\sonobus\build-windows.bat
 
-A black window opens and shows progress in 3 steps. The first build
+A black window opens and shows progress in 4 steps. The first build
 takes about 10-30 minutes; later builds are much faster.
 When it says DONE, a folder opens with:
 
-    SonobusTW-1.7.2-TW<number>-Windows.zip   <- the app to share/install
-    SonobusTW-1.7.2-TW<number>-Windows\SonobusTW.exe
+    SonobusTW-1.7.2-TW<number>-Setup.exe     <- THE INSTALLER: double-click
+                                                to install, share this one
+    SonobusTW-1.7.2-TW<number>-Windows.zip   <- portable version (no install)
 
-Double-click SonobusTW.exe to try it. The first time Windows may say
+Double-click the Setup.exe to install and try it. Windows may say
 "Windows protected your PC": click "More info", then "Run anyway".
-Allow network access when Windows Firewall asks.
 
 
 IF SOMETHING GOES WRONG
@@ -109,5 +114,5 @@ the folder C:\SonobusTW\sonobus. Then paste this:
    PeekClient, SessionsView, IdentityPicker, CountryFlags, Instruments,
    SonobusTWJamulus), explain in plain language, and git commit each fix.
 
-Then copy the finished ZIP back to the Mac (USB stick, cloud drive...)
+Then copy the finished Setup.exe (and ZIP) back to the Mac (USB stick, cloud drive...)
 so it can be kept with the other releases.

@@ -5,3 +5,4 @@
 # SonobusTW: Windows files keep Windows line endings
 /build-windows.bat text eol=crlf
 windows-tw/*.txt text eol=crlf
+windows-tw/*.iss text eol=crlf

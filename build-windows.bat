@@ -2,7 +2,8 @@
 rem ===========================================================================
 rem  SonobusTW - one-click Windows build
 rem  Double-click this file (it lives in the "sonobus" folder).
-rem  Result: dist-win\SonobusTW-<version>-Windows.zip  (SonobusTW.exe + READ ME)
+rem  Result: dist-win\SonobusTW-<version>-Setup.exe   (installer - needs Inno Setup 6)
+rem          dist-win\SonobusTW-<version>-Windows.zip (portable: SonobusTW.exe + READ ME)
 rem  See WINDOWS-BUILD.txt for what to install first.
 rem ===========================================================================
 setlocal EnableExtensions
@@ -29,7 +30,7 @@ if exist "..\asiosdk\common\asio.h" (
 )
 echo.
 
-echo --- Step 1 of 3: preparing the build (first time takes a few minutes) ---
+echo --- Step 1 of 4: preparing the build (first time takes a few minutes) ---
 cmake -S . -B build-win -G "Visual Studio 17 2022" -A x64
 if errorlevel 1 (
   echo.
@@ -39,7 +40,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo --- Step 2 of 3: building SonobusTW (10-30 minutes the first time) ---
+echo --- Step 2 of 4: building SonobusTW (10-30 minutes the first time) ---
 cmake --build build-win --config Release --target SonoBus_Standalone --parallel
 if errorlevel 1 (
   echo.
@@ -54,7 +55,7 @@ if not exist "%EXE%" (
 )
 
 echo.
-echo --- Step 3 of 3: packing the ZIP ---
+echo --- Step 3 of 4: packing the ZIP ---
 set "TWVER="
 if exist "build-win\tw-version-string.txt" set /p TWVER=<"build-win\tw-version-string.txt"
 if "%TWVER%"=="" set "TWVER=unknown"
@@ -73,9 +74,33 @@ if errorlevel 1 (
 )
 
 echo.
+echo --- Step 4 of 4: making the installer (SonobusTW-%TWVER%-Setup.exe) ---
+set "ISCC="
+if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+if exist "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
+set "SETUPEXE="
+if not defined ISCC (
+  echo [NOTE] Inno Setup 6 is not installed, so no installer was made.
+  echo        Install it from https://jrsoftware.org/isdl.php and run this again.
+  goto done
+)
+rem the app icon that the build made, for the installer's own icon
+set "ICONARG="
+for /r "build-win" %%I in (icon.ico) do if exist "%%I" set ICONARG="/DIconFile=%%I"
+"%ISCC%" /Q "/DAppVersion=%TWVER%" "/DSourceDir=%CD%\%OUTDIR%" "/DOutDir=%CD%\dist-win" %ICONARG% "windows-tw\SonobusTW.iss"
+if errorlevel 1 (
+  echo [PROBLEM] Making the installer failed - the ZIP above still works.
+  goto done
+)
+set "SETUPEXE=%CD%\dist-win\SonobusTW-%TWVER%-Setup.exe"
+
+:done
+echo.
 echo === DONE ===
-echo   App:  %CD%\%OUTDIR%\SonobusTW.exe
-echo   ZIP:  %CD%\dist-win\%OUTNAME%.zip
+if defined SETUPEXE echo   Installer:  %SETUPEXE%
+echo   ZIP:        %CD%\dist-win\%OUTNAME%.zip
+echo   App:        %CD%\%OUTDIR%\SonobusTW.exe
 echo.
 explorer "dist-win"
 pause

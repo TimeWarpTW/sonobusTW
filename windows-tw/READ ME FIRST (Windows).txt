@@ -56,20 +56,24 @@ Version: see Settings > Options inside the app (it also appears in the
 ZIP file name). Works on 64-bit Windows 10 and 11.
 
 INSTALLING
-1. Unzip the ZIP file and move "SonobusTW.exe" anywhere you like
-   (for example a "SonobusTW" folder in Documents). There is no installer:
-   double-click SonobusTW.exe to run it. You can right-click it and choose
-   "Pin to Start" or "Send to > Desktop (create shortcut)".
+1. Double-click "SonobusTW-<version>-Setup.exe".
+   Windows may say "Windows protected your PC", because SonobusTW was
+   built at home and isn't signed with a paid certificate: click
+   "More info", then "Run anyway". Click "Yes" when Windows asks to allow
+   changes (it installs into Program Files).
 
-2. The first time, Windows may say "Windows protected your PC", because
-   the app was built at home and isn't signed with a paid certificate.
-   Click "More info", then "Run anyway". You only need to do this once.
+2. Click Next / Install. The installer puts SonobusTW in your Start menu
+   (and on the desktop if you tick that box), allows it through Windows
+   Firewall, and offers to start it at the end.
+   Installing a newer SonobusTW the same way updates it.
+   To remove it: Settings > Apps > SonobusTW > Uninstall
+   (your SonobusTW settings are kept).
 
-3. If Windows Firewall asks whether SonobusTW may communicate on networks,
-   allow it (at least on Private networks). SonobusTW needs this to
-   connect to other people.
+   (Portable alternative: the "...-Windows.zip" contains just
+   SonobusTW.exe. Unzip it anywhere and double-click it - no install.
+   Then allow it when Windows Firewall asks.)
 
-4. Allow microphone access if Windows asks
+3. Allow microphone access if Windows asks
    (Settings > Privacy & security > Microphone > let desktop apps access
    your microphone).
 
