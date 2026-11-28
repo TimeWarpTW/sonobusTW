@@ -4123,7 +4123,7 @@ void SonobusAudioProcessorEditor::componentVisibilityChanged (Component& compone
 void SonobusAudioProcessorEditor::componentMovedOrResized (Component& component, bool wasmoved, bool wasresized)
 {
     if (&component == mChatView.get()) {
-        if (mChatView->isVisible()) {
+        if (mChatView->isVisible() && !mIgnoreResize && mTwResizeDepth == 0) {   // SonobusTW: only when you resize it
             processor.setLastChatWidth(mChatView->getWidth());
             if (!mIgnoreResize) {
                 resized();
@@ -5262,6 +5262,27 @@ void SonobusAudioProcessorEditor::paint (Graphics& g)
 
 void SonobusAudioProcessorEditor::resized()
 {
+    // SonobusTW: lay out with your chosen chat width; if the open chat then covers the
+    // Soundboard / Chat buttons, lay out once more with the chat just that much narrower
+    // (never below 200 px). Your chosen width is kept for when there's room again.
+    if (mTwResizeDepth > 0) { resizedLayout(); return; }
+    ++mTwResizeDepth;
+    mTwChatShrink = 0;
+    resizedLayout();
+    if (mChatView && mChatView->isVisible() && !mChatOverlay && mChatButton && mSoundboardButton) {
+        auto rightEdge = [this] (Component * c) { return getLocalArea(c, c->getLocalBounds()).getRight(); };
+        const int need = jmax(rightEdge(mChatButton.get()), rightEdge(mSoundboardButton.get())) + 6 - getLocalArea(mChatView.get(), mChatView->getLocalBounds()).getX();
+        const int room = jmax(0, processor.getLastChatWidth() - 200);
+        if (need > 0 && room > 0) {
+            mTwChatShrink = jmin(need, room);
+            resizedLayout();
+        }
+    }
+    --mTwResizeDepth;
+}
+
+void SonobusAudioProcessorEditor::resizedLayout()
+{
     // This is generally where you'll want to lay out the positions of any
     // subcomponents in your editor..
 
@@ -5317,7 +5338,7 @@ void SonobusAudioProcessorEditor::resized()
         mMenuBar->setBounds(menuBounds);
     }
 
-    int chatwidth = processor.getLastChatWidth();
+    int chatwidth = processor.getLastChatWidth() - mTwChatShrink;
 
     mChatOverlay = mainBounds.getWidth() - chatwidth < 340;
 
@@ -5582,7 +5603,11 @@ void SonobusAudioProcessorEditor::updateLayout()
     inputMainBox.items.add(FlexItem(4, 6).withMargin(0).withFlex(0));
     inputMainBox.items.add(FlexItem(inmeterwidth, minitemheight, inMeterBox).withMargin(0).withFlex(0));
     inputMainBox.items.add(FlexItem(4, 6).withMargin(0).withFlex(0));
-    inputMainBox.items.add(FlexItem(jmax(minSliderWidth, 2*mutew + 16), minitemheight + minitemheight +4, inputRightBox).withMargin(0).withFlex(1)) ; //.withMaxWidth(isNarrow ? 160 : 120));
+    // SonobusTW: the button row under Monitor (SOLO, JAMULUS, FWL Leader, sessions, soundboard, chat)
+    // gets the width it needs, so it doesn't spill under the chat panel
+    const int twRowW = mutew + 3 + (jamOffArmed ? 170 : mutew + 26) + (mJamulusMenuButton->isVisible() ? 20 : 0) + 3
+                       + (processor.isLeaderModeActive() ? 110 : mutew + 40) + 2 + 3 + 3 * (toolwidth + 7);
+    inputMainBox.items.add(FlexItem(jmax(minSliderWidth, 2*mutew + 16, twRowW), minitemheight + minitemheight +4, inputRightBox).withMargin(0).withFlex(1)) ; //.withMaxWidth(isNarrow ? 160 : 120));
 
     int minmainw = jmax(minPannerWidth, 2*mutew + 8) + inmeterwidth + jmax(minPannerWidth, 2*mutew + 8);
     

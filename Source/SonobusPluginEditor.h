@@ -65,6 +65,7 @@ public:
     //==============================================================================
     void paint (Graphics&) override;
     void resized() override;
+    void resizedLayout();       // the actual layout (resized() may run it twice to fit the chat)
 
     void mouseDown (const MouseEvent& event)  override;
     void mouseUp (const MouseEvent& event)  override;
@@ -535,6 +536,8 @@ private:
     std::unique_ptr<ComponentBoundsConstrainer> mChatSizeConstrainer;
     std::unique_ptr<ResizableEdgeComponent> mChatEdgeResizer;
     std::unique_ptr<SonoDrawableButton> mChatButton;
+    int mTwChatShrink = 0;      // SonobusTW: chat made this much narrower so it doesn't cover the top-right buttons
+    int mTwResizeDepth = 0;
     bool mAboutToShowChat = false;
     bool mChatShowDidResize = false;
     bool mChatWasVisible = false;
