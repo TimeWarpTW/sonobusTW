@@ -318,6 +318,7 @@ private:
     // SonobusTW Jamulus Mode
     std::unique_ptr<TextButton> mJamulusButton;
     std::unique_ptr<TextButton> mJamulusMenuButton;   // "delay set by" menu
+    std::unique_ptr<Component> mJamVolunteerMark;     // red * on the JAM button while you take extra delay
     void showJamulusMenu();
     void askJamulusCustomDelay();
     void showJamulusVolunteerDialog();

@@ -273,6 +273,24 @@ void SonobusAudioProcessorEditor::configEditor(TextEditor *editor, bool passwd)
 
 
 //==============================================================================
+namespace {
+    // a red "*" in the top-right corner of its parent (the JAM button); clicks go through
+    class JamVolunteerMark : public Component
+    {
+    public:
+        JamVolunteerMark() { setInterceptsMouseClicks(false, false); setVisible(false); }
+        void parentSizeChanged() override { place(); }
+        void parentHierarchyChanged() override { place(); }
+        void place() { if (auto * p = getParentComponent()) setBounds(p->getWidth() - 13, 0, 13, 13); }
+        void paint (Graphics & g) override
+        {
+            g.setColour(Colour(0xffff3b30));
+            g.setFont(Font(17.0f, Font::bold));
+            g.drawText("*", getLocalBounds().translated(0, 2), Justification::centred, false);
+        }
+    };
+}
+
 SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor& p)
     : AudioProcessorEditor (&p), processor (p),  sonoLookAndFeel(p.getUseUniversalFont()), sonoSliderLNF(13), smallLNF(14), teensyLNF(11), panSliderLNF(12)
 {
@@ -480,8 +498,10 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mJamulusMenuButton = std::make_unique<TextButton>(CharPointer_UTF8("\xe2\x96\xbe"));   // small down arrow
     mJamulusMenuButton->setTitle(TRANS("Jamulus Mode delay set by"));
     mJamulusMenuButton->setLookAndFeel(&smallLNF);
-    mJamulusMenuButton->setTooltip(TRANS("Choose who sets the shared Jamulus Mode delay: automatic (slowest connection), a person, or a number you type."));
+    mJamulusMenuButton->setTooltip(TRANS("Jamulus Mode choices: who is the server, or everyone equal - and taking extra delay so others have less."));
     mJamulusMenuButton->onClick = [this]() { showJamulusMenu(); };
+    mJamVolunteerMark = std::make_unique<JamVolunteerMark>();
+    mJamulusButton->addChildComponent(mJamVolunteerMark.get());
 
 
     mMonDelayButton = std::make_unique<TextButton>("mondel");
@@ -3007,6 +3027,11 @@ void SonobusAudioProcessorEditor::updateJamulusButton()
     mJamulusButton->setButtonText(on ? (TRANS("JAM ") + String((int) std::lround(processor.getJamulusSelfMs())) + "ms"
                                         + (sel.mode != SonobusAudioProcessor::JamSelAuto ? "*" : ""))
                                      : TRANS("JAMULUS"));
+    if (mJamVolunteerMark) {
+        // red * while you're taking extra delay so others have less
+        const bool vol = on && processor.getJamulusCanVolunteer() && processor.getJamulusVolunteerMs() > 0.0f;
+        if (mJamVolunteerMark->isVisible() != vol) mJamVolunteerMark->setVisible(vol);
+    }
     if (mJamulusMenuButton && mJamulusMenuButton->isVisible() != on) {
         mJamulusMenuButton->setVisible(on);
         updateLayout();   // rebuild the toolbar so the arrow gets its place
