@@ -39,6 +39,10 @@ public:
             float remoteJitterMs = -1.0f;   // their jitter buffer for audio from us
         };
         Array<Person> people;
+
+        // message mode only: true once the message went out to someone who
+        // was answering our pings (so it very likely arrived)
+        bool messageSent = false;
     };
 
     PeekClient();
@@ -53,14 +57,33 @@ public:
                     bool callOnMessageThread = true,
                     bool groupIsPublic = true);
 
+    // Message mode: joins the group the same way, but only reaches the one
+    // person named toUser, sends them a private SonoBus chat message, then leaves.
+    // The message shows up in their chat as a private message from peekName.
+    bool startMessage (const String & serverHost, int serverPort,
+                       const String & peekName, const String & groupName,
+                       const String & toUser, const String & messageText,
+                       std::function<void(const Result &)> onDone,
+                       bool callOnMessageThread = true,
+                       bool groupIsPublic = true);
+
     bool isBusy() const { return busy.load(); }
 
     // Blocking helper for command line testing: runs one peek and returns its result.
     static Result peekAndWait (const String & serverHost, int serverPort,
                                const String & peekName, const String & groupName,
                                bool groupIsPublic = true, int timeoutMs = 15000);
+    static Result messageAndWait (const String & serverHost, int serverPort,
+                                  const String & peekName, const String & groupName,
+                                  const String & toUser, const String & messageText,
+                                  bool groupIsPublic = true, int timeoutMs = 20000);
 
 private:
+    bool startJob (const String & serverHost, int serverPort,
+                   const String & peekName, const String & groupName,
+                   std::function<void(const Result &)> onDone,
+                   bool callOnMessageThread, bool groupIsPublic,
+                   bool isMessage, const String & toUser, const String & messageText);
     void run() override;
 
     static int32_t sendFunction (void * user, const char * data, int32_t size, void * addr);
@@ -71,6 +94,7 @@ private:
     void handlePeerInfo (const char * data, int size, const void * fromAddr);
     struct PeerContact;
     PeerContact * findContact (const void * fromAddr);
+    bool sendChatTo (const PeerContact & c);
     void finish (bool success, const String & error);
 
     // request (set before the thread starts)
@@ -81,6 +105,9 @@ private:
     std::function<void(const Result &)> callback;
     bool resultOnMessageThread = true;
     bool isPublic = true;   // the server refuses a "public" join of a private group
+    bool messageMode = false;
+    String msgTarget, msgText;
+    double msgSentAtMs = 0.0;
 
     // working state (peek thread only)
     std::unique_ptr<DatagramSocket> socket;

@@ -37,6 +37,12 @@ namespace {
     const char * const sbPeerInfoAddress = "/sb/pinfo";
     const int    maxNameAttempts  = 5;      // "Name", "Name 2", ... "Name 5"
 
+    // message mode: SonoBus's chat message, sent straight to one person:
+    // "/sb/chat" s:group s:from s:targets s:tags s:message (targets = their name -> private)
+    const char * const sbChatAddress = "/sb/chat";
+    const double msgMaxWaitMs   = 6000.0;   // give up if we can't reach them in this time
+    const double msgLingerMs    = 500.0;    // stay this long after sending, then leave
+
     aoo::net::iclient * asClient (void * p) { return static_cast<aoo::net::iclient*>(p); }
 
     // same rule SonoBus uses when a name is taken: add or bump a trailing number
@@ -71,6 +77,28 @@ bool PeekClient::startPeek (const String & serverHost, int serverPort,
                             bool callOnMessageThread,
                             bool groupIsPublic)
 {
+    return startJob(serverHost, serverPort, peekName, groupName, std::move(onDone),
+                    callOnMessageThread, groupIsPublic, false, {}, {});
+}
+
+bool PeekClient::startMessage (const String & serverHost, int serverPort,
+                               const String & peekName, const String & groupName,
+                               const String & toUser, const String & messageText,
+                               std::function<void(const Result &)> onDone,
+                               bool callOnMessageThread,
+                               bool groupIsPublic)
+{
+    if (toUser.trim().isEmpty() || messageText.trim().isEmpty()) return false;
+    return startJob(serverHost, serverPort, peekName, groupName, std::move(onDone),
+                    callOnMessageThread, groupIsPublic, true, toUser.trim(), messageText.trim());
+}
+
+bool PeekClient::startJob (const String & serverHost, int serverPort,
+                           const String & peekName, const String & groupName,
+                           std::function<void(const Result &)> onDone,
+                           bool callOnMessageThread, bool groupIsPublic,
+                           bool isMessage, const String & toUser, const String & messageText)
+{
     if (busy.load() || isThreadRunning()) {
         return false;
     }
@@ -84,6 +112,9 @@ bool PeekClient::startPeek (const String & serverHost, int serverPort,
     callback = std::move(onDone);
     resultOnMessageThread = callOnMessageThread;
     isPublic = groupIsPublic;
+    messageMode = isMessage;
+    msgTarget = toUser;
+    msgText = messageText;
 
     busy = true;
     startThread(Thread::Priority::low); // low priority: never competes with audio/network threads
@@ -103,6 +134,27 @@ PeekClient::Result PeekClient::peekAndWait (const String & serverHost, int serve
         out = r;
         done.signal();
     }, false, groupIsPublic); // deliver on the peek thread: the caller is blocking here
+    done.wait(timeoutMs);
+    return out;
+}
+
+PeekClient::Result PeekClient::messageAndWait (const String & serverHost, int serverPort,
+                                               const String & peekName, const String & groupName,
+                                               const String & toUser, const String & messageText,
+                                               bool groupIsPublic, int timeoutMs)
+{
+    PeekClient peeker;
+    Result out;
+    WaitableEvent done;
+
+    out.error = "timed out";
+    if (!peeker.startMessage(serverHost, serverPort, peekName, groupName, toUser, messageText, [&](const Result & r) {
+        out = r;
+        done.signal();
+    }, false, groupIsPublic)) {
+        out.error = "nothing to send";
+        return out;
+    }
     done.wait(timeoutMs);
     return out;
 }
@@ -222,6 +274,7 @@ void PeekClient::sendPings (double nowMs)
 {
     for (auto & kv : contacts) {
         auto & c = kv.second;
+        if (messageMode && kv.first != msgTarget) continue;   // message mode: only the one person
         if (c.addr.empty() || c.pingsSent >= pingsPerPerson) continue;
         if (c.pingsSent > 0 && nowMs - c.lastPingMs < pingIntervalMs) continue;
 
@@ -315,6 +368,29 @@ void PeekClient::handlePeerInfo (const char * data, int size, const void * fromA
     }
 }
 
+bool PeekClient::sendChatTo (const PeerContact & c)
+{
+    if (c.addr.empty()) return false;
+
+    char buf[AOO_MAXPACKETSIZE];
+    osc::OutboundPacketStream msg(buf, sizeof(buf));
+    try {
+        msg << osc::BeginMessage(sbChatAddress)
+            << group.toRawUTF8()
+            << currentName.toRawUTF8()   // who it's from (the name we logged in with)
+            << msgTarget.toRawUTF8()     // only them -> shows as a private message
+            << ""
+            << msgText.toRawUTF8()
+            << osc::EndMessage;
+    }
+    catch (...) {
+        return false;   // too long to fit in one packet
+    }
+
+    return ::sendto(socket->getRawSocketHandle(), msg.Data(), msg.Size(), 0,
+                    (const struct sockaddr *) c.addr.data(), (socklen_t) c.addr.size()) > 0;
+}
+
 void PeekClient::finish (bool success, const String & error)
 {
     if (stage == Stage::Done) return;
@@ -332,6 +408,7 @@ void PeekClient::run()
     retryConnectAtMs = 0.0;
     contacts.clear();
     currentName = baseName;
+    msgSentAtMs = 0.0;
 
     // 1) our own UDP socket, on a port the system picks (never the session's socket)
     socket = std::make_unique<DatagramSocket>();
@@ -389,7 +466,31 @@ void PeekClient::run()
                 cl->connect(host.toRawUTF8(), port, currentName.toRawUTF8(), "");
             }
 
-            if (stage == Stage::Collecting) {
+            if (stage == Stage::Collecting && messageMode) {
+                sendPings(now);
+                const double inRoom = now - joinedAtMs;
+                auto f = contacts.find(msgTarget);
+
+                if (msgSentAtMs > 0.0) {
+                    if (now - msgSentAtMs >= msgLingerMs) finish(true, {});
+                }
+                else if (f != contacts.end() && f->second.repliesReceived > 0) {
+                    // they answered a ping, so the direct connection works both ways
+                    if (sendChatTo(f->second)) {
+                        result.messageSent = true;
+                        msgSentAtMs = now;
+                    } else {
+                        finish(false, "the message couldn't be sent (too long?)");
+                    }
+                }
+                else if (inRoom >= minCollectTimeMs && !result.users.contains(msgTarget)) {
+                    finish(false, msgTarget + " isn't in that room");
+                }
+                else if (inRoom >= msgMaxWaitMs) {
+                    finish(false, "couldn't reach " + msgTarget);
+                }
+            }
+            else if (stage == Stage::Collecting) {
                 sendPings(now);
 
                 // leave once everyone has answered a few pings (after a minimum

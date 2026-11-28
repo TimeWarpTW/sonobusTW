@@ -413,6 +413,34 @@ public:
             doImmediateQuit = true;
         }
 
+        // SonobusTW test option: --peek-message <group> --to <name> --text <message> [-n <peek name>] [--peek-private]
+        // Sends one private chat message to someone in another group, prints the outcome, and quits.
+        if (arglist.containsOption("--peek-message")) {
+            auto optval = [&arglist](const char * opt) {
+                String v = arglist.getValueForOption(opt).trim();
+                const int idx = arglist.indexOfOption(opt);
+                if (v.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) v = arglist[idx + 1].text.trim();
+                return v;
+            };
+            const String mgroup = optval("--peek-message");
+            const String mto    = optval("--to");
+            const String mtext  = optval("--text");
+            String mname = arglist.getValueForOption(userNameSpec).trim();
+            if (mname.isEmpty()) mname = "SonobusTW message test";
+
+            if (mgroup.isEmpty() || mto.isEmpty() || mtext.isEmpty()) {
+                std::cout << "Usage: --peek-message <group> --to <name> --text <message> [-n <name>] [--peek-private]" << std::endl;
+            } else {
+                const bool mpublic = !arglist.containsOption("--peek-private");
+                auto res = PeekClient::messageAndWait(DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT, mname, mgroup, mto, mtext, mpublic);
+                if (res.success && res.messageSent)
+                    std::cout << "Message sent to \"" << mto << "\" in \"" << mgroup << "\" as \"" << res.nameUsed << "\"" << std::endl;
+                else
+                    std::cout << "Message failed: " << res.error << std::endl;
+            }
+            doImmediateQuit = true;
+        }
+
         // SonobusTW test option: --locate <IPv4 address>  (offline approximate location)
         if (arglist.containsOption("--locate")) {
             const int idx = arglist.indexOfOption("--locate");
