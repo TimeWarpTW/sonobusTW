@@ -201,4 +201,11 @@ GOOD TO KNOW
 - SonobusTW works with regular SonoBus users on Mac, Windows and Linux.
   Only the person SENDING needs SonobusTW for Send Delay to work.
 
+ACKNOWLEDGMENTS
+- Jesse: thank you is not enough, for creating an incredible app.
+- RandomPlanet: for the inspiration, kindness, and knowledge you shared.
+- Kenny: for the ideas about the "load balance" approach to dealing with
+  delay.
+- Mendini: for the Hear in Sync function.
+
 ASIO is a trademark of Steinberg Media Technologies GmbH.
