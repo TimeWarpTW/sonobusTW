@@ -3202,7 +3202,7 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
     }
     if (infodata.hasProperty("twjsv")) {
         peer->remoteJamSelVer  = (int64) infodata.getProperty("twjsv", 0);
-        peer->remoteJamSelMode = jlimit(0, (int) JamSelEqual, (int) infodata.getProperty("twjsm", 0));
+        peer->remoteJamSelMode = jlimit(0, (int) JamSelVirtual, (int) infodata.getProperty("twjsm", 0));
         peer->remoteJamSelWho  = infodata.getProperty("twjsw", "").toString().substring(0, 100);
         peer->remoteJamSelMs   = jlimit(0.0f, 2000.0f, (float) (double) infodata.getProperty("twjsms", 0.0));
     }

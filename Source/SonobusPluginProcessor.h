@@ -355,7 +355,8 @@ public:
     // (most votes wins; if tied, the most recent).
     // JamSelAuto = no vote (the default: the person who joined the room first is the server/hub)
     // JamSelHub = vote for a person as the server/hub, JamSelEqual = vote for everyone equal (slowest connection)
-    enum JamSelMode { JamSelAuto = 0, JamSelPerson = 1, JamSelCustom = 2, JamSelHub = 3, JamSelEqual = 4 };
+    // JamSelVirtual = vote for a virtual server at the best spot in the middle
+    enum JamSelMode { JamSelAuto = 0, JamSelPerson = 1, JamSelCustom = 2, JamSelHub = 3, JamSelEqual = 4, JamSelVirtual = 5 };
     struct JamSelection { int mode = JamSelAuto; String who; float ms = 0.0f; int64 version = 0; };
     void setJamulusSelection (int mode, const String & who, float ms);   // your vote
     JamSelection getJamulusSelection() const { return mJamSel; }           // your vote
@@ -370,7 +371,8 @@ public:
     // (at most the smallest volunteer amount, and never below their own connections).
     void setJamulusVolunteerMs (float extraMs);
     float getJamulusVolunteerMs() const { return mJamVolunteerMs; }
-    struct JamVolunteerPreview { bool valid = false; bool hubMode = false; float maxUsefulMs = 0.0f; float selfMs = 0.0f; float selfNowMs = 0.0f;
+    struct JamVolunteerPreview { bool valid = false; bool hubMode = false;   // hubMode: a server (real or virtual) - everyone has their own delay
+                                 float maxUsefulMs = 0.0f; float selfMs = 0.0f; float selfNowMs = 0.0f;
                                  float othersMs = 0.0f; float crossMs = 0.0f; float othersLessMs = 0.0f; float crossMoreMs = 0.0f; float T = 0.0f; };
     bool getJamulusCanVolunteer() const { return mJamCanVolunteer; }   // false with a server, unless you are the server
     JamVolunteerPreview previewJamulusVolunteer (float extraMs) const;   // what volunteering extraMs would do
@@ -383,7 +385,8 @@ public:
     Array<JamCandidate> getJamulusCandidates() const;
     float getJamulusMyNeedMs() const { return mJamMyNeedMs; }
     int64 getTwJoinMs() const { return mTwJoinMs; }
-    String getJamulusHub() const { return mJamHub; }                 // who is the server/hub now ("" = everyone equal)
+    String getJamulusHub() const { return mJamHub; }                 // who is the server/hub now ("" = none)
+    bool getJamulusVirtualServer() const { return mJamVirtual; }     // a virtual server in the middle is in use
     String getJamulusDefaultHub() const { return mJamDefaultHub; }   // who joined the room first (among Jamulus Mode users)
     String getJamulusSelectionNote() const { return mJamSelNote; }   // e.g. "Ana left - back to automatic"
 
@@ -985,6 +988,7 @@ private:
     Array<JamVoteInfo> mJamVotes;   // current proposals with their voters
     String mJamSelNote;
     String mJamHub, mJamDefaultHub, mJamHubPrev;
+    bool mJamVirtual = false, mJamVirtualPrev = false;
     int64 mTwJoinMs = 0;            // when we joined the current room (wall clock, sent as "twjoin")
     float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)
     int   mJamSharedCount = 0;

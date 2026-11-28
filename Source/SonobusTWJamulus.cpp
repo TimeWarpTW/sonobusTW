@@ -19,8 +19,59 @@
 // and also at the next start if the app was quit while it was on.
 
 #include "SonobusPluginProcessor.h"
+#include <vector>
+#include <algorithm>
 
 namespace {
+    // Shares for a virtual server in the middle: minimise the sum of shares b_i with
+    //   b_i + b_j >= P[i][j]   (two people can't hear each other sooner than their real connection)
+    //   b_i >= minShare[i]     (nobody hears themselves sooner than their own minimum)
+    // Solved through its dual (a small "fractional matching" problem) with the simplex method:
+    //   maximise sum q_ij y_ij  with  sum of y over the pairs containing i <= 1,  y >= 0,
+    // where q_ij = P[i][j] - minShare[i] - minShare[j]. The answers b_i - minShare[i] are the
+    // final prices of those per-person limits.
+    std::vector<float> virtualServerShares (const std::vector<float> & minShare, const std::vector<std::vector<float>> & P)
+    {
+        const int n = (int) minShare.size();
+        struct Pair { int i, j; double q; };
+        std::vector<Pair> pairs;
+        for (int i = 0; i < n; ++i)
+            for (int j = i + 1; j < n; ++j) {
+                const double q = (double) jmax(P[i][j], P[j][i]) - minShare[i] - minShare[j];
+                if (q > 1.0e-6) pairs.push_back({ i, j, q });
+            }
+        std::vector<float> out (minShare);
+        const int K = (int) pairs.size();
+        if (K == 0 || n == 0) return out;
+        const int cols = K + n;                    // pair variables, then one slack per person
+        std::vector<std::vector<double>> T (n + 1, std::vector<double>(cols + 1, 0.0));
+        std::vector<int> basis (n);
+        for (int r = 0; r < n; ++r) { T[r][K + r] = 1.0; T[r][cols] = 1.0; basis[r] = K + r; }
+        for (int k = 0; k < K; ++k) { T[pairs[k].i][k] = 1.0; T[pairs[k].j][k] = 1.0; T[n][k] = -pairs[k].q; }
+        for (int iter = 0; iter < 1000; ++iter) {
+            int c = -1;                            // entering: first column that improves (Bland's rule)
+            for (int k = 0; k < cols; ++k) if (T[n][k] < -1.0e-9) { c = k; break; }
+            if (c < 0) break;
+            int r = -1; double best = 0.0;         // leaving: smallest ratio, ties by smallest basis index
+            for (int i = 0; i < n; ++i) {
+                if (T[i][c] <= 1.0e-9) continue;
+                const double ratio = T[i][cols] / T[i][c];
+                if (r < 0 || ratio < best - 1.0e-12 || (std::abs(ratio - best) <= 1.0e-12 && basis[i] < basis[r])) { r = i; best = ratio; }
+            }
+            if (r < 0) break;                      // can't happen (every y is limited)
+            const double pv = T[r][c];
+            for (auto & v : T[r]) v /= pv;
+            for (int i = 0; i <= n; ++i) {
+                if (i == r || std::abs(T[i][c]) < 1.0e-15) continue;
+                const double f = T[i][c];
+                for (int k = 0; k <= cols; ++k) T[i][k] -= f * T[r][k];
+            }
+            basis[r] = c;
+        }
+        for (int i = 0; i < n; ++i) out[i] = minShare[i] + (float) jmax(0.0, T[n][K + i]);
+        return out;
+    }
+
     const float jamMarginMs     = 1.0f;     // a little headroom on top of the slowest path
     const float maxSendDelayMs  = 500.0f;   // (the Send Delay slider itself goes to 200 ms)
     const char * const jamMarkerKey = "twJamulusSaved";
@@ -78,7 +129,10 @@ bool SonobusAudioProcessor::startJamulusMode (String & summary)
     saveJamulusMarker();
 
     summary.clear();
-    if (mJamHub.isNotEmpty())
+    if (mJamVirtual)
+        summary << TRANS("Jamulus Mode: a virtual server at the best spot in the middle - everyone hears each other as soon as their real connections allow, ")
+                << TRANS("and hears themselves according to how far they are from the middle. You hear yourself after about ") << (int) std::lround(mJamSelfMs) << " ms.";
+    else if (mJamHub.isNotEmpty())
         summary << TRANS("Jamulus Mode: ") << (mJamHub == getCurrentUsername() ? TRANS("you are the server (hub)") : mJamHub + TRANS(" is the server (hub)"))
                 << TRANS(" - everyone's delay depends on their connection to the server, like in Jamulus. You hear yourself after about ")
                 << (int) std::lround(mJamSelfMs) << " ms.";
@@ -179,7 +233,7 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
         Array<JamVoteInfo> tally;
         auto withWho = [] (int mode) { return mode == JamSelPerson || mode == JamSelHub; };
         auto addVote = [&tally, &withWho] (const JamSelection & v, const String & voter) {
-            if (v.mode == JamSelAuto || v.mode < 0 || v.mode > JamSelEqual) return;
+            if (v.mode == JamSelAuto || v.mode < 0 || v.mode > JamSelVirtual) return;
             if (withWho(v.mode) && v.who.isEmpty()) return;
             if (v.mode == JamSelCustom && v.ms <= 0.0f) return;
             const float ms = v.mode == JamSelCustom ? (float) roundToInt(v.ms) : 0.0f;
@@ -244,6 +298,8 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
         }
     }
     mJamHub = hub;
+    const bool virtualMode = mJamEffSel.mode == JamSelVirtual;   // a virtual server at the best spot in the middle
+    mJamVirtual = virtualMode;
     const bool hubMode = hub.isNotEmpty();
 
     float T = autoT;
@@ -318,7 +374,26 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
         for (int i = 0; i < people.size(); ++i) if (people.getReference(i).name == hub) { h = i; break; }
     if (hubMode && h < 0) h = 0;
     Array<float> base;
-    for (int i = 0; i < people.size(); ++i) {
+    if (virtualMode) {
+        // Virtual server: each person's share is their "distance" to an imaginary server
+        // placed at the best spot in the middle - the smallest total, while no two people
+        // get closer than their real connection and nobody below their own minimum.
+        // Worked out in name order, so everyone in the room gets the same answer.
+        Array<int> order;
+        for (int i = 0; i < people.size(); ++i) order.add(i);
+        std::sort(order.begin(), order.end(), [&people] (int a, int b) { return people.getReference(a).name < people.getReference(b).name; });
+        const int n = order.size();
+        std::vector<float> minShare (n);
+        std::vector<std::vector<float>> P (n, std::vector<float>(n, 0.0f));
+        for (int a = 0; a < n; ++a) {
+            minShare[a] = people.getReference(order[a]).selfMin * 0.5f;
+            for (int b = 0; b < n; ++b) if (a != b) P[a][b] = jmax(0.0f, pathBetween(order[a], order[b]));
+        }
+        const auto sh = virtualServerShares(minShare, P);
+        base.resize(people.size());
+        for (int a = 0; a < n; ++a) base.set(order[a], sh[a]);
+    }
+    else for (int i = 0; i < people.size(); ++i) {
         if (!hubMode) base.add(T * 0.5f);
         else {
             const float d = i == h ? 0.0f : pathBetween(i, h);
@@ -379,12 +454,13 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
     const float prevSelf = mJamSelfMs;
     // you hear yourself after 2 x your share - or, if your own connection is slower than T
     // (you're left behind), after your own delay, so you stay in time with what you hear
-    mJamSelfMs = jmax(2.0f * myShare, (!hubMode && mJamMyNeedMs > T) ? mJamMyNeedMs : 0.0f, selfMin);
-    if (hubMode) mJamTargetMs = mJamSelfMs;   // there's no single shared delay with a hub
+    mJamSelfMs = jmax(2.0f * myShare, (!hubMode && !virtualMode && mJamMyNeedMs > T) ? mJamMyNeedMs : 0.0f, selfMin);
+    if (hubMode || virtualMode) mJamTargetMs = mJamSelfMs;   // there's no single shared delay with a server
     const bool tChanged = std::abs(mJamSelfMs - prevSelf) >= 0.5f || std::abs(mJamR - mJamRPrev) >= 0.5f
-                          || hub != mJamHubPrev;
+                          || hub != mJamHubPrev || virtualMode != mJamVirtualPrev;
     mJamRPrev = mJamR;
     mJamHubPrev = hub;
+    mJamVirtualPrev = virtualMode;
 
     bool anyCapped = false;
     for (auto & p : paths) {
@@ -474,7 +550,7 @@ void SonobusAudioProcessor::stopJamulusMode()
     mJamSharedCount = 0;
     mJamSelNote.clear();
     mJamEffSel = JamSelection();
-    mJamHub.clear(); mJamHubPrev.clear(); mJamDefaultHub.clear();
+    mJamHub.clear(); mJamHubPrev.clear(); mJamDefaultHub.clear(); mJamVirtual = mJamVirtualPrev = false;
     mJamVotes.clearQuick();
     mJamSelfMs = 0.0f; mJamR = 0.0f; mJamRPrev = 0.0f; mJamVolCap = 0.0f; mJamVolSlack = 0.0f; mJamMyBase = 0.0f; mJamCanVolunteer = false;
     { const ScopedLock tl (mTwIdentityLock); mJamNeedForSend = 0.0f; mJamSel = JamSelection();
@@ -488,7 +564,7 @@ void SonobusAudioProcessor::setJamulusSelection (int mode, const String & who, f
     {
         const ScopedLock tl (mTwIdentityLock);
         JamSelection sel;
-        sel.mode = jlimit(0, (int) JamSelEqual, mode);
+        sel.mode = jlimit(0, (int) JamSelVirtual, mode);
         sel.who = who;
         sel.ms = ms;
         // newest wins: a time stamp, and always newer than what we had
@@ -530,7 +606,7 @@ SonobusAudioProcessor::JamVolunteerPreview SonobusAudioProcessor::previewJamulus
     const double sr = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
     const float selfMin = std::ceil(2.0f * (float) (1e3 * currSamplesPerBlock / sr) + 1.0f);
     pv.valid = true;
-    pv.hubMode = mJamHub.isNotEmpty();
+    pv.hubMode = mJamHub.isNotEmpty() || mJamVirtual;
     pv.T = mJamTargetMs;
     pv.maxUsefulMs  = std::ceil(jmax(0.0f, mJamVolCap + jmax(0.0f, -mJamVolSlack)));
     pv.selfMs       = jmax(2.0f * (mJamMyBase + X), selfMin);

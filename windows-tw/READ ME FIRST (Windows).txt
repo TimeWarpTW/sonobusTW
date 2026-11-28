@@ -64,7 +64,15 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   other after 75 ms, and the server hears them after 25 and 50 ms.
   Choosing something else: while it's on, click the small arrow next to
   the JAM button and VOTE for
-  - another person as the server ("... as the server"), or
+  - another person as the server ("... as the server"),
+  - a virtual server at the best spot in the middle: SonobusTW works
+    out an imaginary server placed where it's best for everyone - each
+    pair hears each other as soon as their real connection allows (no
+    added delay where possible), and each person hears themselves
+    according to how far they are from the middle (like a well-placed
+    Jamulus server). Example: you-Jack 25 ms, you-Jill 50 ms, Jack-Jill
+    60 ms: every pair hears each other at exactly those times; you hear
+    yourself after 15 ms, Jack after 35 ms, Jill after 85 ms. Or
   - Everyone equal: everyone hears everyone (and themselves) after the
     same delay - the slowest connection, a person's delay, or a number
     ("Custom...", 1-500 ms).
@@ -93,7 +101,7 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   each other as before. The others can't go below their own slowest
   connection, so the slider stops where more delay wouldn't help anyone.
   Pick "Stop volunteering" to go back.
-  Everyone in Jamulus Mode should use SonobusTW TW64 or newer (older
+  Everyone in Jamulus Mode should use SonobusTW TW65 or newer (older
   versions don't know about the server choice).
   IMPORTANT: turn off your audio interface's direct monitoring while
   it's on, or you'll hear yourself twice. Others don't need SonobusTW.

@@ -661,6 +661,8 @@ public:
                                     proc->setJamulusSelection(SonobusAudioProcessor::JamSelHub, stayChoose.fromFirstOccurrenceOf(":", false, false), 0.0f);
                                 else if (stayChoose == "equal")
                                     proc->setJamulusSelection(SonobusAudioProcessor::JamSelEqual, {}, 0.0f);
+                                else if (stayChoose == "virtual")
+                                    proc->setJamulusSelection(SonobusAudioProcessor::JamSelVirtual, {}, 0.0f);
                             };
                             Timer::callAfterDelay(15000, [tryStart] { (*tryStart)(); });
                         }
@@ -670,7 +672,7 @@ public:
                             auto dump = [proc](const char * when) {
                                 auto selText = [](const SonobusAudioProcessor::JamSelection & sel) {
                                     return sel.mode == 0 ? String("default") : sel.mode == 1 ? sel.who : sel.mode == 3 ? "hub " + sel.who
-                                         : sel.mode == 4 ? String("equal") : String("custom ") + String(sel.ms); };
+                                         : sel.mode == 4 ? String("equal") : sel.mode == 5 ? String("virtual") : String("custom ") + String(sel.ms); };
                                 std::cout << "[" << when << "] T " << proc->getJamulusModeTargetMs() << " ms (in use: " << selText(proc->getJamulusEffectiveSelection())
                                           << ", my vote: " << selText(proc->getJamulusSelection()) << ", hub: " << proc->getJamulusHub() << ")"
                                           << ", I hear myself after " << proc->getJamulusSelfMs() << " ms, my volunteer " << proc->getJamulusVolunteerMs()
@@ -705,6 +707,7 @@ public:
                                     else if (kind == "person") proc->setJamulusSelection(SonobusAudioProcessor::JamSelPerson, val, 0.0f);
                                     else if (kind == "hub")    proc->setJamulusSelection(SonobusAudioProcessor::JamSelHub, val, 0.0f);
                                     else if (kind == "equal")  proc->setJamulusSelection(SonobusAudioProcessor::JamSelEqual, {}, 0.0f);
+                                    else if (kind == "virtual") proc->setJamulusSelection(SonobusAudioProcessor::JamSelVirtual, {}, 0.0f);
                                     else                       proc->setJamulusSelection(SonobusAudioProcessor::JamSelAuto, {}, 0.0f);
                                     std::cout << "chose: " << choose << std::endl;
                                 });
