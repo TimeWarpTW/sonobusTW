@@ -130,7 +130,7 @@ private:
         double bestRttMs = -1.0;
         bool   haveInfo = false;
         float  inLatMs = -1.0f, outLatMs = -1.0f, jitterMs = -1.0f;
-        String twCountry, twInstrument;
+        String twCountry, twInstrument;   // twInstrument: "first,second" (Instruments::combine)
     };
     std::map<String, PeerContact> contacts;   // by user name
     Result result;

@@ -134,6 +134,7 @@ public:
     String testJamChoose;     // SonobusTW test option --test-jam-choose custom:40 | person:<name> | auto
     float testJamVolunteer = 0.0f; // SonobusTW test option --test-jam-volunteer <ms>
     String testAudioDevice;   // SonobusTW test option --test-audio <device name> (one device for in + out)
+    String testInstruments;   // SonobusTW test option --test-inst <first>[,<second>] (not saved by test copies killed with TERM)
     bool doImmediateQuit = false;
     bool doHeadless = false;
     String loadSetupFilename;
@@ -510,6 +511,11 @@ public:
                 std::cout << std::unitbuf;
             }
         }
+        if (arglist.containsOption("--test-inst")) {
+            const int idx = arglist.indexOfOption("--test-inst");
+            testInstruments = arglist.getValueForOption("--test-inst").trim();
+            if (testInstruments.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) testInstruments = arglist[idx + 1].text.trim();
+        }
         if (arglist.containsOption("--test-audio")) {
             const int idx = arglist.indexOfOption("--test-audio");
             testAudioDevice = arglist.getValueForOption("--test-audio").trim();
@@ -588,6 +594,11 @@ public:
 
 
             if (auto * sonoproc = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get())) {
+                if (testInstruments.isNotEmpty()) {
+                    const auto ids = StringArray::fromTokens(testInstruments, ",", "");
+                    sonoproc->setTwInstrument(ids[0].trim());
+                    sonoproc->setTwInstrument2(ids[1].trim());
+                }
                 if (sonoproc->hasEditor()) {
                     if (auto * sonoeditor = dynamic_cast<SonobusAudioProcessorEditor*>(sonoproc->createEditorIfNeeded())) {
                         sonoeditor->saveSettingsIfNeeded = [this]() {

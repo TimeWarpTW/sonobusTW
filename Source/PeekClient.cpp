@@ -2,6 +2,7 @@
 // SonobusTW: separate, audio-less "peek" connection. See PeekClient.h.
 
 #include "PeekClient.h"
+#include "Instruments.h"
 
 #include "aoo/aoo.h"
 #include "aoo/aoo_net.h"
@@ -351,7 +352,8 @@ void PeekClient::handlePeerInfo (const char * data, int size, const void * fromA
             c->outLatMs = num("outlat");
             c->jitterMs = num("jitbuf");
             c->twCountry    = info.getProperty("twcc", "").toString().trim().toUpperCase().substring(0, 2);
-            c->twInstrument = info.getProperty("twinst", "").toString().trim().substring(0, 20);
+            c->twInstrument = Instruments::combine(info.getProperty("twinst", "").toString().trim().substring(0, 20),
+                                                   info.getProperty("twinst2", "").toString().trim().substring(0, 20));
             c->haveInfo = true;
         }
     }

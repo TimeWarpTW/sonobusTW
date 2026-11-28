@@ -35,6 +35,23 @@ namespace Instruments
         return {};
     }
 
+    // SonobusTW shows up to 2 instruments per person. Inside the app they travel together
+    // as one string "first,second" (just "first" if there's only one).
+    inline String combine (const String & first, const String & second)
+    {
+        const String a = nameFor(first).isNotEmpty() ? first : String();
+        const String b = (nameFor(second).isNotEmpty() && second != a) ? second : String();
+        if (a.isEmpty()) return b;
+        return b.isEmpty() ? a : a + "," + b;
+    }
+    inline StringArray split (const String & combined)
+    {
+        StringArray ids;
+        for (auto & t : StringArray::fromTokens(combined, ",", ""))
+            if (nameFor(t.trim()).isNotEmpty() && !ids.contains(t.trim())) ids.add(t.trim());
+        return ids;
+    }
+
     // icon for an id (colored in, white outline), or nullptr if none / not drawn yet
     std::unique_ptr<Drawable> iconFor (const String & id);
 }

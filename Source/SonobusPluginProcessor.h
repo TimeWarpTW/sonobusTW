@@ -326,6 +326,11 @@ public:
     String getTwCountry() const { return mState.state.getProperty("twCountry", "").toString(); }
     void setTwInstrument(const String & id) { mState.state.setProperty("twInstrument", id.trim(), nullptr); updateTwIdentityCache(); }
     String getTwInstrument() const { return mState.state.getProperty("twInstrument", "").toString(); }
+    // SonobusTW: optional 2nd instrument ("" = none)
+    void setTwInstrument2(const String & id) { mState.state.setProperty("twInstrument2", id.trim(), nullptr); updateTwIdentityCache(); }
+    String getTwInstrument2() const { return mState.state.getProperty("twInstrument2", "").toString(); }
+    // both together as "first,second" (see Instruments::combine)
+    String getTwInstruments() const;
     // send your (changed) country / instrument to everyone you're connected to
     void sendTwIdentityToAll() { sendRemotePeerInfoUpdate(-1); }
     // SonobusTW "Jamulus Mode": everything you hear (everyone else AND yourself) arrives
@@ -947,7 +952,7 @@ private:
     // SonobusTW: copy of your country/instrument that the network thread can read safely
     void updateTwIdentityCache();
     CriticalSection mTwIdentityLock;
-    String mTwCountryCache, mTwInstrumentCache;
+    String mTwCountryCache, mTwInstrumentCache, mTwInstrument2Cache;
 
     // SonobusTW Jamulus Mode: the settings it changed, to put back later
     struct JamPeerOrig { float bufferMs = 0.0f; int autoMode = 0; float sendDelayMs = 0.0f; };

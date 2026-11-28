@@ -79,7 +79,8 @@ IdentityPicker::IdentityPicker (SonobusAudioProcessor & proc) : processor(proc)
 {
     countryLabel = std::make_unique<Label>("twcountrylab", TRANS("Country:"));
     instrumentLabel = std::make_unique<Label>("twinstlab", TRANS("Instrument:"));
-    for (auto * l : { countryLabel.get(), instrumentLabel.get() }) {
+    instrument2Label = std::make_unique<Label>("twinst2lab", TRANS("2nd:"));
+    for (auto * l : { countryLabel.get(), instrumentLabel.get(), instrument2Label.get() }) {
         l->setJustificationType(Justification::centredRight);
         l->setFont(Font(14.0f));
         l->setMinimumHorizontalScale(0.8f);
@@ -95,8 +96,14 @@ IdentityPicker::IdentityPicker (SonobusAudioProcessor & proc) : processor(proc)
     instrumentButton = std::make_unique<PickButton>("twinstrument");
     instrumentButton->setTitle(TRANS("Your instrument"));
     instrumentButton->setTooltip(TRANS("The instrument shown with your name to other SonobusTW users"));
-    instrumentButton->onClick = [this]() { showInstrumentMenu(); };
+    instrumentButton->onClick = [this]() { showInstrumentMenu(false); };
     addAndMakeVisible(instrumentButton.get());
+
+    instrument2Button = std::make_unique<PickButton>("twinstrument2");
+    instrument2Button->setTitle(TRANS("Your second instrument"));
+    instrument2Button->setTooltip(TRANS("A second instrument you play (optional), shown with your name to other SonobusTW users"));
+    instrument2Button->onClick = [this]() { showInstrumentMenu(true); };
+    addAndMakeVisible(instrument2Button.get());
 
     refresh();
 }
@@ -106,6 +113,8 @@ IdentityPicker::~IdentityPicker() = default;
 void IdentityPicker::resized()
 {
     auto area = getLocalBounds();
+    // row 1: Country | Instrument     row 2: (empty) | 2nd instrument
+    auto row2 = area.removeFromBottom(area.getHeight() / 2);
     const int half = area.getWidth() / 2;
     auto left = area.removeFromLeft(half);
     auto right = area;
@@ -117,6 +126,10 @@ void IdentityPicker::resized()
     const int labw2 = jmin(84, right.getWidth() / 3);
     instrumentLabel->setBounds(right.removeFromLeft(labw2));
     instrumentButton->setBounds(right.reduced(2, 1));
+
+    row2.removeFromLeft(half);
+    instrument2Label->setBounds(row2.removeFromLeft(labw2));
+    instrument2Button->setBounds(row2.reduced(2, 1));
 }
 
 void IdentityPicker::refresh()
@@ -129,6 +142,10 @@ void IdentityPicker::refresh()
     const String inst = processor.getTwInstrument();
     const String iname = Instruments::nameFor(inst);
     instrumentButton->setContent({}, Instruments::iconFor(inst), iname.isNotEmpty() ? iname : TRANS("None"));
+
+    const String inst2 = processor.getTwInstrument2();
+    const String iname2 = Instruments::nameFor(inst2);
+    instrument2Button->setContent({}, Instruments::iconFor(inst2), iname2.isNotEmpty() ? iname2 : TRANS("None"));
 }
 
 void IdentityPicker::showCountryMenu()
@@ -175,10 +192,10 @@ void IdentityPicker::showCountryMenu()
     });
 }
 
-void IdentityPicker::showInstrumentMenu()
+void IdentityPicker::showInstrumentMenu (bool second)
 {
     PopupMenu menu;
-    const String current = processor.getTwInstrument();
+    const String current = second ? processor.getTwInstrument2() : processor.getTwInstrument();
     menu.addItem(1, TRANS("None"), true, current.isEmpty());
     menu.addSeparator();
     for (int i = 0; i < Instruments::numInstruments; ++i) {
@@ -191,11 +208,13 @@ void IdentityPicker::showInstrumentMenu()
     }
 
     Component::SafePointer<IdentityPicker> safeThis(this);
-    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(instrumentButton.get()), [safeThis](int result) {
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(second ? instrument2Button.get() : instrumentButton.get()),
+                       [safeThis, second](int result) {
         if (!safeThis || result == 0) return;
-        if (result == 1) safeThis->processor.setTwInstrument({});
-        else if (result >= 100 && result < 100 + Instruments::numInstruments)
-            safeThis->processor.setTwInstrument(Instruments::list[result - 100].id);
+        const String id = (result >= 100 && result < 100 + Instruments::numInstruments) ? String(Instruments::list[result - 100].id) : String();
+        if (result != 1 && id.isEmpty()) return;
+        if (second) safeThis->processor.setTwInstrument2(id);
+        else        safeThis->processor.setTwInstrument(id);
         safeThis->refresh();
         if (safeThis->onChange) safeThis->onChange();
     });
@@ -222,7 +241,9 @@ void IdentityBadge::setIdentity (const String & countryCode, const String & inst
     if (countryCode == country && instrumentId == instrument) return;
     country = countryCode;
     instrument = instrumentId;
-    icon = Instruments::iconFor(instrument);
+    icons.clear();
+    for (auto & id : Instruments::split(instrument))
+        if (auto d = Instruments::iconFor(id)) icons.add(d.release());
     updateBounds();
     repaint();
 }
@@ -231,7 +252,7 @@ int IdentityBadge::preferredWidth() const
 {
     int w = 0;
     if (country.isNotEmpty() && CountryFlags::flagFor(country).isValid()) w += 18 + 3;
-    if (icon) w += 16 + 3;
+    w += icons.size() * (16 + 3);
     return w;
 }
 
@@ -246,7 +267,7 @@ void IdentityBadge::updateBounds()
 }
 
 int IdentityBadge::paintIdentity (Graphics & g, Rectangle<int> area, const String & countryCode,
-                                  const String & instrumentId, Drawable * iconIn)
+                                  const String & instrumentId, const OwnedArray<Drawable> * iconsIn)
 {
     int x = area.getX();
     const int cy = area.getCentreY();
@@ -260,10 +281,14 @@ int IdentityBadge::paintIdentity (Graphics & g, Rectangle<int> area, const Strin
             x += 18 + 3;
         }
     }
-    std::unique_ptr<Drawable> own;
-    Drawable * ic = iconIn;
-    if (ic == nullptr && instrumentId.isNotEmpty()) { own = Instruments::iconFor(instrumentId); ic = own.get(); }
-    if (ic != nullptr) {
+    // up to 2 instrument icons, side by side
+    OwnedArray<Drawable> own;
+    if (iconsIn == nullptr) {
+        for (auto & id : Instruments::split(instrumentId))
+            if (auto d = Instruments::iconFor(id)) own.add(d.release());
+        iconsIn = &own;
+    }
+    for (auto * ic : *iconsIn) {
         ic->drawWithin(g, Rectangle<float>((float) x, cy - 8.0f, 16.0f, 16.0f), RectanglePlacement::centred, 0.9f);
         x += 16 + 3;
     }
@@ -272,5 +297,5 @@ int IdentityBadge::paintIdentity (Graphics & g, Rectangle<int> area, const Strin
 
 void IdentityBadge::paint (Graphics & g)
 {
-    paintIdentity(g, getLocalBounds(), country, instrument, icon.get());
+    paintIdentity(g, getLocalBounds(), country, instrument, &icons);
 }

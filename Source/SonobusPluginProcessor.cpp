@@ -4,6 +4,7 @@
 
 
 #include "SonobusPluginProcessor.h"
+#include "Instruments.h"
 #include "SonobusPluginEditor.h"
 
 #include "RunCumulantor.h"
@@ -367,6 +368,7 @@ struct SonobusAudioProcessor::RemotePeer {
     bool remoteIsRecording = false;
     String remoteTwCountry;      // SonobusTW: country they picked ("" = none/unknown)
     String remoteTwInstrument;   // SonobusTW: instrument id they picked
+    String remoteTwInstrument2;  // SonobusTW: their 2nd instrument (newer SonobusTW only)
     float  remoteTwJamNeedMs = 0.0f;  // SonobusTW: >0 = they're in Jamulus Mode and need this delay
     // SonobusTW: their Jamulus Mode "delay set by" choice (newest one wins)
     int    remoteJamSelMode = 0;      // 0 automatic, 1 a person, 2 custom number
@@ -3183,6 +3185,9 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
     if (infodata.hasProperty("twinst")) {
         peer->remoteTwInstrument = infodata.getProperty("twinst", "").toString().trim().substring(0, 20);
     }
+    if (infodata.hasProperty("twinst2")) {
+        peer->remoteTwInstrument2 = infodata.getProperty("twinst2", "").toString().trim().substring(0, 20);
+    }
     if (infodata.hasProperty("twjam")) {
         peer->remoteTwJamNeedMs = jlimit(0.0f, 2000.0f, (float) (double) infodata.getProperty("twjam", 0.0));
     }
@@ -3237,6 +3242,7 @@ void SonobusAudioProcessor::sendRemotePeerInfoUpdate(int index, RemotePeer * top
         const ScopedLock tl (mTwIdentityLock);
         info->setProperty("twcc", mTwCountryCache);
         info->setProperty("twinst", mTwInstrumentCache);
+        info->setProperty("twinst2", mTwInstrument2Cache);   // older versions ignore it
         info->setProperty("twjam", mJamNeedForSend);   // 0 = not in Jamulus Mode
         if (mJamNeedForSend > 0.0f) {                    // our "delay set by" choice
             info->setProperty("twjsm", mJamSel.mode);
@@ -9031,9 +9037,16 @@ void SonobusAudioProcessor::updateTwIdentityCache()
 {
     const String cc = getTwCountry();
     const String inst = getTwInstrument();
+    const String inst2 = getTwInstrument2();
     const ScopedLock tl (mTwIdentityLock);
     mTwCountryCache = cc;
     mTwInstrumentCache = inst;
+    mTwInstrument2Cache = inst2;
+}
+
+String SonobusAudioProcessor::getTwInstruments() const
+{
+    return Instruments::combine(getTwInstrument(), getTwInstrument2());
 }
 
 bool SonobusAudioProcessor::getRemotePeerJamVolunteerInfo(int index, var & paths, float & selfMin, float & volMs) const
@@ -9067,7 +9080,7 @@ bool SonobusAudioProcessor::getRemotePeerTwIdentity(int index, String & countryC
     if (index < 0 || index >= mRemotePeers.size()) return false;
     auto * remote = mRemotePeers.getUnchecked(index);
     countryCode = remote->remoteTwCountry;
-    instrumentId = remote->remoteTwInstrument;
+    instrumentId = Instruments::combine(remote->remoteTwInstrument, remote->remoteTwInstrument2);
     return true;
 }
 

@@ -602,7 +602,7 @@ void ConnectView::updateLayout()
     serverBox.items.add(FlexItem(180, minpassheight, servGroupPassBox).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
     serverBox.items.add(FlexItem(5, 6).withFlex(0));
     serverBox.items.add(FlexItem(180, minitemheight, servUserBox).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
-    serverBox.items.add(FlexItem(180, minitemheight, *mServerIdentityPicker).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
+    serverBox.items.add(FlexItem(180, 2*minitemheight + 2, *mServerIdentityPicker).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
     serverBox.items.add(FlexItem(5, 6).withFlex(1).withMaxHeight(14));
     serverBox.items.add(FlexItem(minButtonWidth, minitemheight, servButtonBox).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
     serverBox.items.add(FlexItem(5, 10).withFlex(1));
@@ -610,7 +610,7 @@ void ConnectView::updateLayout()
     serverBox.items.add(FlexItem(80, minpassheight, *mServerAudioInfoLabel).withMargin(2).withFlex(1).withMaxWidth(maxservboxwidth).withMaxHeight(60));
     serverBox.items.add(FlexItem(5, 8).withFlex(0));
 
-    minHeight = 5*minitemheight + 3*minpassheight + 62;
+    minHeight = 6*minitemheight + 3*minpassheight + 64;   // SonobusTW: + 2nd instrument row
 
     // public groups stuff
 
@@ -643,7 +643,7 @@ void ConnectView::updateLayout()
     publicGroupsBox.items.add(FlexItem(100, minitemheight, publicServAddressBox).withMargin(2).withFlex(0));
     publicGroupsBox.items.add(FlexItem(5, 4).withFlex(0));
     publicGroupsBox.items.add(FlexItem(180, minitemheight, publicServUserBox).withMargin(2).withFlex(0).withMaxWidth(maxpubservboxwidth));
-    publicGroupsBox.items.add(FlexItem(180, minitemheight, *mPublicIdentityPicker).withMargin(2).withFlex(0).withMaxWidth(maxpubservboxwidth));
+    publicGroupsBox.items.add(FlexItem(180, 2*minitemheight + 2, *mPublicIdentityPicker).withMargin(2).withFlex(0).withMaxWidth(maxpubservboxwidth));
     publicGroupsBox.items.add(FlexItem(5, 4).withFlex(0));
     publicGroupsBox.items.add(FlexItem(180, minitemheight, publicAddGroupBox).withMargin(2).withFlex(0).withMaxWidth(maxpubservboxwidth));
     publicGroupsBox.items.add(FlexItem(5, 7).withFlex(0));

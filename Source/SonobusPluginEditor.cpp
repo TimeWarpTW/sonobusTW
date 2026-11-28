@@ -962,7 +962,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mConnectView->onIdentityChanged = [this]() {
         processor.sendTwIdentityToAll();
         if (mMainUserBadge && mMainUserLabel->getText().isNotEmpty())
-            mMainUserBadge->setIdentity(processor.getTwCountry(), processor.getTwInstrument());
+            mMainUserBadge->setIdentity(processor.getTwCountry(), processor.getTwInstruments());
     };
     mConnectView->setWantsKeyboardFocus(true);
     mConnectView->updateServerFieldsFromConnectionInfo();
@@ -4040,7 +4040,7 @@ void SonobusAudioProcessorEditor::updateState(bool rebuildInputChannels)
 
         mMainPeerLabel->setText(userstr, dontSendNotification);
         mMainUserLabel->setText(currConnectionInfo.userName, dontSendNotification);
-        if (mMainUserBadge) mMainUserBadge->setIdentity(processor.getTwCountry(), processor.getTwInstrument());
+        if (mMainUserBadge) mMainUserBadge->setIdentity(processor.getTwCountry(), processor.getTwInstruments());
 
         mMainUserLabel->setEnabled(true);
         mMainPeerLabel->setEnabled(true);

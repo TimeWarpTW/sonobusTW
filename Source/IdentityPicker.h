@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
-// SonobusTW: "Country" and "Instrument" pickers shown under your name on the
+// SonobusTW: "Country", "Instrument" and "2nd instrument" pickers shown under your name on the
 // Connect screen. What you pick is saved, and (later) shown to others.
 
 #pragma once
@@ -16,7 +16,8 @@ public:
     IdentityBadge();
     // attach to a label (call once); the badge becomes the label's child
     void attachTo (Label & label);
-    // set what to show ("" = nothing); hides itself when both are empty
+    // set what to show ("" = nothing); hides itself when both are empty.
+    // instrumentId may hold 2 ids as "first,second" (Instruments::combine)
     void setIdentity (const String & countryCode, const String & instrumentId);
 
     void paint (Graphics &) override;
@@ -24,13 +25,13 @@ public:
 
     // paint a flag + icon into an area (also used by lists); returns the width used
     static int paintIdentity (Graphics & g, Rectangle<int> area, const String & countryCode,
-                              const String & instrumentId, Drawable * icon = nullptr);
+                              const String & instrumentId, const OwnedArray<Drawable> * icons = nullptr);
 
 private:
     void updateBounds();
     int preferredWidth() const;
     String country, instrument;
-    std::unique_ptr<Drawable> icon;
+    OwnedArray<Drawable> icons;
     Label * owner = nullptr;
 };
 
@@ -51,11 +52,11 @@ public:
 private:
     class PickButton;
     void showCountryMenu();
-    void showInstrumentMenu();
+    void showInstrumentMenu (bool second);
 
     SonobusAudioProcessor & processor;
-    std::unique_ptr<Label> countryLabel, instrumentLabel;
-    std::unique_ptr<PickButton> countryButton, instrumentButton;
+    std::unique_ptr<Label> countryLabel, instrumentLabel, instrument2Label;
+    std::unique_ptr<PickButton> countryButton, instrumentButton, instrument2Button;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (IdentityPicker)
 };
