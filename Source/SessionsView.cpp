@@ -493,12 +493,14 @@ void SessionsView::askToJoin (int rowNumber)
 String SessionsView::defaultPeekName() const
 {
     auto saved = processor.getPeekName();
+    // older versions suggested "<name> (peek)"; switch those to the new wording
+    if (saved.endsWith(" (peek)")) saved = saved.dropLastCharacters(7) + " (from another session)";
     if (saved.isNotEmpty()) return saved;
 
     auto base = connectionInfo.userName.trim();
     if (base.isEmpty()) base = processor.getCurrentUsername().trim();
     if (base.isEmpty()) base = "SonobusTW";
-    return base + " (peek)";
+    return base + " (from another session)";
 }
 
 String SessionsView::selectedGroupName() const
