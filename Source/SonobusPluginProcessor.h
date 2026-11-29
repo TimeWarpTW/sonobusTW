@@ -1108,6 +1108,7 @@ private:
     LeadStatus mLeadStatus;
     std::map<String, float> mLeadAdj;      // your own Send Delay changes per person (ms)
     std::map<String, float> mLeadLastSd;   // the Send Delay we last left in place
+    std::map<String, int> mLeadPending;    // how many checks in a row a setting has been off by a real amount
     void applyEarSync (bool force);
     struct EarPeerOrig { float bufferMs = 0.0f; int autoMode = 0; };
     std::map<String, EarPeerOrig> mEarOrig;   // by user name

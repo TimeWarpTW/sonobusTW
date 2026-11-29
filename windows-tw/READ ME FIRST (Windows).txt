@@ -195,7 +195,9 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   else hear you right when they hear the leader (SonobusTW adds Send
   Delay toward each person, also for people who join later; re-checked
   every 2 seconds). You hear the others the way the leader hears them,
-  just a bit later.
+  just a bit later. To avoid hiccups, after the start a delay is only
+  changed when the timing has moved by 5 ms or more for about 6 seconds
+  (the usual small internet wobble is left alone).
   Extra play-ahead (slider, default 20 ms): only if someone's route to
   you is slower than going via the leader, SonobusTW adds a little more
   monitor delay on top of the round trip - just what's needed, never more

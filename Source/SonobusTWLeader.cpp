@@ -112,6 +112,7 @@ bool SonobusAudioProcessor::startLeaderMode (const String & leaderName, String &
     saveJamOriginals();
     mLeadAdj.clear();
     mLeadLastSd.clear();
+    mLeadPending.clear();
     mLeadActive = true;
     mLeadName = leaderName;
     mLeadStatus = LeadStatus();
@@ -148,6 +149,7 @@ void SonobusAudioProcessor::stopLeaderMode()
     mLeadStatus = LeadStatus();
     mLeadAdj.clear();
     mLeadLastSd.clear();
+    mLeadPending.clear();
 }
 
 void SonobusAudioProcessor::clearLeaderAdjustments()
@@ -160,7 +162,18 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
 {
     const double sr = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
     const float blockMs = (float) (1e3 * currSamplesPerBlock / sr);
-    const float changeMs = 2.0f;
+    // Internet timing wobbles by a few ms from one check (every 2 s) to the next. Each change
+    // to a delay or buffer briefly fades or disturbs the sound, so after the start a setting is
+    // only changed when it's off by at least stepMs for settleChecks checks in a row (about 6 s):
+    // a real change in someone's connection, not the usual wobble (too small to hear as timing).
+    const float stepMs = 5.0f;
+    const int settleChecks = 3;
+    auto settled = [this, force, settleChecks] (const String & key, bool off) -> bool {
+        if (force || !off) { mLeadPending.erase(key); return force; }
+        if (++mLeadPending[key] < settleChecks) return false;
+        mLeadPending.erase(key);
+        return true;
+    };
 
     struct Peer { int index; String name; float inBase; float outBase;
                   float halfPingMs; float inLatMs; float outLatMs; float bufForUsMs; GeoLocator::Location loc; bool hasAudioInfo; };
@@ -343,9 +356,9 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
             st.people.add(pr);
             if (std::abs(pr.adjustMs) >= 0.5f) st.adjustments.add({ p.name, pr.adjustMs });
         }
-        if (force || std::abs(curSd - sd) >= 1.0f) { setRemotePeerSendDelay(p.index, sd); mLeadLastSd[p.name] = sd; }
+        if (settled("sd:" + p.name, std::abs(curSd - sd) >= stepMs)) { setRemotePeerSendDelay(p.index, sd); mLeadLastSd[p.name] = sd; }
         else mLeadLastSd[p.name] = curSd;
-        if (force || std::abs(getRemotePeerBufferTime(p.index) - targetBuf) >= changeMs)
+        if (settled("buf:" + p.name, std::abs(getRemotePeerBufferTime(p.index) - targetBuf) >= stepMs))
             setRemotePeerBufferTime(p.index, targetBuf);
     }
 
@@ -354,7 +367,7 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
     const float monMs = jmax(0.0f, st.selfMs - 2.0f * blockMs);
     SonoAudio::DelayParams cur;
     getInputMonitorDelayParams(0, cur);
-    if (force || !cur.enabled || std::abs(cur.delayTimeMs - monMs) >= 0.5f) {
+    if (!cur.enabled || settled("mon", std::abs(cur.delayTimeMs - monMs) >= stepMs)) {
         SonoAudio::DelayParams nd; nd.enabled = true; nd.delayTimeMs = monMs;
         for (int g = 0; g < getInputGroupCount(); ++g) { auto d = nd; setInputMonitorDelayParams(g, d); }
         { auto d = nd; setMetronomeMonitorDelayParams(d); }
