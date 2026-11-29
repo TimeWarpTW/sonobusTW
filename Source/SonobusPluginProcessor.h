@@ -321,6 +321,9 @@ public:
     // SonobusTW: name used by the "Who's here?" peek connection (saved with the app's settings)
     void setPeekName(const String & name) { mState.state.setProperty("twPeekName", name.trim(), nullptr); }
     String getPeekName() const { return mState.state.getProperty("twPeekName", "").toString(); }
+    // check who's in every public room automatically (when the app opens and on the PUBLIC GROUPS tab)
+    void setAutoCheckRooms(bool yes) { mState.state.setProperty("twAutoCheckRooms", yes, nullptr); }
+    bool getAutoCheckRooms() const { return (bool) mState.state.getProperty("twAutoCheckRooms", true); }
     // SonobusTW: your own country (2-letter code, "" = none) and instrument id ("" = none)
     void setTwCountry(const String & code) { mState.state.setProperty("twCountry", code.trim().toUpperCase(), nullptr); updateTwIdentityCache(); }
     String getTwCountry() const { return mState.state.getProperty("twCountry", "").toString(); }

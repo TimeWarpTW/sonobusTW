@@ -28,6 +28,19 @@ public:
     // check one room (from its "Who?" button)
     void checkRoom (const String & group);
 
+    // automatic check of every room (when the app opens / the PUBLIC GROUPS tab is shown),
+    // if "Check all rooms automatically" is on. Lists younger than 2 minutes are kept.
+    void autoCheckAll();
+    bool isCheckingAll() const { return !queue.isEmpty() || peekingRoom.isNotEmpty(); }
+    // stop a Check all (the room being checked right now still finishes)
+    void stopCheckAll() { queue.clear(); updateStatus(); }
+    // called when a whole Check all has finished
+    std::function<void()> onCheckAllFinished;
+    // called after each room's check (and when a check starts)
+    std::function<void()> onResultsChanged;
+    // for the room list: who was in a room at the last check ("" = not checked) and how long ago (s)
+    String namesInRoom (const String & room, int & secondsAgo) const;
+
     // your displayed name (from the Connect page), added to the end of messages you send
     std::function<String()> getMyName;
 
@@ -77,6 +90,7 @@ private:
     std::unique_ptr<Label> nameLabel, statusLabel;
     std::unique_ptr<TextEditor> nameEditor;
     std::unique_ptr<TextButton> checkAllButton, messageButton;
+    std::unique_ptr<ToggleButton> autoCheckToggle;
     String msgStatus;            // "Sending to ..." / "Message delivered to ..." / "Couldn't send: ..."
     bool msgSending = false;
     double msgStatusAtMs = -1.0e9;

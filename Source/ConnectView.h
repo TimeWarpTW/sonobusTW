@@ -109,6 +109,12 @@ protected:
 public:
     // SonobusTW: the Connect screen always opens on PUBLIC GROUPS
     void showPublicGroupsTab();
+    // check who's in every public room (if "Check all rooms automatically" is on); see ConnectWhosHere
+    void autoCheckAllRooms();
+    bool isCheckingAllRooms() const;
+    void stopCheckingAllRooms();
+    int numRoomsToCheck() const;
+    std::function<void()> onCheckAllRoomsFinished;
 protected:
 
     std::unique_ptr<RandomSentenceGenerator> mRandomSentence;
@@ -234,6 +240,8 @@ private:
 
         void updateState();
         StringArray roomNames() const { StringArray n; for (auto & g : groups) n.add(g.groupName); return n; }
+        // SonobusTW: rooms worth checking - not empty, not the one you're in
+        StringArray roomNamesToCheck (const String & mine) const { StringArray n; for (auto & g : groups) if (g.activeCount > 0 && g.groupName != mine) n.add(g.groupName); return n; }
 
     protected:
         ConnectView * parent;

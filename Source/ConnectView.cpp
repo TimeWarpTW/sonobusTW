@@ -275,7 +275,7 @@ publicGroupsListModel(this)
 #endif
     mPublicGroupsListBox->getViewport()->setScrollBarsShown(true, false);
     mPublicGroupsListBox->setMultipleSelectionEnabled (false);
-    mPublicGroupsListBox->setRowHeight(38);
+    mPublicGroupsListBox->setRowHeight(50);   // SonobusTW: second line lists who's in the room
     mPublicGroupsListBox->setModel (&publicGroupsListModel);
     mPublicGroupsListBox->setRowSelectedOnMouseDown(true);
     mPublicGroupsListBox->setRowClickedOnMouseDown(false);
@@ -381,10 +381,12 @@ publicGroupsListModel(this)
     mPublicServerConnectContainer->addAndMakeVisible(mPublicGroupComponent.get());
     mPublicGroupComponent->addAndMakeVisible(mPublicGroupsListBox.get());
     mConnectWhosHere = std::make_unique<ConnectWhosHere>(processor,
-        [this] { return publicGroupsListModel.roomNames(); },
+        [this] { return publicGroupsListModel.roomNamesToCheck(processor.isConnectedToServer() ? processor.getCurrentJoinedGroup() : String()); },
         [this] { return currConnectionInfo.serverHost.isNotEmpty() ? currConnectionInfo.serverHost : String(DEFAULT_SERVER_HOST); },
         [this] { return currConnectionInfo.serverPort > 0 ? currConnectionInfo.serverPort : (int) DEFAULT_SERVER_PORT; });
     mConnectWhosHere->getMyName = [this] { return mPublicServerUsernameEditor ? mPublicServerUsernameEditor->getText() : String(); };
+    mConnectWhosHere->onResultsChanged = [this] { mPublicGroupsListBox->repaint(); };
+    mConnectWhosHere->onCheckAllFinished = [this] { mPublicGroupsListBox->repaint(); if (onCheckAllRoomsFinished) onCheckAllRoomsFinished(); };
     mPublicGroupComponent->addAndMakeVisible(mConnectWhosHere.get());
 
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerHostEditor.get());
@@ -485,6 +487,26 @@ void ConnectView::configEditor(TextEditor *editor, bool passwd)
     } else {
         editor->setIndents(8, 8);
     }
+}
+
+void ConnectView::autoCheckAllRooms()
+{
+    if (mConnectWhosHere) mConnectWhosHere->autoCheckAll();
+}
+
+void ConnectView::stopCheckingAllRooms()
+{
+    if (mConnectWhosHere) mConnectWhosHere->stopCheckAll();
+}
+
+int ConnectView::numRoomsToCheck() const
+{
+    return publicGroupsListModel.roomNamesToCheck(processor.isConnectedToServer() ? processor.getCurrentJoinedGroup() : String()).size();
+}
+
+bool ConnectView::isCheckingAllRooms() const
+{
+    return mConnectWhosHere && mConnectWhosHere->isCheckingAll();
 }
 
 void ConnectView::showPublicGroupsTab()
@@ -937,6 +959,9 @@ void ConnectView::publicGroupLogin()
             });
         }
     }
+    // SonobusTW: check who's in every room once the list has come in (kept for 2 minutes)
+    Component::SafePointer<ConnectView> safeThis (this);
+    Timer::callAfterDelay(2500, [safeThis] { if (safeThis && safeThis->isVisible()) safeThis->autoCheckAllRooms(); });
 }
 
 bool ConnectView::copyInfoToClipboard(bool singleURL, String * retmessage)
@@ -1757,7 +1782,7 @@ void ConnectView::PublicGroupsListModel::paintListBoxItem (int rowNumber, Graphi
 
     float xratio = 0.7;
     int removewidth = 0 ; // jmin(36, height - 6);
-    float yratio = 1.0; // 0.6
+    float yratio = 0.64f; // SonobusTW: the bottom line lists who's in the room
     float adjwidth = width - removewidth;
 
     // DebugLogC("Paint %s", text.toRawUTF8());
@@ -1775,7 +1800,7 @@ void ConnectView::PublicGroupsListModel::paintListBoxItem (int rowNumber, Graphi
     const int whoW = 52;
     g.drawFittedText (usertext, adjwidth*xratio + iconsize, 0, adjwidth*(1.0f - xratio) - 4 - iconsize - whoW, groupheight, Justification::centredLeft, true);
     {
-        Rectangle<float> pill ((float) (width - whoW - 4), height * 0.2f, (float) whoW, height * 0.6f);
+        Rectangle<float> pill ((float) (width - whoW - 4), groupheight * 0.15f, (float) whoW, groupheight * 0.7f);
         g.setColour(Colour(0xff2b3a30));
         g.fillRoundedRectangle(pill, 6.0f);
         g.setColour(Colour(0xff48f773).withAlpha(0.6f));
@@ -1783,6 +1808,22 @@ void ConnectView::PublicGroupsListModel::paintListBoxItem (int rowNumber, Graphi
         g.setColour(Colours::whitesmoke);
         g.setFont(Font(13.0f));
         g.drawText(TRANS("Who?"), pill, Justification::centred, false);
+    }
+    // SonobusTW: who was there at the last check, and how long ago
+    {
+        int secs = 0;
+        const String names = parent->mConnectWhosHere ? parent->mConnectWhosHere->namesInRoom(info.groupName, secs) : String();
+        String line;
+        if (names.isNotEmpty()) {
+            line << names << "  " << String(juce::CharPointer_UTF8("\xc2\xb7")) << "  "
+                 << (secs < 60 ? TRANS("just now") : String(secs / 60) + TRANS(" min ago"));
+        }
+        else if (parent->mConnectWhosHere && parent->mConnectWhosHere->isCheckingAll() && info.activeCount > 0) line = TRANS("checking...");
+        if (line.isNotEmpty()) {
+            g.setFont(Font(13.0f));
+            g.setColour(Colours::whitesmoke.withAlpha(0.6f));
+            g.drawFittedText(line, (int) iconsize + 4, (int) groupheight - 2, width - (int) iconsize - 8, height - (int) groupheight, Justification::centredLeft, 1, 0.85f);
+        }
     }
 
 

@@ -546,6 +546,12 @@ private:
 
    // SonobusTW: open sessions (public groups) side panel
    std::unique_ptr<SessionsView> mSessionsView;
+   // SonobusTW: check who's in every public room right after the app opens (kept for the PUBLIC GROUPS tab)
+   void startupRoomCheckTick();
+   void endStartupRoomCheck();
+   int mStartupCheckState = 0;          // 0 waiting, 1 connecting / waiting for the room list, 2 checking, 3 done
+   double mStartupCheckT0 = 0.0;
+   bool mStartupCheckConnected = false; // we connected to the server just for this
    std::unique_ptr<SonoDrawableButton> mSessionsButton;
 
    std::unique_ptr<SoundboardView> mSoundboardView;

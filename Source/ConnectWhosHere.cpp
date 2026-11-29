@@ -108,6 +108,12 @@ ConnectWhosHere::ConnectWhosHere (SonobusAudioProcessor & proc,
     checkAllButton->onClick = [this] { checkAll(); };
     addAndMakeVisible(checkAllButton.get());
 
+    autoCheckToggle = std::make_unique<ToggleButton>(TRANS("Check all rooms automatically"));
+    autoCheckToggle->setTooltip(TRANS("When SonobusTW opens and when you open PUBLIC GROUPS, check who's in every room (at most every 2 minutes). People in each room briefly see your 'Name shown in other rooms' join and leave."));
+    autoCheckToggle->setToggleState(processor.getAutoCheckRooms(), dontSendNotification);
+    autoCheckToggle->onClick = [this] { processor.setAutoCheckRooms(autoCheckToggle->getToggleState()); if (autoCheckToggle->getToggleState()) autoCheckAll(); };
+    addAndMakeVisible(autoCheckToggle.get());
+
     messageButton = std::make_unique<TextButton>(TRANS("Message..."));
     messageButton->setTooltip(TRANS("Send a private chat message to the person you selected below. Your 'Name shown in other rooms' briefly joins their room to deliver it. They can't reply unless you're in the same room."));
     messageButton->onClick = [this] { askToMessage(selectedPersonRow()); };
@@ -144,7 +150,8 @@ void ConnectWhosHere::resized()
     auto r = getLocalBounds();
     nameLabel->setBounds(r.removeFromTop(18));
     nameEditor->setBounds(r.removeFromTop(26).reduced(0, 1));
-    r.removeFromTop(4);
+    autoCheckToggle->setBounds(r.removeFromTop(24));
+    r.removeFromTop(2);
     auto row = r.removeFromTop(28);
     checkAllButton->setBounds(row.removeFromRight(130).reduced(0, 2));
     row.removeFromRight(4);
@@ -205,6 +212,29 @@ void ConnectWhosHere::checkRoom (const String & group)
     updateStatus();
 }
 
+void ConnectWhosHere::autoCheckAll()
+{
+    if (!processor.getAutoCheckRooms()) return;
+    const double now = Time::getMillisecondCounterHiRes();
+    if (isCheckingAll() || now - lastCheckAllMs < checkAllCooldownMs) {
+        // recent enough: just show what we have
+        if (!results.empty()) { showAll = true; rebuildRows(); }
+        updateStatus();
+        return;
+    }
+    checkAll();
+}
+
+String ConnectWhosHere::namesInRoom (const String & room, int & secondsAgo) const
+{
+    auto f = results.find(room);
+    if (f == results.end() || !f->second.success) return {};
+    secondsAgo = (int) ((Time::getMillisecondCounterHiRes() - f->second.checkedAtMs) / 1000.0);
+    StringArray n;
+    for (auto & p : f->second.people) n.add(p.name);
+    return n.isEmpty() ? TRANS("(nobody)") : n.joinIntoString(", ");
+}
+
 void ConnectWhosHere::checkAll()
 {
     const double now = Time::getMillisecondCounterHiRes();
@@ -218,6 +248,7 @@ void ConnectWhosHere::checkAll()
     startNextInQueue();
     rebuildRows();
     updateStatus();
+    if (!isCheckingAll() && onCheckAllFinished) onCheckAllFinished();   // every room was fresh already
 }
 
 void ConnectWhosHere::startNextInQueue()
@@ -246,13 +277,20 @@ void ConnectWhosHere::startPeekOf (const String & group)
             rr.checkedAtMs = Time::getMillisecondCounterHiRes();
             safeThis->results[group] = rr;
             safeThis->peekingRoom.clear();
+            if (safeThis->onResultsChanged) safeThis->onResultsChanged();
             // next room after a short pause, so it isn't a burst of joins
             if (!safeThis->queue.isEmpty())
-                Timer::callAfterDelay(1500, [safeThis] { if (safeThis) { safeThis->startNextInQueue(); safeThis->updateStatus(); } });
+                Timer::callAfterDelay(1500, [safeThis] {
+                    if (!safeThis) return;
+                    safeThis->startNextInQueue();
+                    safeThis->updateStatus();
+                    if (!safeThis->isCheckingAll() && safeThis->onCheckAllFinished) safeThis->onCheckAllFinished();
+                });
+            else if (safeThis->showAll && safeThis->onCheckAllFinished) safeThis->onCheckAllFinished();
             safeThis->rebuildRows();
             safeThis->updateStatus();
         });
-    if (started) peekingRoom = group;
+    if (started) { peekingRoom = group; if (onResultsChanged) onResultsChanged(); }
 }
 
 void ConnectWhosHere::rebuildRows()

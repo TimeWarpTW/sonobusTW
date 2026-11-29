@@ -1786,6 +1786,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     setWantsKeyboardFocus(true);
     
     startTimer(PeriodicUpdateTimerId, 1000);
+    mStartupCheckT0 = Time::getMillisecondCounterHiRes();
 
 #if (JUCE_WINDOWS || JUCE_MAC)
     if (JUCEApplicationBase::isStandaloneApp()) {
@@ -2287,6 +2288,8 @@ void SonobusAudioProcessorEditor::updateTransportState()
 void SonobusAudioProcessorEditor::timerCallback(int timerid)
 {
     if (timerid == PeriodicUpdateTimerId) {
+
+        if (mStartupCheckState < 3) startupRoomCheckTick();
 
         // SonobusTW: every 2 s share our connection times, and re-check Leader mode
         {
@@ -4035,6 +4038,58 @@ void SonobusAudioProcessorEditor::showSuggestGroupView(bool show)
     }
 }
 
+
+void SonobusAudioProcessorEditor::startupRoomCheckTick()
+{
+    const double now = Time::getMillisecondCounterHiRes();
+    if (!processor.getAutoCheckRooms() || !JUCEApplicationBase::isStandaloneApp()) { mStartupCheckState = 3; return; }
+    // you joined (or are joining) a room: stop here
+    // (before we connect, the room name is just the last one you used, so it only counts after)
+    if (processor.getCurrentJoinedGroup().isNotEmpty() || (mStartupCheckState >= 1 && currConnectionInfo.groupName.isNotEmpty())) {
+        if (mStartupCheckState == 2) mConnectView->stopCheckingAllRooms();
+        mStartupCheckConnected = false;   // the connection is yours now
+        mStartupCheckState = 3;
+        return;
+    }
+    if (mStartupCheckState == 0) {
+        // give a room given at start (e.g. a link or -g) a few seconds to connect first
+        if (now - mStartupCheckT0 < 4000.0) return;
+        if (!processor.isConnectedToServer()) {
+            if (mSessionsView->onNeedServerConnection) mSessionsView->onNeedServerConnection();
+            mStartupCheckConnected = true;
+        }
+        mStartupCheckState = 1;
+        mStartupCheckT0 = now;
+        return;
+    }
+    if (mStartupCheckState == 1) {
+        if (processor.isConnectedToServer() && processor.getWatchPublicGroups() && mConnectView->numRoomsToCheck() > 0
+            && now - mStartupCheckT0 > 3000.0) {
+            mConnectView->autoCheckAllRooms();
+            mStartupCheckState = 2;
+            mStartupCheckT0 = now;
+        }
+        else if (now - mStartupCheckT0 > 30000.0) endStartupRoomCheck();   // no list: give up
+        return;
+    }
+    if (mStartupCheckState == 2) {
+        if (!mConnectView->isCheckingAllRooms() || now - mStartupCheckT0 > 300000.0) endStartupRoomCheck();
+    }
+}
+
+void SonobusAudioProcessorEditor::endStartupRoomCheck()
+{
+    mStartupCheckState = 3;
+    if (!mStartupCheckConnected) return;
+    mStartupCheckConnected = false;
+    // we only connected for the check: disconnect again, unless you're now looking at the rooms
+    if (mConnectView->isVisible() || mSessionsView->isVisible()) return;
+    if (processor.isConnectedToServer() && processor.getCurrentJoinedGroup().isEmpty() && currConnectionInfo.groupName.isEmpty()) {
+        processor.setWatchPublicGroups(false);
+        processor.disconnectFromServer();
+        updateState();
+    }
+}
 
 void SonobusAudioProcessorEditor::showConnectPopup(bool flag)
 {
