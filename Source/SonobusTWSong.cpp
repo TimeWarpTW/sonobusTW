@@ -36,7 +36,10 @@ String SonobusAudioProcessor::SongCard::chatText() const
     const String kt = keyTempoText();
     if (kt.isNotEmpty()) t << " (" << kt << ")";
     if (notes.trim().isNotEmpty()) t << " " << dash << " " << notes.trim();
-    if (link.isNotEmpty()) t << "  " << link;   // chat links are clickable in SonoBus too
+    // chat links are clickable in SonoBus too; with no link pasted, a search for the title on Ultimate Guitar
+    if (link.isNotEmpty()) t << "  " << link;
+    else t << "  " << URL("https://www.ultimate-guitar.com/search.php").withParameter("search_type", "title")
+                                                                      .withParameter("value", title.trim()).toString(true);
     return t;
 }
 

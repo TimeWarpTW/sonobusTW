@@ -271,6 +271,9 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   searches Ultimate Guitar for the title in your web browser. In the
   Song window, "Find on Ultimate Guitar" does the same, so you can copy
   the chart's link from there into the link box (TW101 or newer).
+  With no link pasted, the chat line ends with an Ultimate Guitar search
+  link for the title instead, so everyone - regular SonoBus too - can
+  click through to the charts (TW103 or newer).
 - Hear in sync (ear button at the bottom left, next to the jitter buffer
   reset arrow): everyone's sound reaches your ears the same number of ms
   after they play it - the faster connections wait a bit longer in your
