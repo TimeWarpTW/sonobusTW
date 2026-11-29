@@ -327,6 +327,9 @@ public:
     void setAutoCheckRooms(bool yes) { mState.state.setProperty("twAutoCheckRooms", yes, nullptr); }
     bool getAutoCheckRooms() const { return (bool) mState.state.getProperty("twAutoCheckRooms", true); }
     void setStartupCheckRooms(bool yes) { mState.state.setProperty("twStartupCheckRooms", yes, nullptr); }
+    // Connect screen, Public Groups: how much of the space the rooms list gets (rest: Who's here), side by side / stacked; < 0 = default
+    void setConnectSplit (bool stacked, float ratio) { mState.state.setProperty(stacked ? "twSplitV" : "twSplitH", ratio, nullptr); }
+    float getConnectSplit (bool stacked) const { return (float) mState.state.getProperty(stacked ? "twSplitV" : "twSplitH", -1.0f); }
     bool getStartupCheckRooms() const { return (bool) mState.state.getProperty("twStartupCheckRooms", true); }   // also when the app opens
     // SonobusTW: your own country (2-letter code, "" = none) and instrument id ("" = none)
     void setTwCountry(const String & code) { mState.state.setProperty("twCountry", code.trim().toUpperCase(), nullptr); updateTwIdentityCache(); }

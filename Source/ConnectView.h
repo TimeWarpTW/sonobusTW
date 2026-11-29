@@ -17,6 +17,30 @@
 class RandomSentenceGenerator;
 
 
+// SonobusTW: a bar you drag to share the space between the rooms list and Who's here
+// (double-click: back to the default)
+class TwSplitBar : public Component, public SettableTooltipClient
+{
+public:
+    bool vertical = false;                       // true = the lists are stacked (drag up / down)
+    std::function<void(Point<int>)> onDrag;      // mouse position in the parent's coordinates
+    std::function<void()> onReset;
+    TwSplitBar() { setTooltip(TRANS("Drag to give more room to the rooms or the people (double-click: back to half and half)")); }
+    void setVertical (bool v) { vertical = v; setMouseCursor(v ? MouseCursor::UpDownResizeCursor : MouseCursor::LeftRightResizeCursor); }
+    void paint (Graphics & g) override
+    {
+        auto r = getLocalBounds().toFloat();
+        g.setColour(Colours::whitesmoke.withAlpha(isMouseOverOrDragging() ? 0.35f : 0.12f));
+        if (vertical) g.fillRoundedRectangle(r.withSizeKeepingCentre(jmin(60.0f, r.getWidth()), 3.0f), 1.5f);
+        else          g.fillRoundedRectangle(r.withSizeKeepingCentre(3.0f, jmin(60.0f, r.getHeight())), 1.5f);
+    }
+    void mouseEnter (const MouseEvent &) override { repaint(); }
+    void mouseExit (const MouseEvent &) override { repaint(); }
+    void mouseDrag (const MouseEvent & e) override { if (onDrag && getParentComponent()) onDrag(e.getEventRelativeTo(getParentComponent()).getPosition()); }
+    void mouseUp (const MouseEvent &) override { repaint(); }
+    void mouseDoubleClick (const MouseEvent &) override { if (onReset) onReset(); }
+};
+
 class ConnectView :
 public Component,
 public Button::Listener,
@@ -147,6 +171,9 @@ private:
     std::unique_ptr<Label> mPublicServerStatusInfoLabel;
     std::unique_ptr<Label> mPublicServerUserStaticLabel;
     std::unique_ptr<GroupComponent> mPublicGroupComponent;
+    std::unique_ptr<TwSplitBar> mPublicSplitBar;   // SonobusTW: between the rooms list and Who's here
+    Rectangle<int> mPublicSplitArea;                // the area the two share (in mPublicGroupComponent)
+    void layoutPublicSplit();
     std::unique_ptr<Label> mPublicServerInfoStaticLabel;
     std::unique_ptr<TextButton> mPublicServerAddGroupButton;
     std::unique_ptr<TextEditor> mPublicServerGroupEditor;

@@ -56,7 +56,8 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
     held. To really control who comes in, use a PRIVATE GROUP with a
     password (the limit works on top of that).
 - Who's here? on the Connect screen (Public Groups tab): the rooms are
-  on the left, the people on the right. Each room has a small "Who?"
+  on the left, the people on the right. Drag the bar between them to give
+  either side more room (double-click it: back to half and half). Each room has a small "Who?"
   button - it checks just that room (clicking anywhere else on the room
   still joins it). "Check all rooms" checks every public room once, one
   after another ("Checking 4 of 15..."), and lists everyone under each

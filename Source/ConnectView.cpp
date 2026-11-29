@@ -396,6 +396,17 @@ publicGroupsListModel(this)
     };
     mConnectWhosHere->onCheckAllFinished = [this] { mPublicGroupsListBox->repaint(); if (onCheckAllRoomsFinished) onCheckAllRoomsFinished(); };
     mPublicGroupComponent->addAndMakeVisible(mConnectWhosHere.get());
+    mPublicSplitBar = std::make_unique<TwSplitBar>();
+    mPublicSplitBar->onDrag = [this] (Point<int> p) {
+        const auto & a = mPublicSplitArea;
+        if (a.isEmpty()) return;
+        const bool stacked = mPublicSplitBar->vertical;
+        const float r = stacked ? (float) (p.y - a.getY()) / (float) a.getHeight() : (float) (p.x - a.getX()) / (float) a.getWidth();
+        processor.setConnectSplit(stacked, jlimit(0.15f, 0.85f, r));
+        layoutPublicSplit();
+    };
+    mPublicSplitBar->onReset = [this] { processor.setConnectSplit(mPublicSplitBar->vertical, -1.0f); layoutPublicSplit(); };
+    mPublicGroupComponent->addAndMakeVisible(mPublicSplitBar.get());
 
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerHostEditor.get());
     mPublicServerConnectContainer->addAndMakeVisible(mPublicServerHostStaticLabel.get());
@@ -517,6 +528,36 @@ void ConnectView::setupRoomLimitBox (ComboBox & box)
             if (other && other != &box) other->setSelectedId(id, dontSendNotification);
         updateRoomLimitWarnings();
     };
+}
+
+void ConnectView::layoutPublicSplit()
+{
+    // rooms on the left, SonobusTW "Who's here?" (people) on the right, both full height
+    // (on a narrow screen: rooms on top, people below); the bar between them can be dragged
+    auto area = mPublicSplitArea;
+    if (area.isEmpty() || !mPublicSplitBar) return;
+    const int barW = 8;
+    if (area.getWidth() >= 560) {
+        mPublicSplitBar->setVertical(false);
+        float r = processor.getConnectSplit(false);
+        if (r < 0.0f) r = 0.5f;
+        const int minW = 200;
+        const int roomsW = jlimit(minW, jmax(minW, area.getWidth() - barW - minW), (int) std::lround(area.getWidth() * r) - barW / 2);
+        mPublicGroupsListBox->setBounds(area.removeFromLeft(roomsW));
+        mPublicSplitBar->setBounds(area.removeFromLeft(barW));
+        mConnectWhosHere->setBounds(area);
+    } else {
+        mPublicSplitBar->setVertical(true);
+        const float r = processor.getConnectSplit(true);
+        const int minH = 90;
+        int roomsH;
+        if (r < 0.0f) roomsH = area.getHeight() - jlimit(140, 340, area.getHeight() * 45 / 100) - barW / 2;   // as before
+        else roomsH = (int) std::lround(area.getHeight() * r) - barW / 2;
+        roomsH = jlimit(minH, jmax(minH, area.getHeight() - barW - minH), roomsH);
+        mPublicGroupsListBox->setBounds(area.removeFromTop(roomsH));
+        mPublicSplitBar->setBounds(area.removeFromTop(barW));
+        mConnectWhosHere->setBounds(area);
+    }
 }
 
 void ConnectView::updateRoomLimitWarnings()
@@ -866,15 +907,8 @@ void ConnectView::resized()  {
     {
         // rooms on the left, SonobusTW "Who's here?" (people) on the right, both full height
         // (on a narrow screen: rooms on top, people below)
-        auto area = mPublicGroupComponent->getLocalBounds().reduced(4).withTrimmedTop(10);
-        if (area.getWidth() >= 560) {
-            mPublicGroupsListBox->setBounds(area.removeFromLeft(area.getWidth() / 2));
-            mConnectWhosHere->setBounds(area.withTrimmedLeft(6));
-        } else {
-            const int whoH = jlimit(140, 340, area.getHeight() * 45 / 100);
-            mConnectWhosHere->setBounds(area.removeFromBottom(whoH).withTrimmedTop(6));
-            mPublicGroupsListBox->setBounds(area);
-        }
+        mPublicSplitArea = mPublicGroupComponent->getLocalBounds().reduced(4).withTrimmedTop(10);
+        layoutPublicSplit();
     }
 
 
