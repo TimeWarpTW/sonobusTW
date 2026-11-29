@@ -64,7 +64,8 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   room's name; it can be pressed again after 3 minutes. Each room is
   visited at most once every 3 minutes - pressing "Who?" again sooner
   just shows the last result (sending a message isn't limited).
-  Automatic check (tick box "Check all rooms automatically", on): when
+  Automatic check (tick box "Check all rooms automatically", off unless
+  you tick it): when
   you open PUBLIC GROUPS. With "...also when SonobusTW opens" (on) it
   starts earlier: a few seconds after SonobusTW opens, it quietly
   connects to the server and

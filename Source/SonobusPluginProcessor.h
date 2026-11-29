@@ -325,7 +325,7 @@ public:
     String getPeekName() const { return mState.state.getProperty("twPeekName", "").toString(); }
     // check who's in every public room automatically (when the app opens and on the PUBLIC GROUPS tab)
     void setAutoCheckRooms(bool yes) { mState.state.setProperty("twAutoCheckRooms", yes, nullptr); }
-    bool getAutoCheckRooms() const { return (bool) mState.state.getProperty("twAutoCheckRooms", true); }
+    bool getAutoCheckRooms() const { return (bool) mState.state.getProperty("twAutoCheckRooms", false); }
     void setStartupCheckRooms(bool yes) { mState.state.setProperty("twStartupCheckRooms", yes, nullptr); }
     // Connect screen, Public Groups: how much of the space the rooms list gets (rest: Who's here), side by side / stacked; < 0 = default
     void setConnectSplit (bool stacked, float ratio) { mState.state.setProperty(stacked ? "twSplitV" : "twSplitH", ratio, nullptr); }
