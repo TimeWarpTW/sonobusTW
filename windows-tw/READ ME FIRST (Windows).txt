@@ -267,6 +267,10 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   empty: the title is read from the link (".../girl-from-ipanema-chords-
   12345" shows "Girl From Ipanema"). Recent picks keep the link.
   Links need TW100 or newer to show on the card.
+  Find chords: with no link, the card's button says "Find chords" and
+  searches Ultimate Guitar for the title in your web browser. In the
+  Song window, "Find on Ultimate Guitar" does the same, so you can copy
+  the chart's link from there into the link box (TW101 or newer).
 - Hear in sync (ear button at the bottom left, next to the jitter buffer
   reset arrow): everyone's sound reaches your ears the same number of ms
   after they play it - the faster connections wait a bit longer in your

@@ -7,6 +7,12 @@
 #include <JuceHeader.h>
 #include "SonobusPluginProcessor.h"
 
+// Ultimate Guitar's search page for a song title
+inline URL songSearchUrl (const String & title)
+{
+    return URL("https://www.ultimate-guitar.com/search.php").withParameter("search_type", "title").withParameter("value", title.trim());
+}
+
 // The card shown at the top of the window while a song is called.
 class SongBanner : public Component, public SettableTooltipClient
 {
@@ -18,7 +24,10 @@ public:
         linkButton.setButtonText(TRANS("Open chords"));
         linkButton.setColour(TextButton::buttonColourId, Colour(0xffe8a33d));
         linkButton.setColour(TextButton::textColourOffId, Colours::black);
-        linkButton.onClick = [this] { if (card.link.isNotEmpty()) URL(card.link).launchInDefaultBrowser(); };
+        linkButton.onClick = [this] {
+            if (card.link.isNotEmpty()) URL(card.link).launchInDefaultBrowser();
+            else if (card.title.isNotEmpty()) songSearchUrl(card.title).launchInDefaultBrowser();
+        };
         addChildComponent(linkButton);
     }
 
@@ -26,8 +35,10 @@ public:
     {
         card = c;
         setTooltip(c.isEmpty() ? String() : TRANS("Click to call the next song"));
-        linkButton.setTooltip(c.link);
-        linkButton.setVisible(c.link.isNotEmpty());
+        // a link: open it; no link: search Ultimate Guitar for the title
+        linkButton.setButtonText(c.link.isNotEmpty() ? TRANS("Open chords") : TRANS("Find chords"));
+        linkButton.setTooltip(c.link.isNotEmpty() ? c.link : TRANS("Search Ultimate Guitar for \"") + c.title + "\"");
+        linkButton.setVisible(!c.isEmpty());
         resized();
         repaint();
     }
@@ -106,8 +117,16 @@ public:
         keyEdit.setInputRestrictions(20);
         titleEdit.setInputRestrictions(120);
         notesEdit.setInputRestrictions(200);
-        setupEditor(linkEdit, TRANS("Link to the chords, e.g. Ultimate Guitar (optional)"));
+        setupEditor(linkEdit, TRANS("Link to the chords (optional)"));
         linkEdit.setInputRestrictions(300);
+        findButton.setButtonText(TRANS("Find on Ultimate Guitar"));
+        findButton.setTooltip(TRANS("Searches Ultimate Guitar for the song title in your web browser. Copy the chart's link from there and paste it in the link box."));
+        findButton.onClick = [this] {
+            const String t = titleEdit.getText().trim();
+            if (t.isEmpty()) { titleEdit.grabKeyboardFocus(); return; }
+            songSearchUrl(t).launchInDefaultBrowser();
+        };
+        addAndMakeVisible(findButton);
 
         // start from the song that's showing, so a small change (new key) is easy
         const auto now = proc.getNowPlaying();
@@ -173,7 +192,12 @@ public:
         row.removeFromLeft(6);
         notesEdit.setBounds(row);
         r.removeFromTop(6);
-        linkEdit.setBounds(r.removeFromTop(28));
+        {
+            auto lrow = r.removeFromTop(28);
+            findButton.setBounds(lrow.removeFromRight(160));
+            lrow.removeFromRight(6);
+            linkEdit.setBounds(lrow);
+        }
         r.removeFromTop(8);
         auto buttons = r.removeFromTop(36);
         callButton.setBounds(buttons.removeFromLeft(170));
@@ -279,5 +303,5 @@ private:
     Label title, help, recentLabel;
     TextEditor titleEdit, keyEdit, tempoEdit, notesEdit, linkEdit;
     ListBox recentList;
-    TextButton callButton, clearButton, logButton;
+    TextButton callButton, clearButton, logButton, findButton;
 };
