@@ -373,6 +373,7 @@ struct SonobusAudioProcessor::RemotePeer {
     String remoteTwInstrument;   // SonobusTW: instrument id they picked
     String remoteTwInstrument2;  // SonobusTW: their 2nd instrument (newer SonobusTW only)
     double remoteTwJoinMs = 0.0;      // SonobusTW: when they joined the room (wall clock ms, 0 = unknown)
+    int remoteTwRoomLimit = 0;        // SonobusTW: room limit they set as the room's creator (0 = none)
     float  remoteTwJamNeedMs = 0.0f;  // SonobusTW: >0 = they're in Jamulus Mode and need this delay
     // SonobusTW: their Jamulus Mode "delay set by" choice (newest one wins)
     int    remoteJamSelMode = 0;      // 0 automatic, 1 a person, 2 custom number
@@ -3196,6 +3197,9 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
     if (infodata.hasProperty("twinst2")) {
         peer->remoteTwInstrument2 = infodata.getProperty("twinst2", "").toString().trim().substring(0, 20);
     }
+    if (infodata.hasProperty("twlim")) {
+        peer->remoteTwRoomLimit = jlimit(0, 100, (int) infodata.getProperty("twlim", 0));
+    }
     if (infodata.hasProperty("twjoin")) {
         peer->remoteTwJoinMs = (double) infodata.getProperty("twjoin", 0.0);
     }
@@ -3258,6 +3262,7 @@ void SonobusAudioProcessor::sendRemotePeerInfoUpdate(int index, RemotePeer * top
         info->setProperty("twinst", mTwInstrumentCache);
         info->setProperty("twinst2", mTwInstrument2Cache);   // older versions ignore it
         info->setProperty("twjoin", (double) mTwJoinMs);
+        info->setProperty("twlim", mRoomLimitShared);   // room limit (only from the room's creator, 0 = none)
         if (mTwDirPaths.isObject()) info->setProperty("twjd", mTwDirPaths);   // sound from/to each person (always)    // when we joined (the first one is the default Jamulus hub)
         info->setProperty("twjam", mJamNeedForSend);   // 0 = not in Jamulus Mode
         if (mJamNeedForSend > 0.0f) {                    // our "delay set by" choice
@@ -9114,6 +9119,13 @@ var SonobusAudioProcessor::getRemotePeerDirPaths(int index) const
     const ScopedReadLock sl (mCoreLock);
     if (index < 0 || index >= mRemotePeers.size()) return {};
     return mRemotePeers.getUnchecked(index)->remoteDirPaths;
+}
+
+int SonobusAudioProcessor::getRemotePeerRoomLimit(int index) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return 0;
+    return mRemotePeers.getUnchecked(index)->remoteTwRoomLimit;
 }
 
 double SonobusAudioProcessor::getRemotePeerJoinMs(int index) const

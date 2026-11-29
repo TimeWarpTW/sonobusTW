@@ -157,6 +157,9 @@ private:
 
     std::unique_ptr<Label> mServerGroupStaticLabel;
     std::unique_ptr<TextEditor> mServerGroupEditor;
+    // SonobusTW: room limit for rooms you create (Private Group and Public Groups tabs)
+    std::unique_ptr<ComboBox> mServerRoomLimitBox, mPublicRoomLimitBox;
+    void setupRoomLimitBox (ComboBox & box);
     std::unique_ptr<Label> mServerGroupPassStaticLabel;
     std::unique_ptr<TextEditor> mServerGroupPasswordEditor;
     std::unique_ptr<SonoDrawableButton> mServerGroupPasswordShowButton;

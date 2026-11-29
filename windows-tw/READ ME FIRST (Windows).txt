@@ -20,6 +20,28 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   what SonoBus would show if you joined - network ping plus both sides'
   audio and jitter buffers) and their plain ping. The list scrolls for
   big rooms.
+- Room limit (Connect screen: the "No limit" box next to the group name
+  on PRIVATE GROUP, and next to Create Group on PUBLIC GROUPS): a limit
+  of 2-16 people for a room you create. The SonoBus server itself has
+  no room size limit, so this is a "soft" limit kept by SonobusTW:
+  - It's used when you're the first one in the room (nobody else there
+    3 seconds after you join). Other SonobusTW users in the room follow
+    it automatically.
+  - Everyone is put in order of when they joined. The first N are
+    connected. Anyone after that is held: no audio either way with you
+    (and other SonobusTW users), and they get one private chat message:
+    "Sorry, this room is full (limit N people). It's kept small to help
+    keep the delay low and the connections steady for everyone. Please
+    try again later." Your chat shows who was held.
+  - When someone leaves, the next person in order is connected
+    automatically (a chat line says so).
+  - If you join someone else's full room with SonobusTW, you're held
+    until there's space.
+  - Limits: people on regular SonoBus in the room can still hear and
+    talk to the extra person, the extra person still appears in the
+    room list and can use the chat, and they may hear a second or two
+    of audio before they're held. To really control who comes in, use a
+    PRIVATE GROUP with a password (the limit works on top of that).
 - Who's here? on the Connect screen (Public Groups tab): the rooms are
   on the left, the people on the right. Each room has a small "Who?"
   button - it checks just that room (clicking anywhere else on the room

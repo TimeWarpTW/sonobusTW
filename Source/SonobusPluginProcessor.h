@@ -11,6 +11,7 @@
 #include "aoo/aoo_net.hpp"
 
 #include <map>
+#include <set>
 #include <string>
 
 #include "MVerb.h"
@@ -449,6 +450,20 @@ public:
     // what another person picked (SonobusTW users only; empty if none / unknown)
     bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
     double getRemotePeerJoinMs(int index) const;
+    int getRemotePeerRoomLimit(int index) const;   // SonobusTW: the limit they share as a room's creator (0 = none)
+
+    // ---- SonobusTW room limit ----
+    // The limit you set for rooms you create (0 = none). It applies to a room when you were the
+    // first one in it; other SonobusTW users there follow it. The first N people (by when they
+    // joined) are connected; anyone later is held: no audio either way with SonobusTW users, and
+    // a private chat message tells them why. When someone leaves, the next one is connected.
+    void setRoomLimitSetting (int people) { mState.state.setProperty("twRoomLimit", jlimit(0, 100, people), nullptr); }
+    int getRoomLimitSetting() const { return (int) mState.state.getProperty("twRoomLimit", 0); }
+    void updateRoomLimit();                       // every 2 s (from the editor)
+    int getRoomLimitInUse() const { return mRoomLimitInUse; }   // 0 = no limit in this room
+    bool isRoomLimitMine() const { return mRoomLimitMine; }
+    StringArray getRoomLimitHeld() const { return mRoomLimitHeldNames; }   // people held (not connected)
+    bool isRoomLimitSelfHeld() const { return mRoomLimitSelfHeld; }       // you joined a full room
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)
     // what any SonoBus shares about its own audio: input / output block (ms); false = nothing shared yet
     bool getRemotePeerAudioLatencies(int index, float & inLatMs, float & outLatMs) const;
@@ -1064,6 +1079,15 @@ private:
     EarStatus mEarStatus;
     var mTwDirPaths;               // { name: [in, out] } ms, what we measure; sent as "twjd"
     int64 mTwJoinMs = 0;            // when we joined the current room (wall clock, sent as "twjoin")
+    // room limit
+    int mRoomLimitShared = 0;        // what we share as "twlim" (only when we created the room)
+    int mRoomLimitInUse = 0;
+    bool mRoomLimitMine = false, mRoomLimitDecided = false, mRoomLimitSelfHeld = false;
+    String mRoomLimitGroup;          // the room the state below belongs to
+    double mRoomLimitJoinedAt = 0.0; // (ms counter) when we joined it
+    std::map<String, int64> mRoomLimitFirstSeen;   // when we first saw each person (for people without SonobusTW)
+    std::set<String> mRoomLimitHeld, mRoomLimitMessaged;
+    StringArray mRoomLimitHeldNames;
     float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)
     int   mJamSharedCount = 0;
     void applyJamulusMode (bool force, String * summary);

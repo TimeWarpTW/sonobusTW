@@ -322,6 +322,10 @@ private:
     void showLeaderPanel();
     void updateLeaderButton();
     double mTwPathsAtMs = 0.0;            // next time we share our connection times
+    void updateRoomLimitNotes();          // SonobusTW room limit: apply it, and note changes in the chat
+    String mRoomLimitNoteGroup;
+    StringArray mRoomLimitShownHeld;
+    bool mRoomLimitShownSelfHeld = false;
     std::unique_ptr<TextButton> mJamulusMenuButton;   // "delay set by" menu
     std::unique_ptr<Component> mJamVolunteerMark;     // red * on the JAM button while you take extra delay
     void showJamulusMenu();

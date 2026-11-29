@@ -2297,6 +2297,7 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
             if (now >= mTwPathsAtMs) {
                 mTwPathsAtMs = now + 2000.0;
                 processor.updateTwPaths();
+                updateRoomLimitNotes();
                 if (processor.isLeaderModeActive()) { processor.updateLeaderMode(); updateLeaderButton(); }
                 if (processor.isEarSyncActive()) processor.updateEarSync();
                 updateEarButton();
@@ -4048,6 +4049,31 @@ void SonobusAudioProcessorEditor::showSuggestGroupView(bool show)
     }
 }
 
+
+void SonobusAudioProcessorEditor::updateRoomLimitNotes()
+{
+    processor.updateRoomLimit();
+    const String group = processor.getCurrentJoinedGroup();
+    if (group != mRoomLimitNoteGroup) { mRoomLimitNoteGroup = group; mRoomLimitShownHeld.clear(); mRoomLimitShownSelfHeld = false; }
+    if (group.isEmpty()) return;
+    auto note = [this, &group] (const String & t) { mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SystemType, group, "", "", "", t)); };
+    const int limit = processor.getRoomLimitInUse();
+    const bool selfHeld = processor.isRoomLimitSelfHeld();
+    if (selfHeld != mRoomLimitShownSelfHeld) {
+        mRoomLimitShownSelfHeld = selfHeld;
+        note(selfHeld ? TRANS("This room is full (limit ") + String(limit) + TRANS(" people), so SonobusTW isn't connecting you yet. You'll be connected when someone leaves.")
+                      : TRANS("You're connected now - there's space in the room."));
+    }
+    const StringArray held = processor.getRoomLimitHeld();
+    for (auto & n : held)
+        if (!mRoomLimitShownHeld.contains(n))
+            note(n + TRANS(" joined, but the room is full (limit ") + String(limit) + TRANS(" people): not connected, and they got a message why."));
+    StringArray present;
+    for (int i = 0; i < processor.getNumberRemotePeers(); ++i) present.add(processor.getRemotePeerUserName(i));
+    for (auto & n : mRoomLimitShownHeld)
+        if (!held.contains(n) && present.contains(n)) note(n + TRANS(" is connected now (there's space in the room)."));
+    mRoomLimitShownHeld = held;
+}
 
 void SonobusAudioProcessorEditor::startupRoomCheckTick()
 {
