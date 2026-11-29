@@ -455,6 +455,9 @@ public:
     // guess the leader's connection to people when neither they nor the leader run SonobusTW 66+
     void setLeaderGuessUnknown (bool yes);
     bool getLeaderGuessUnknown() const { return (bool) mState.state.getProperty("twLeadGuess", true); }
+    // "Match everyone": no 15% limit - everyone (except manual people) hears you at the same time
+    void setLeaderMatchAll (bool yes);
+    bool getLeaderMatchAll() const { return (bool) mState.state.getProperty("twLeadMatchAll", false); }
     // everyone (SonobusTW 66+) shares how long sound takes to and from each person ("twjd")
     void updateTwPaths();
     // ms from one person playing to another hearing (names; "" = you); < 0 = unknown

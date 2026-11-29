@@ -22,6 +22,7 @@
 // for the internet trip between them, worked out from your own trips to each of them.
 // Your previous settings are remembered (the same way as Jamulus Mode) and put back.
 
+#include <limits>
 #include "SonobusPluginProcessor.h"
 #include "GeoLocator.h"
 
@@ -91,6 +92,12 @@ void SonobusAudioProcessor::setLeaderGuessUnknown (bool yes)
 {
     mState.state.setProperty("twLeadGuess", yes, nullptr);
     if (mLeadActive) applyLeaderMode(false, nullptr);
+}
+
+void SonobusAudioProcessor::setLeaderMatchAll (bool yes)
+{
+    mState.state.setProperty("twLeadMatchAll", yes, nullptr);
+    if (mLeadActive) applyLeaderMode(true, nullptr);
 }
 
 void SonobusAudioProcessor::setLeaderExtraMaxMs (float ms)
@@ -192,7 +199,8 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
     //   L = ms from the time you play until the leader hears you (no Send Delay).
     //   Everyone whose time is at most 15% above L is matched: they all hear you at T, the
     //   highest of those times (the leader and the faster ones get Send Delay = T - their time).
-    //   Anyone more than 15% slower is left alone, and so is anyone you Reset (manual).
+    //   Anyone more than 15% slower is left alone (unless "Match everyone" is on), and so is
+    //   anyone you Reset (manual).
     //   No listening (jitter) buffers are changed. You hear yourself (leader -> you) + T after
     //   you play, so lining up with the leader puts you in time for everyone matched.
     const double sr = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
@@ -247,7 +255,7 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
     st.leaderToYouMs = L.inBase;
     st.leaderBaseMs = L.outBase;
     st.roundTripMs = L.inBase + L.outBase;
-    const float limitMs = L.outBase * overFactor;
+    const float limitMs = getLeaderMatchAll() ? std::numeric_limits<float>::max() : L.outBase * overFactor;
 
     float T = L.outBase;
     for (auto & p : peers)

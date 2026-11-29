@@ -303,7 +303,7 @@ namespace {
             title.setText(TRANS("Follow a leader: stand right next to them"), dontSendNotification);
             title.setFont(Font(15.0f, Font::bold));
             addAndMakeVisible(title);
-            help.setText(TRANS("Pick a person. Everyone hears you when they do: faster people get extra Send Delay; people up to 15% slower are matched too (the others wait a little more); anyone slower is left alone. ms = from the time you play until they hear you."), dontSendNotification);
+            help.setText(TRANS("Pick a person. Everyone hears you when they do: faster people get extra Send Delay; people up to 15% slower are matched too (the others wait a little more); anyone slower is left alone, unless Match everyone is ticked. ms = from the time you play until they hear you."), dontSendNotification);
             help.setFont(Font(13.0f));
             help.setJustificationType(Justification::topLeft);
             addAndMakeVisible(help);
@@ -325,6 +325,12 @@ namespace {
             guessToggle.setToggleState(proc.getLeaderGuessUnknown(), dontSendNotification);
             guessToggle.onClick = [this] { proc.setLeaderGuessUnknown(guessToggle.getToggleState()); refresh(); };
             addChildComponent(guessToggle);   // not used by the TW110 test matching
+
+            matchAllToggle.setButtonText(TRANS("Match everyone (no 15% limit)"));
+            matchAllToggle.setTooltip(TRANS("Off: people more than 15% slower than the leader are left alone. On: everyone is matched to the slowest person, so they all hear you at the same time - but you play further ahead and hear yourself later."));
+            matchAllToggle.setToggleState(proc.getLeaderMatchAll(), dontSendNotification);
+            matchAllToggle.onClick = [this] { proc.setLeaderMatchAll(matchAllToggle.getToggleState()); refresh(); };
+            addAndMakeVisible(matchAllToggle);
             maxLabel.setVisible(false);
             maxSlider.setVisible(false);
 
@@ -367,6 +373,7 @@ namespace {
             auto r = getLocalBounds().reduced(10);
             title.setBounds(r.removeFromTop(22));
             help.setBounds(r.removeFromTop(48));
+            matchAllToggle.setBounds(r.removeFromTop(24));
             for (int bi = 0; bi < peopleButtons.size(); ++bi) {
                 auto row = r.removeFromTop(28).reduced(0, 2);
                 if (bi < resetButtons.size()) {
@@ -461,7 +468,7 @@ namespace {
         }
         void updateSize()
         {
-            setSize(showDetails ? 720 : 440, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 4 + 110
+            setSize(showDetails ? 720 : 440, 10 + 22 + 48 + 24 + jmax(1, peopleButtons.size()) * 28 + 6 + 4 + 110
                                              + (showDetails ? detailsHeight() + 4 : 0) + 40 + 10);
             resized();
         }
@@ -489,7 +496,9 @@ namespace {
             t << "\n" << TRANS("You->them = ms from the time you play until they hear you, without Send Delay (their buf = their listening buffer for you)") << "\n"
               << TRANS("SendDly = extra wait added to your sound for them (35+5 = 35 from SonobusTW + 5 your own change)") << "\n"
               << TRANS("Hears you = ms from the time you play until they hear you, now (with Send Delay)") << "\n"
-              << TRANS("Matched = up to 15% slower than ") << L << TRANS(" (") << (int) std::lround(st.leaderBaseMs * 1.15f) << TRANS(" ms or less). Your listening buffers aren't changed.");
+              << (proc.getLeaderMatchAll() ? TRANS("Match everyone is on: everyone is matched, however slow.")
+                                           : TRANS("Matched = up to 15% slower than ") + L + TRANS(" (") + String((int) std::lround(st.leaderBaseMs * 1.15f)) + TRANS(" ms or less)."))
+              << TRANS(" Your listening buffers aren't changed.");
             return t;
         }
         void timerCallback() override
@@ -534,7 +543,7 @@ namespace {
                 if (!st.leaderHere) t << leader << TRANS(" isn't in the room right now - your settings stay as they are.");
                 else {
                     t << TRANS("Following ") << leader << ". " << leader << TRANS(" and everyone matched hear you ") << (int) std::lround(st.targetMs)
-                      << TRANS(" ms after you play") << (st.extraMs >= 0.5f ? " (" + leader + " +" + String((int) std::lround(st.extraMs)) + TRANS(" ms, to match someone up to 15% slower)") : String())
+                      << TRANS(" ms after you play") << (st.extraMs >= 0.5f ? " (" + leader + " +" + String((int) std::lround(st.extraMs)) + TRANS(" ms, to match someone slower)") : String())
                       << ". " << TRANS("You hear yourself ") << (int) std::lround(st.selfMs) << TRANS(" ms after you play - line up with ") << leader << ".\n";
                     StringArray over, man;
                     for (auto & p : st.people) { if (p.overLimit) over.add(p.name); if (p.manual) man.add(p.name); }
@@ -565,6 +574,7 @@ namespace {
         } boldLnf;
         TextButton stopButton, detailsButton, clearAdjButton;
         ToggleButton guessToggle;
+        ToggleButton matchAllToggle;
         Label details;
         bool showDetails = false;
         OwnedArray<TextButton> peopleButtons;
