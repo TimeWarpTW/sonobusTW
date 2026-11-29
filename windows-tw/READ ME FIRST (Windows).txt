@@ -157,7 +157,12 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   other after 75 ms, and the server hears them after 25 and 50 ms.
   Choosing something else: while it's on, click the small arrow next to
   the JAM button and VOTE for
-  - another person as the server ("... as the server"),
+  - another person as the server ("... as the server"). This can also
+    be someone who isn't in Jamulus Mode, e.g. on regular SonoBus
+    (marked "(regular SonoBus)", TW112): they hear themselves right
+    away and hear each of you after your own connection to them, as
+    usual, and the SonobusTW people work it out around them - like a
+    real Jamulus server at their place. The voters need TW112 or later.
   - a virtual server at the best spot in the middle: SonobusTW works
     out an imaginary server placed where it's best for everyone - each
     pair hears each other as soon as their real connection allows (no

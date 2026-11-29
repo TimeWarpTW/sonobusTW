@@ -3559,6 +3559,7 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
     using JSel = SonobusAudioProcessor;
 
     auto cands = processor.getJamulusCandidates();
+    auto hubCands = processor.getJamulusHubCandidates();
     const auto eff = processor.getJamulusEffectiveSelection();
     const auto mine = processor.getJamulusSelection();
     const auto votes = processor.getJamulusVotes();
@@ -3605,9 +3606,11 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
                  true, mine.mode == JSel::JamSelAuto);
 
     menu.addSectionHeader(TRANS("Server (hub): delay depends on each person's connection to it"));
-    for (int i = 0; i < cands.size(); ++i) {
-        const auto & c = cands.getReference(i);
-        const String label = (c.isMe ? c.name + " (" + TRANS("you") + ")" : c.name) + TRANS(" as the server")
+    for (int i = 0; i < hubCands.size(); ++i) {
+        const auto & c = hubCands.getReference(i);
+        const String label = (c.isMe ? c.name + " (" + TRANS("you") + ")" : c.name)
+                             + (c.inJam ? String() : c.regular ? TRANS(" (regular SonoBus)") : TRANS(" (not in Jamulus Mode)"))
+                             + TRANS(" as the server")
                              + voteText(JSel::JamSelHub, c.name, 0.0f)
                              + (eff.mode == JSel::JamSelHub && hubNow == c.name ? inUse : String());
         menu.addItem(300 + i, label, true, mine.mode == JSel::JamSelHub && mine.who == c.name);
@@ -3648,13 +3651,13 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
     menu.addItem(3, TRANS("A choice other than the default is used when at least ") + String(needed) + TRANS(" people in Jamulus Mode vote for it."), false, false);
 
     Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
-    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(mJamulusMenuButton.get()), [safeThis, cands, customs](int result) {
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(mJamulusMenuButton.get()), [safeThis, cands, hubCands, customs](int result) {
         if (!safeThis || result == 0) return;
         auto & proc = safeThis->processor;
         if (result == 1) proc.setJamulusSelection(SonobusAudioProcessor::JamSelAuto, {}, 0.0f);
         else if (result == 5) proc.setJamulusSelection(SonobusAudioProcessor::JamSelEqual, {}, 0.0f);
         else if (result == 6) proc.setJamulusSelection(SonobusAudioProcessor::JamSelVirtual, {}, 0.0f);
-        else if (result >= 300 && result - 300 < cands.size()) proc.setJamulusSelection(SonobusAudioProcessor::JamSelHub, cands[result - 300].name, 0.0f);
+        else if (result >= 300 && result - 300 < hubCands.size()) proc.setJamulusSelection(SonobusAudioProcessor::JamSelHub, hubCands[result - 300].name, 0.0f);
         else if (result == 2) { safeThis->askJamulusCustomDelay(); return; }
         else if (result == 4) { safeThis->showJamulusVolunteerDialog(); return; }
         else if (result >= 100 && result < 200 && result - 100 < cands.size()) proc.setJamulusSelection(SonobusAudioProcessor::JamSelPerson, cands[result - 100].name, 0.0f);

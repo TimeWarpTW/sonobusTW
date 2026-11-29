@@ -281,13 +281,21 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
         for (auto & p : paths) if (p.name == who && p.jamNeed > 0.0f) return true;
         return false;
     };
+    // TW112: the server can also be someone who isn't in Jamulus Mode (e.g. on regular SonoBus):
+    // a server hears themselves right away, which is what their app does anyway, and our
+    // apps pad toward them using our own measured connection to them.
+    auto inRoom = [&] (const String & who) {
+        if (inJamulusMode(who)) return true;
+        for (auto & p : paths) if (p.name == who && !isRemotePeerVisitor(p.index)) return true;
+        return false;
+    };
     String hub;
     if (mJamEffSel.mode == JamSelAuto) hub = mJamDefaultHub;
     else if (mJamEffSel.mode == JamSelHub) {
-        if (inJamulusMode(mJamEffSel.who)) hub = mJamEffSel.who;
+        if (inRoom(mJamEffSel.who)) hub = mJamEffSel.who;
         else {
             hub = mJamDefaultHub;
-            mJamSelNote = mJamEffSel.who + TRANS(" isn't in Jamulus Mode any more - ") + mJamDefaultHub + TRANS(" is the server for now.");
+            mJamSelNote = mJamEffSel.who + TRANS(" isn't in the room any more - ") + mJamDefaultHub + TRANS(" is the server for now.");
         }
     }
     mJamHub = hub;
@@ -601,6 +609,20 @@ Array<SonobusAudioProcessor::JamCandidate> SonobusAudioProcessor::getJamulusCand
     for (int i = 0; i < n; ++i) {
         const float need = getRemotePeerJamNeed(i);
         if (need > 0.0f) list.add({ getRemotePeerUserName(i), need, false });
+    }
+    return list;
+}
+
+Array<SonobusAudioProcessor::JamCandidate> SonobusAudioProcessor::getJamulusHubCandidates() const
+{
+    auto list = getJamulusCandidates();
+    if (!mJamActive) return list;
+    const int n = getNumberRemotePeers();
+    for (int i = 0; i < n; ++i) {
+        const String name = getRemotePeerUserName(i);
+        if (name.isEmpty() || !getRemotePeerConnected(i) || isRemotePeerVisitor(i) || getRemotePeerJamNeed(i) > 0.0f) continue;
+        JamCandidate c; c.name = name; c.inJam = false; c.regular = !isRemotePeerTw(i);
+        list.add(c);
     }
     return list;
 }

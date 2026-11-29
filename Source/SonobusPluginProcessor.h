@@ -391,8 +391,11 @@ public:
     bool getRemotePeerJamVolunteerInfo(int index, var & paths, float & selfMin, float & volMs) const;
     bool getRemotePeerJamSelection(int index, JamSelection & sel) const;
     // people the delay could be set by: you + everyone in Jamulus Mode, with the delay each needs
-    struct JamCandidate { String name; float needMs = 0.0f; bool isMe = false; };
+    struct JamCandidate { String name; float needMs = 0.0f; bool isMe = false; bool inJam = true; bool regular = false; };
     Array<JamCandidate> getJamulusCandidates() const;
+    // who can be the server (hub): everyone in Jamulus Mode, plus people who aren't
+    // (regular SonoBus, or SonobusTW with it off) - they hear themselves right away anyway
+    Array<JamCandidate> getJamulusHubCandidates() const;
     float getJamulusMyNeedMs() const { return mJamMyNeedMs; }
     int64 getTwJoinMs() const { return mTwJoinMs; }
     String getJamulusHub() const { return mJamHub; }                 // who is the server/hub now ("" = none)
