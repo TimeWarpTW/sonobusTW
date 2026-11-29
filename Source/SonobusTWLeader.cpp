@@ -217,17 +217,17 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
     // educated guess, from (who plays) to (who hears), for when nobody reports it:
     //   sender's input block + Opus 2.5 ms + internet trip + listener's buffer + listener's output block.
     // The internet trip between them is somewhere between the difference and the sum of your own
-    // trips to each of them; guess the usual middle (as if at a right angle from you), and nearer
-    // the short end when their internet addresses put them in the same place.
+    // trips to each of them. Guess: everyone is in a line east of you (you're on the west coast),
+    // farther east the more ms away - so it's about the difference, plus a few ms for their
+    // own home connections.
     // The listener's buffer for the sender isn't shared, so their buffer for you stands in for it.
     const bool guessOn = getLeaderGuessUnknown();
     auto guessPath = [] (const Peer & from, const Peer & to) -> float {
         if (!from.hasAudioInfo || !to.hasAudioInfo) return -1.0f;
+        const float homeMs = 4.0f;   // both their home connections together
         const float a = from.halfPingMs, b = to.halfPingMs;
         const float lo = std::abs(a - b), hi = a + b;
-        float net = std::sqrt(a * a + b * b);
-        if (from.place.isNotEmpty() && from.place == to.place) net = lo + 0.15f * (hi - lo);
-        net = jlimit(lo, hi, net);
+        const float net = jlimit(lo, jmax(lo, hi), lo + homeMs);
         return from.inLatMs + 2.5f + net + to.bufForUsMs + to.outLatMs;
     };
     for (auto & p : peers) {
