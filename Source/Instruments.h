@@ -14,7 +14,6 @@ namespace Instruments
         { "eguitar",   "Electric guitar" },
         { "ebass",     "Electric bass" },
         { "ubass",     "Upright bass" },
-        { "violin",    "Violin" },
         { "aguitar",   "Acoustic guitar" },
         { "keys",      "Keyboard" },
         { "drums",     "Drum set" },
@@ -26,6 +25,7 @@ namespace Instruments
         { "bassoon",   "Bassoon" },
         { "flute",     "Flute" },
         { "harmonica", "Harmonica" },
+        { "violin",    "Violin" },
     };
     static const int numInstruments = (int) (sizeof(list) / sizeof(list[0]));
 
