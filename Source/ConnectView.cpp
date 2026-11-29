@@ -487,6 +487,17 @@ void ConnectView::configEditor(TextEditor *editor, bool passwd)
     }
 }
 
+void ConnectView::showPublicGroupsTab()
+{
+    for (int i = 0; i < mConnectTab->getNumTabs(); ++i) {
+        if (mConnectTab->getTabContentComponent(i) == mPublicServerConnectContainer.get()) {
+            mConnectTab->setCurrentTabIndex(i);
+            break;
+        }
+    }
+    firstTimeConnectShow = false;   // don't switch to Recents / Private Group afterwards
+}
+
 void ConnectView::updateState()
 {
     String locstr;

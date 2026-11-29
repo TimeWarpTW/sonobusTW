@@ -106,6 +106,10 @@ protected:
     bool currConnected = false;
 
     bool firstTimeConnectShow = true;
+public:
+    // SonobusTW: the Connect screen always opens on PUBLIC GROUPS
+    void showPublicGroupsTab();
+protected:
 
     std::unique_ptr<RandomSentenceGenerator> mRandomSentence;
 

@@ -4041,6 +4041,7 @@ void SonobusAudioProcessorEditor::showConnectPopup(bool flag)
     if (flag) {
         mConnectView->toFront(true);
 
+        mConnectView->showPublicGroupsTab();   // SonobusTW: open on PUBLIC GROUPS
         mConnectView->updateState();
 
         mConnectView->setVisible(true);
