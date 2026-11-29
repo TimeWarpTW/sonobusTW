@@ -709,11 +709,11 @@ void ConnectView::updateLayout()
     publicAddGroupBox.items.add(FlexItem(100, minitemheight, *mPublicServerInfoStaticLabel).withMargin(2).withFlex(0.5));
     publicAddGroupBox.items.add(FlexItem(100, minitemheight, *mPublicServerAddGroupButton).withMargin(2).withFlex(1).withMaxWidth(180));
     //publicAddGroupBox.items.add(FlexItem(4, 8).withFlex(0.25));
-    publicAddGroupBox.items.add(FlexItem(100, minitemheight, *mPublicServerGroupEditor).withMargin(2).withFlex(1));
+    publicAddGroupBox.items.add(FlexItem(220, minitemheight, *mPublicServerGroupEditor).withMargin(2).withFlex(2.5));   // SonobusTW: wider
     publicAddGroupBox.items.add(FlexItem(104, minitemheight, *mPublicRoomLimitBox).withMargin(2).withFlex(0));
 
 
-    int maxpubservboxwidth = 600;
+    int maxpubservboxwidth = 860;   // SonobusTW: room for a wider group name box
 
     publicGroupsBox.items.clear();
     publicGroupsBox.flexDirection = FlexBox::Direction::column;
@@ -825,7 +825,7 @@ void ConnectView::resized()  {
         col.items.add(FlexItem(5, 3).withFlex(0));
         col.items.add(FlexItem(400, h + 8, topRow).withFlex(0));
         col.items.add(FlexItem(400, h, *mPublicIdentityPicker).withMargin(2).withFlex(0).withMaxWidth(760));
-        col.items.add(FlexItem(400, h, publicAddGroupBox).withMargin(2).withFlex(0).withMaxWidth(600));
+        col.items.add(FlexItem(400, h, publicAddGroupBox).withMargin(2).withFlex(0).withMaxWidth(860));
         col.items.add(FlexItem(5, 4).withFlex(0));
         col.items.add(FlexItem(100, h, *mPublicGroupComponent).withMargin(2).withFlex(1));
         col.performLayout(mPublicServerConnectContainer->getLocalBounds());
