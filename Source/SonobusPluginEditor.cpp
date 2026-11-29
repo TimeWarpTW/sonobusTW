@@ -319,6 +319,12 @@ namespace {
             maxSlider.onValueChange = [this] { if (!maxSlider.isMouseButtonDown()) { proc.setLeaderExtraMaxMs((float) maxSlider.getValue()); refresh(); } };
             addAndMakeVisible(maxSlider);
 
+            guessToggle.setButtonText(TRANS("Guess for people without SonobusTW"));
+            guessToggle.setTooltip(TRANS("When neither the leader nor that person runs SonobusTW 66+, SonobusTW can't measure how long the leader's sound takes to reach them. On: make an educated guess from your own connections to both of them (can be 10-30 ms off; fine-tune by ear with their Send Delay). Off: leave them as they were."));
+            guessToggle.setToggleState(proc.getLeaderGuessUnknown(), dontSendNotification);
+            guessToggle.onClick = [this] { proc.setLeaderGuessUnknown(guessToggle.getToggleState()); refresh(); };
+            addAndMakeVisible(guessToggle);
+
             status.setFont(Font(13.0f));
             status.setJustificationType(Justification::topLeft);
             status.setColour(Label::textColourId, Colours::whitesmoke);
@@ -363,6 +369,7 @@ namespace {
             r.removeFromTop(6);
             maxLabel.setBounds(r.removeFromTop(20));
             maxSlider.setBounds(r.removeFromTop(26));
+            guessToggle.setBounds(r.removeFromTop(24));
             auto bottom = r.removeFromBottom(40);
             stopButton.setBounds(bottom.removeFromRight(190).withSizeKeepingCentre(190, 36));
             bottom = bottom.withSizeKeepingCentre(bottom.getWidth(), 30);
@@ -412,7 +419,7 @@ namespace {
         int detailsHeight() const { return 8 + 16 * (4 + jmax(1, shownPeople.size()) + 4); }
         void updateSize()
         {
-            setSize(showDetails ? 720 : 440, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 20 + 26 + 4 + 110
+            setSize(showDetails ? 720 : 440, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 20 + 26 + 24 + 4 + 110
                                              + (showDetails ? detailsHeight() + 4 : 0) + 40 + 10);
             resized();
         }
@@ -432,7 +439,7 @@ namespace {
             for (auto & p : st.people) {
                 String name = p.name.substring(0, 13).paddedRight(' ', 14);
                 String lead = p.isLeader ? String("  (leader)    ")
-                                         : (ms(p.leaderToThemMs) + (p.leaderPathFrom == 1 ? " (ldr)" : p.leaderPathFrom == 2 ? " (thm)" : "      ") + "     ");
+                                         : (ms(p.leaderToThemMs) + (p.leaderPathFrom == 1 ? " (ldr)   " : p.leaderPathFrom == 2 ? " (thm)   " : p.leaderPathFrom == 3 ? " (guess) " : "         ") + "  ");
                 const String off = String((int) std::lround(std::abs(p.offsetMs)));
                 const bool after = p.offsetMs > 0.5f, before = p.offsetMs < -0.5f;
                 String res = p.unknown ? TRANS("unknown")
@@ -446,7 +453,7 @@ namespace {
                 t << name << "    " << ms(p.youToThemMs) << "     (" << ms(p.theirBufferMs) << ")     " << lead << sdText.paddedLeft(' ', 7) << "  " << res << "\n";
             }
             t << "\n" << TRANS("You->them = ms from the time you play until they hear you (their buf = their listening buffer for you)") << "\n"
-              << L << TRANS("->them = ms from the time ") << L << TRANS(" plays until they hear it ((ldr) = reported by ") << L << TRANS(", (thm) = by that person)") << "\n"
+              << L << TRANS("->them = ms from the time ") << L << TRANS(" plays until they hear it ((ldr) = reported by ") << L << TRANS(", (thm) = by that person, (guess) = educated guess)") << "\n"
               << TRANS("SendDly = extra wait added to your sound for them (35+5 = 35 from SonobusTW + 5 your own change)");
             return t;
         }
@@ -475,15 +482,20 @@ namespace {
                       << TRANS("round trip ") << (int) std::lround(st.roundTripMs) << " + " << TRANS("extra ") << (int) st.extraMs << ")"
                       << (st.extraNeededMs > st.extraMs + 0.5f ? " - " + TRANS("someone would need ") + String((int) st.extraNeededMs) + TRANS(" ms extra") : String())
                       << ".\n";
-                    if (st.misses.isEmpty()) t << leader << TRANS(" hears you as they play, and everyone else hears you when they hear ") << leader << ".";
+                    if (st.misses.isEmpty()) t << leader << TRANS(" hears you as they play, and everyone else hears you when they hear ") << leader
+                                               << (st.guessed.isEmpty() ? String(".") : String(" (") + TRANS("guessed for ") + st.guessed.joinIntoString(", ") + ").");
                     else {
                         StringArray parts;
                         for (auto & m : st.misses) {
-                            if (m.unknown) parts.add(m.name + TRANS(": unknown (needs SonobusTW 66+ on their side or the leader's)"));
+                            if (m.unknown) parts.add(m.name + TRANS(": unknown (needs SonobusTW 66+ for them or the leader, or tick Guess)"));
                             else if (m.isLeader) parts.add(m.name + TRANS(" hears you ") + String((int) std::lround(m.lateMs)) + TRANS(" ms after playing"));
-                            else parts.add(m.name + TRANS(" hears you ") + String((int) std::lround(m.lateMs)) + TRANS(" ms after hearing ") + leader);
+                            else parts.add(m.name + TRANS(" hears you ") + String((int) std::lround(m.lateMs)) + TRANS(" ms after hearing ") + leader
+                                           + (m.guessed ? TRANS(" (guess)") : String()));
                         }
                         t << TRANS("Not fully in time: ") << parts.joinIntoString("; ") << ".";
+                        StringArray okGuessed;
+                        for (auto & g : st.guessed) { bool missed = false; for (auto & m : st.misses) if (m.name == g) missed = true; if (!missed) okGuessed.add(g); }
+                        if (!okGuessed.isEmpty()) t << " " << TRANS("Lined up by guess: ") << okGuessed.joinIntoString(", ") << ".";
                     }
                 }
             }
@@ -509,6 +521,7 @@ namespace {
             Font getTextButtonFont (TextButton &, int h) override { return Font(jmin(17.0f, h * 0.55f), Font::bold); }
         } boldLnf;
         TextButton stopButton, detailsButton, clearAdjButton;
+        ToggleButton guessToggle;
         Label details;
         bool showDetails = false;
         OwnedArray<TextButton> peopleButtons;

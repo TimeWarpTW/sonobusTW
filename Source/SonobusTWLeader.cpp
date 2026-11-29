@@ -15,9 +15,13 @@
 // E is only what's needed for such a person, never more than your "Extra play-ahead" allowance.
 // The leader's connection to the others comes from what SonobusTW users share ("twjd"):
 // from the leader if she runs SonobusTW, or from that person if they do.
+// If neither of them does, an educated guess can be used instead (on by default, "Guess for people
+// without SonobusTW"): the parts every SonoBus shares (audio blocks, listening buffer) plus a guess
+// for the internet trip between them, worked out from your own trips to each of them.
 // Your previous settings are remembered (the same way as Jamulus Mode) and put back.
 
 #include "SonobusPluginProcessor.h"
+#include "GeoLocator.h"
 
 namespace {
     const float maxSendDelayLeadMs = 500.0f;
@@ -76,6 +80,12 @@ float SonobusAudioProcessor::getTwDirectedPath (const String & from, const Strin
     const float b = field(reportOf(to), from.isEmpty() ? me : from, 0);   // to's "in" from them
     if (b >= 0.0f && source) *source = 2;
     return b;
+}
+
+void SonobusAudioProcessor::setLeaderGuessUnknown (bool yes)
+{
+    mState.state.setProperty("twLeadGuess", yes, nullptr);
+    if (mLeadActive) applyLeaderMode(false, nullptr);
 }
 
 void SonobusAudioProcessor::setLeaderExtraMaxMs (float ms)
@@ -149,7 +159,8 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
     const float blockMs = (float) (1e3 * currSamplesPerBlock / sr);
     const float changeMs = 2.0f;
 
-    struct Peer { int index; String name; float inBase; float outBase; };
+    struct Peer { int index; String name; float inBase; float outBase;
+                  float halfPingMs; float inLatMs; float outLatMs; float bufForUsMs; String place; bool hasAudioInfo; };
     Array<Peer> peers;
     bool newPeople = false;
     int leaderIdx = -1;
@@ -175,7 +186,14 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
         const float inBase  = li.incomingMs - (curBufEff - origBufEff) + blockMs;   // them -> your ears
         const float outBase = blockMs + li.outgoingMs;                               // you -> their ears, no Send Delay
         if (name == mLeadName) leaderIdx = peers.size();
-        peers.add({ i, name, inBase, outBase });
+        // for guessing: what every SonoBus shares about its audio, and roughly where they are
+        float inLat = blockMs, outLat = blockMs;
+        const bool hasAudioInfo = getRemotePeerAudioLatencies(i, inLat, outLat);
+        String host; int port = 0;
+        String place;
+        if (getRemotePeerAddressInfo(i, host, port) && host.isNotEmpty()) place = GeoLocator::lookup(host).toShortText();
+        peers.add({ i, name, inBase, outBase, 0.5f * li.pingMs, inLat, outLat,
+                    jmax(0.0f, getRemotePeerJitterBufferForUs(i)), place, hasAudioInfo });
     }
 
     LeadStatus st;
@@ -196,12 +214,33 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
     // the leader's connection to each other person (from what SonobusTW users share)
     std::map<String, float> dAX, dXA;
     std::map<String, int> dAXFrom;
+    // educated guess, from (who plays) to (who hears), for when nobody reports it:
+    //   sender's input block + Opus 2.5 ms + internet trip + listener's buffer + listener's output block.
+    // The internet trip between them is somewhere between the difference and the sum of your own
+    // trips to each of them; guess the usual middle (as if at a right angle from you), and nearer
+    // the short end when their internet addresses put them in the same place.
+    // The listener's buffer for the sender isn't shared, so their buffer for you stands in for it.
+    const bool guessOn = getLeaderGuessUnknown();
+    auto guessPath = [] (const Peer & from, const Peer & to) -> float {
+        if (!from.hasAudioInfo || !to.hasAudioInfo) return -1.0f;
+        const float a = from.halfPingMs, b = to.halfPingMs;
+        const float lo = std::abs(a - b), hi = a + b;
+        float net = std::sqrt(a * a + b * b);
+        if (from.place.isNotEmpty() && from.place == to.place) net = lo + 0.15f * (hi - lo);
+        net = jlimit(lo, hi, net);
+        return from.inLatMs + 2.5f + net + to.bufForUsMs + to.outLatMs;
+    };
     for (auto & p : peers) {
         if (p.name == mLeadName) continue;
         int src = 0;
         dAX[p.name] = getTwDirectedPath(mLeadName, p.name, &src);
         dAXFrom[p.name] = src;
         dXA[p.name] = getTwDirectedPath(p.name, mLeadName);
+        if (guessOn && dAX[p.name] < 0.0f) {
+            const float g = guessPath(L, p);
+            if (g >= 0.0f) { dAX[p.name] = g; dAXFrom[p.name] = 3; }
+        }
+        if (guessOn && dXA[p.name] < 0.0f) dXA[p.name] = guessPath(p, L);
     }
 
     // play-ahead: your trip to the leader (so she hears you in time), plus extra only if someone
@@ -235,7 +274,7 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
         }
         else {
             sd = dAX[p.name] + C - p.outBase;
-            if (sd < -0.5f) st.misses.add({ p.name, -sd, false, false });
+            if (sd < -0.5f) st.misses.add({ p.name, -sd, false, false, dAXFrom[p.name] == 3 });
             // hear them the way the leader does, later by (leader -> you)
             if (dXA[p.name] >= 0.0f) targetBuf += jmax(0.0f, dXA[p.name] + dAM - p.inBase);
         }
@@ -261,6 +300,7 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
             if (pr.isLeader) { pr.leaderToThemMs = 0.0f; pr.leaderPathFrom = 0; }
             else { pr.leaderToThemMs = dAX[p.name]; pr.leaderPathFrom = dAXFrom[p.name]; }
             pr.unknown = !pr.isLeader && dAX[p.name] < 0.0f;
+            if (!pr.isLeader && dAXFrom[p.name] == 3) st.guessed.add(p.name);
             pr.sendDelayMs = appSd;
             pr.adjustMs = sd - appSd;
             pr.offsetMs = pr.unknown ? 0.0f : sd - rawSd;      // + = they hear you after the leader, - = before

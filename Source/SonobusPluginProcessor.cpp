@@ -9098,6 +9098,17 @@ float SonobusAudioProcessor::getRemotePeerJitterBufferForUs(int index) const
     return mRemotePeers.getUnchecked(index)->remoteJitterBufMs;
 }
 
+bool SonobusAudioProcessor::getRemotePeerAudioLatencies(int index, float & inLatMs, float & outLatMs) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return false;
+    auto * remote = mRemotePeers.getUnchecked(index);
+    if (!remote->hasRemoteInfo) return false;
+    inLatMs = remote->remoteInLatMs;
+    outLatMs = remote->remoteOutLatMs;
+    return true;
+}
+
 var SonobusAudioProcessor::getRemotePeerDirPaths(int index) const
 {
     const ScopedReadLock sl (mCoreLock);

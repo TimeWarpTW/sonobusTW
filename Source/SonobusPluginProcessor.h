@@ -398,20 +398,21 @@ public:
     void updateLeaderMode();                       // re-check (every 2 s)
     bool isLeaderModeActive() const { return mLeadActive; }
     String getLeaderName() const { return mLeadName; }
-    struct LeadMiss { String name; float lateMs = 0.0f; bool unknown = false; bool isLeader = false; };
+    struct LeadMiss { String name; float lateMs = 0.0f; bool unknown = false; bool isLeader = false; bool guessed = false; };
     struct LeadStatus { bool active = false; bool leaderHere = false; float roundTripMs = 0.0f;   // to the leader and back
                         float extraMs = 0.0f; float extraNeededMs = 0.0f;                             // extra play-ahead in use / needed
                         float selfMs = 0.0f; float leaderToYouMs = 0.0f; Array<LeadMiss> misses;
                         // "Show details": one line per person (times in ms, -1 = unknown)
                         struct Person { String name; bool isLeader = false; float youToThemMs = -1.0f; float theirBufferMs = -1.0f;
-                                        float leaderToThemMs = -1.0f; int leaderPathFrom = 0;   // 1 = leader's report, 2 = theirs
+                                        float leaderToThemMs = -1.0f; int leaderPathFrom = 0;   // 1 = leader's report, 2 = theirs, 3 = guessed
                                         float sendDelayMs = 0.0f;    // what we work out (before your adjustment)
                                         float adjustMs = 0.0f;       // your own change to it (by hand)
                                         float offsetMs = 0.0f;       // they hear you this long after the leader (- = before)
                                         float lateMs = 0.0f; bool unknown = false; };
                         Array<Person> people;
                         struct Adjust { String name; float ms = 0.0f; };
-                        Array<Adjust> adjustments; };
+                        Array<Adjust> adjustments;
+                        StringArray guessed; };   // lined up by an educated guess (no SonobusTW 66+ on either side)
     LeadStatus getLeaderStatus() const;
     // a Send Delay you change by hand while following is kept on top of ours, until you stop / clear
     void clearLeaderAdjustments();
@@ -431,6 +432,9 @@ public:
     // extra play-ahead allowed above the round trip, used only when someone needs it
     void setLeaderExtraMaxMs (float ms);
     float getLeaderExtraMaxMs() const { return (float) (double) mState.state.getProperty("twLeadExtraMax", 20.0); }
+    // guess the leader's connection to people when neither they nor the leader run SonobusTW 66+
+    void setLeaderGuessUnknown (bool yes);
+    bool getLeaderGuessUnknown() const { return (bool) mState.state.getProperty("twLeadGuess", true); }
     // everyone (SonobusTW 66+) shares how long sound takes to and from each person ("twjd")
     void updateTwPaths();
     // ms from one person playing to another hearing (names; "" = you); < 0 = unknown
@@ -442,6 +446,8 @@ public:
     bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
     double getRemotePeerJoinMs(int index) const;
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)
+    // what any SonoBus shares about its own audio: input / output block (ms); false = nothing shared yet
+    bool getRemotePeerAudioLatencies(int index, float & inLatMs, float & outLatMs) const;
     var getRemotePeerDirPaths(int index) const;      // SonobusTW 66+: { name: [in, out] }   // SonobusTW: when they joined the room (0 = unknown)
 
     // SonobusTW: the jitter buffer new connections start with (ms), for round-trip estimates

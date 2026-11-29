@@ -152,8 +152,16 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   "Stop following" puts all your settings back. It can't be on together
   with Jamulus Mode (turning one on turns the other off) and turns off
   when you disconnect. It needs to know the leader's connection to each
-  person: that's known when the leader or that person uses SonobusTW
-  TW66 or newer.
+  person: ms from the time the leader plays until that person hears it.
+  That's measured when the leader or that person uses SonobusTW TW66 or
+  newer (if the leader does, that's enough for everyone).
+  Guess for people without SonobusTW (tick box, on by default): when
+  neither of them has SonobusTW, SonobusTW makes an educated guess from
+  your own connections to both of them and what every SonoBus shares
+  (audio settings, listening buffer). These people are marked "(guess)"
+  in the pop-up and in Show details. A guess can be 10-30 ms off - if
+  someone sounds off, fine-tune their Send Delay by ear, or untick the box
+  to leave them as they were.
 - Monitor Delay (in each input's settings) now also shows when you
   really hear yourself, e.g. "You hear yourself 71 ms after you play
   (61 ms set here + about 10 ms from your audio interface and SonobusTW)".
