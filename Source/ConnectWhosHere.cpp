@@ -165,11 +165,14 @@ void ConnectWhosHere::resized()
 String ConnectWhosHere::defaultPeekName() const
 {
     auto saved = processor.getPeekName();
-    if (saved.endsWith(" (peek)")) saved = saved.dropLastCharacters(7) + " (from another session)";
+    // older versions suggested "<name> (peek)" / "<name> (from another session)": just the name now
+    if (saved.endsWith(" (peek)")) saved = saved.dropLastCharacters(7);
+    if (saved.endsWith(" (from another session)")) saved = saved.dropLastCharacters(23);
+    saved = saved.trim();
     if (saved.isNotEmpty()) return saved;
     auto base = processor.getCurrentUsername().trim();
     if (base.isEmpty()) base = "SonobusTW";
-    return base + " (from another session)";
+    return base;
 }
 
 String ConnectWhosHere::peekName()
