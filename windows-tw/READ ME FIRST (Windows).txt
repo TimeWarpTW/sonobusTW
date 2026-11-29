@@ -247,9 +247,13 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
 - Monitor Delay (in each input's settings) now also shows when you
   really hear yourself, e.g. "You hear yourself 71 ms after you play
   (61 ms set here + about 10 ms from your audio interface and SonobusTW)".
-- Now Playing (the "Song" button next to FLW Leader): right before a
-  tune, type its title - and its key, tempo and a note if you like - and
-  press Enter or "Show everyone". It shows as a card at the top of
+- Now Playing (the "Song" button next to FLW Leader): the Song button
+  shows or hides the song card (remembered). With nothing called yet the
+  card says "No song called yet - click here to call one". While it's
+  hidden, a song someone calls puts an orange dot on the Song button
+  (it still shows in the chat). Click the card (or its "Call song"
+  button) right before a tune, type its title - and its key, tempo and a
+  note if you like - and press Enter or "Show everyone". It shows as a card at the top of
   everyone's window (who called it, and when). People on regular SonoBus
   see it as a chat line ("Now playing: Blue Bossa (Cm, 140 bpm)").
   Anyone in the room can call a song; the latest one wins. "Recent

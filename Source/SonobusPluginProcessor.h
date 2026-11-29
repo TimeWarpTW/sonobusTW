@@ -489,6 +489,8 @@ public:
     File getSongLogFile() const;
     void updateSongShare();                    // every 2 s (from the editor)
     int getSongChangeCount() const { return mSongChanges.load(); }
+    void setSongCardShown (bool yes) { mState.state.setProperty("twSongCard", yes, nullptr); }   // the Song button: card on / off
+    bool getSongCardShown() const { return (bool) mState.state.getProperty("twSongCard", true); }
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)
     // what any SonoBus shares about its own audio: input / output block (ms); false = nothing shared yet
     bool getRemotePeerAudioLatencies(int index, float & inLatMs, float & outLatMs) const;

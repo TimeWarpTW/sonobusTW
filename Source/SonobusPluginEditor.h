@@ -329,6 +329,7 @@ private:
     std::unique_ptr<SongBanner> mSongBanner;
     int mSongShownChange = -1;
     bool mSongBannerShown = false;
+    bool mSongUnseen = false;        // a song was called while the card was hidden
     void showSongPanel();
     void updateSongBanner();
     double mTwPathsAtMs = 0.0;            // next time we share our connection times

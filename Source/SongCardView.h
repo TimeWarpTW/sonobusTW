@@ -29,12 +29,17 @@ public:
             else if (card.title.isNotEmpty()) songSearchUrl(card.title).launchInDefaultBrowser();
         };
         addChildComponent(linkButton);
+
+        callButton.setButtonText(TRANS("Call song"));
+        callButton.setTooltip(TRANS("Type the song you're about to play - everyone in the room sees it."));
+        callButton.onClick = [this] { if (onClick) onClick(); };
+        addAndMakeVisible(callButton);
     }
 
     void setCard (const SonobusAudioProcessor::SongCard & c)
     {
         card = c;
-        setTooltip(c.isEmpty() ? String() : TRANS("Click to call the next song"));
+        setTooltip(c.isEmpty() ? TRANS("Click to call a song") : TRANS("Click to call the next song"));
         // a link: open it; no link: search Ultimate Guitar for the title
         linkButton.setButtonText(c.link.isNotEmpty() ? TRANS("Open chords") : TRANS("Find chords"));
         linkButton.setTooltip(c.link.isNotEmpty() ? c.link : TRANS("Search Ultimate Guitar for \"") + c.title + "\"");
@@ -45,7 +50,10 @@ public:
 
     void resized() override
     {
-        linkButton.setBounds(getLocalBounds().reduced(8, 7).removeFromRight(104));
+        auto r = getLocalBounds().reduced(8, 7);
+        callButton.setBounds(r.removeFromRight(84));
+        r.removeFromRight(6);
+        linkButton.setBounds(r.removeFromRight(104));
     }
 
     void paint (Graphics & g) override
@@ -57,7 +65,16 @@ public:
         g.drawRoundedRectangle(r, 6.0f, 1.5f);
 
         auto area = getLocalBounds().reduced(12, 2);
+        area.removeFromRight(callButton.getWidth() + 6);
         if (linkButton.isVisible()) area.removeFromRight(linkButton.getWidth() + 8);
+
+        if (card.isEmpty()) {
+            g.setFont(Font(15.0f));
+            g.setColour(Colours::lightgrey);
+            g.drawFittedText(String(CharPointer_UTF8("\xe2\x99\xab  ")) + TRANS("No song called yet - click here to call one"),
+                             area, Justification::centredLeft, 1);
+            return;
+        }
 
         // right side: who called it, and when
         String who;
@@ -86,7 +103,7 @@ public:
 
 private:
     SonobusAudioProcessor::SongCard card;
-    TextButton linkButton;
+    TextButton linkButton, callButton;
 };
 
 

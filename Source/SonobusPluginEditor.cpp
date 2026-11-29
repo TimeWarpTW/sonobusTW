@@ -785,8 +785,14 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Song"));
     mSongButton->setTitle(TRANS("Now Playing"));
     mSongButton->setLookAndFeel(&smallLNF);
-    mSongButton->setTooltip(TRANS("Now Playing: type the song you're about to play (and its key / tempo) - everyone in the room sees it at the top of their window."));
-    mSongButton->onClick = [this]() { showSongPanel(); };
+    mSongButton->setTooltip(TRANS("Now Playing: show or hide the song card (the song being played, with its key / tempo and chords). Click the card to call a song - everyone in the room sees it."));
+    mSongButton->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
+    mSongButton->setColour(TextButton::textColourOnId, Colours::black);
+    mSongButton->onClick = [this]() {
+        processor.setSongCardShown(!processor.getSongCardShown());
+        mSongShownChange = -1;   // redo the card
+        updateSongBanner();
+    };
     mSongBanner = std::make_unique<SongBanner>();
     mSongBanner->onClick = [this]() { showSongPanel(); };
 
@@ -3393,19 +3399,25 @@ void SonobusAudioProcessorEditor::showSongPanel()
                                                            safeThis->processor.getCurrentUsername(), "", "", c.chatText()));
         safeThis->updateSongBanner();
     });
-    CallOutBox::launchAsynchronously(std::move(panel), mSongButton->getScreenBounds(), nullptr);
+    CallOutBox::launchAsynchronously(std::move(panel), mSongBanner->isVisible() ? mSongBanner->getScreenBounds().withWidth(200) : mSongButton->getScreenBounds(), nullptr);
 }
 
 void SonobusAudioProcessorEditor::updateSongBanner()
 {
     if (!mSongBanner) return;
     const int ch = processor.getSongChangeCount();
-    if (ch == mSongShownChange) return;
-    mSongShownChange = ch;
+    const bool show = processor.getSongCardShown();
+    if (ch == mSongShownChange && show == mSongBannerShown) return;
     const auto c = processor.getNowPlaying();
+    // a new song called while the card is hidden: a dot on the Song button
+    if (ch != mSongShownChange && mSongShownChange >= 0 && !show && !c.isEmpty()) mSongUnseen = true;
+    if (show || c.isEmpty()) mSongUnseen = false;
+    mSongShownChange = ch;
     mSongBanner->setCard(c);
-    const bool show = !c.isEmpty();
     mSongButton->setToggleState(show, dontSendNotification);
+    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Song") + (mSongUnseen ? String(CharPointer_UTF8(" \xe2\x97\x8f")) : String()));
+    if (mSongUnseen) mSongButton->setColour(TextButton::textColourOffId, Colour(0xffe8a33d));
+    else mSongButton->removeColour(TextButton::textColourOffId);
     if (show != mSongBannerShown) {
         mSongBannerShown = show;
         mSongBanner->setVisible(show);
