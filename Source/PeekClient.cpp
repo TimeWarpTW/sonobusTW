@@ -284,7 +284,8 @@ void PeekClient::sendPings (double nowMs)
         osc::OutboundPacketStream msg(buf, sizeof(buf));
         // our own clock (microseconds) goes in the time tag; they send it straight back
         const auto sentUs = (osc::uint64) (nowMs * 1000.0);
-        msg << osc::BeginMessage(sbPingAddress) << osc::TimeTag(sentUs) << osc::EndMessage;
+        // "twvisit": SonobusTW in the room then sends us no audio (regular SonoBus ignores it)
+        msg << osc::BeginMessage(sbPingAddress) << osc::TimeTag(sentUs) << "twvisit" << osc::EndMessage;
 
         ::sendto(socket->getRawSocketHandle(), msg.Data(), (int) msg.Size(), 0,
                  (const struct sockaddr *) c.addr.data(), (socklen_t) c.addr.size());

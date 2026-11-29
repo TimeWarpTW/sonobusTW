@@ -93,6 +93,7 @@ private:
     std::unique_ptr<TextEditor> nameEditor;
     std::unique_ptr<TextButton> checkAllButton, messageButton;
     std::unique_ptr<ToggleButton> autoCheckToggle;
+    std::unique_ptr<ToggleButton> startupCheckToggle;
     String msgStatus;            // "Sending to ..." / "Message delivered to ..." / "Couldn't send: ..."
     bool msgSending = false;
     int msgOutcome = 0;          // 1 = sent, -1 = couldn't send, 0 = sending / nothing
@@ -102,7 +103,7 @@ private:
     Array<Row> rows;
 
     static constexpr double roomCooldownMs = 30000.0;
-    static constexpr double checkAllCooldownMs = 120000.0;
+    static constexpr double checkAllCooldownMs = 30000.0;   // at most every 30 s (and each room at most every 30 s)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConnectWhosHere)
 };

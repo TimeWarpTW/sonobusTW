@@ -4155,7 +4155,7 @@ void SonobusAudioProcessorEditor::updateRoomLimitNotes()
 void SonobusAudioProcessorEditor::startupRoomCheckTick()
 {
     const double now = Time::getMillisecondCounterHiRes();
-    if (!processor.getAutoCheckRooms() || !JUCEApplicationBase::isStandaloneApp()) { mStartupCheckState = 3; return; }
+    if (!processor.getAutoCheckRooms() || !processor.getStartupCheckRooms() || !JUCEApplicationBase::isStandaloneApp()) { mStartupCheckState = 3; return; }
     // you joined (or are joining) a room: stop here
     // (before we connect, the room name is just the last one you used, so it only counts after)
     if (processor.getCurrentJoinedGroup().isNotEmpty() || (mStartupCheckState >= 1 && currConnectionInfo.groupName.isNotEmpty())) {

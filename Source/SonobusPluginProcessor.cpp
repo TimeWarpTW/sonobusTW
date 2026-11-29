@@ -374,6 +374,7 @@ struct SonobusAudioProcessor::RemotePeer {
     String remoteTwInstrument2;  // SonobusTW: their 2nd instrument (newer SonobusTW only)
     double remoteTwJoinMs = 0.0;      // SonobusTW: when they joined the room (wall clock ms, 0 = unknown)
     int remoteTwRoomLimit = 0;        // SonobusTW: room limit they set as the room's creator (0 = none)
+    std::atomic<bool> twVisitor { false };   // SonobusTW: a brief "who's here" visitor (no audio, sends us nothing)
     float  remoteTwJamNeedMs = 0.0f;  // SonobusTW: >0 = they're in Jamulus Mode and need this delay
     // SonobusTW: their Jamulus Mode "delay set by" choice (newest one wins)
     int    remoteJamSelMode = 0;      // 0 automatic, 1 a person, 2 custom number
@@ -2619,6 +2620,19 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
 
             auto it = message.ArgumentsBegin();
             auto tt = (it++)->AsTimeTag();
+
+            // SonobusTW: a "who's here" visitor (room check / message from another room) says so in its
+            // pings - send it no audio (it can't play it, and it's gone again in a few seconds).
+            // Regular SonoBus only reads the time and ignores this.
+            if (it != message.ArgumentsEnd() && it->IsString() && String(it->AsString()) == "twvisit") {
+                const ScopedReadLock vsl (mCoreLock);
+                if (auto * vpeer = findRemotePeer(endpoint, -1)) {
+                    if (!vpeer->twVisitor.exchange(true)) {
+                        const int vidx = mRemotePeers.indexOf(vpeer);
+                        if (vidx >= 0) setRemotePeerSendAllow(vidx, false);
+                    }
+                }
+            }
 
             // now prepare and send ack immediately
             auto tt2 = aoo_osctime_get(); // use real system time
@@ -9135,6 +9149,13 @@ var SonobusAudioProcessor::getRemotePeerDirPaths(int index) const
     const ScopedReadLock sl (mCoreLock);
     if (index < 0 || index >= mRemotePeers.size()) return {};
     return mRemotePeers.getUnchecked(index)->remoteDirPaths;
+}
+
+bool SonobusAudioProcessor::isRemotePeerVisitor(int index) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return false;
+    return mRemotePeers.getUnchecked(index)->twVisitor.load();
 }
 
 int SonobusAudioProcessor::getRemotePeerRoomLimit(int index) const

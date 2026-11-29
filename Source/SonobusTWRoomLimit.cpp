@@ -56,6 +56,7 @@ void SonobusAudioProcessor::updateRoomLimit()
     for (int i = 0; i < numPeers; ++i) {
         const String name = getRemotePeerUserName(i);
         if (name.isEmpty()) continue;
+        if (isRemotePeerVisitor(i)) continue;   // a brief "who's here" visit doesn't take a place
         present.insert(name);
         if (mRoomLimitFirstSeen.find(name) == mRoomLimitFirstSeen.end()) mRoomLimitFirstSeen[name] = nowWall;
         const double tj = getRemotePeerJoinMs(i);

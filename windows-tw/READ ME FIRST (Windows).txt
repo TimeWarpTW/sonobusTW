@@ -47,20 +47,29 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   button - it checks just that room (clicking anywhere else on the room
   still joins it). "Check all rooms" checks every public room once, one
   after another ("Checking 4 of 15..."), and lists everyone under each
-  room's name; it can be pressed again after 2 minutes.
-  Automatic check (tick box "Check all rooms automatically", on): a few
-  seconds after SonobusTW opens, it quietly connects to the server and
+  room's name; it can be pressed again after 30 seconds. Each room is
+  visited at most once every 30 seconds - pressing "Who?" again sooner
+  just shows the last result.
+  Automatic check (tick box "Check all rooms automatically", on): when
+  you open PUBLIC GROUPS. With "...also when SonobusTW opens" (on) it
+  starts earlier: a few seconds after SonobusTW opens, it quietly
+  connects to the server and
   checks every room that has people in it (not empty rooms, not your
   own), one after another, then disconnects again. When you open
   Connect, it opens on PUBLIC GROUPS and the names are already there,
   under each room's name, with how old the list is ("just now", "3 min
-  ago"). Lists older than 2 minutes are checked again when you open the
-  tab. It's skipped when SonobusTW starts by joining a room (a link or a
+  ago"). Lists older than 30 seconds are checked again when you open
+  the tab. It's skipped when SonobusTW starts by joining a room (a link or a
   room name at start), and it stops when you join a room. Untick the box
   to only check when you press "Who?" or "Check all rooms". It uses your
   "Name shown in other rooms" (the box above the people list; it can be
   anything), and people in each room briefly see that name join and
   leave. Your Displayed Name is the first, larger box at the top left.
+  A visit is light: about 1-3 seconds, no audio. Players in that room
+  running SonobusTW TW97 or newer recognise the visitor and send it no
+  audio at all; regular SonoBus may send it audio for those seconds,
+  like for anyone who joins. It doesn't change anyone's delay, and a
+  visitor never takes a place in a room with a size limit.
   To message someone there while you're not in a session: select them
   and press "Message..." (or double-click them). It's delivered as a
   private chat message with your name at the end; they can't reply

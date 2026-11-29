@@ -326,6 +326,8 @@ public:
     // check who's in every public room automatically (when the app opens and on the PUBLIC GROUPS tab)
     void setAutoCheckRooms(bool yes) { mState.state.setProperty("twAutoCheckRooms", yes, nullptr); }
     bool getAutoCheckRooms() const { return (bool) mState.state.getProperty("twAutoCheckRooms", true); }
+    void setStartupCheckRooms(bool yes) { mState.state.setProperty("twStartupCheckRooms", yes, nullptr); }
+    bool getStartupCheckRooms() const { return (bool) mState.state.getProperty("twStartupCheckRooms", true); }   // also when the app opens
     // SonobusTW: your own country (2-letter code, "" = none) and instrument id ("" = none)
     void setTwCountry(const String & code) { mState.state.setProperty("twCountry", code.trim().toUpperCase(), nullptr); updateTwIdentityCache(); }
     String getTwCountry() const { return mState.state.getProperty("twCountry", "").toString(); }
@@ -451,6 +453,7 @@ public:
     // what another person picked (SonobusTW users only; empty if none / unknown)
     bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
     double getRemotePeerJoinMs(int index) const;
+    bool isRemotePeerVisitor(int index) const;     // SonobusTW: a brief "who's here" visitor (gets no audio)
     int getRemotePeerRoomLimit(int index) const;   // SonobusTW: the limit they share as a room's creator (0 = none)
 
     // ---- SonobusTW room limit ----

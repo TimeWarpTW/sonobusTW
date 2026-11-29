@@ -109,10 +109,21 @@ ConnectWhosHere::ConnectWhosHere (SonobusAudioProcessor & proc,
     addAndMakeVisible(checkAllButton.get());
 
     autoCheckToggle = std::make_unique<ToggleButton>(TRANS("Check all rooms automatically"));
-    autoCheckToggle->setTooltip(TRANS("When SonobusTW opens and when you open PUBLIC GROUPS, check who's in every room (at most every 2 minutes). People in each room briefly see your 'Name shown in other rooms' join and leave."));
+    autoCheckToggle->setTooltip(TRANS("When you open PUBLIC GROUPS, check who's in every room (each room at most every 30 seconds). People in each room briefly see your 'Name shown in other rooms' join and leave."));
     autoCheckToggle->setToggleState(processor.getAutoCheckRooms(), dontSendNotification);
-    autoCheckToggle->onClick = [this] { processor.setAutoCheckRooms(autoCheckToggle->getToggleState()); if (autoCheckToggle->getToggleState()) autoCheckAll(); };
+    autoCheckToggle->onClick = [this] {
+        processor.setAutoCheckRooms(autoCheckToggle->getToggleState());
+        startupCheckToggle->setEnabled(autoCheckToggle->getToggleState());
+        if (autoCheckToggle->getToggleState()) autoCheckAll();
+    };
     addAndMakeVisible(autoCheckToggle.get());
+
+    startupCheckToggle = std::make_unique<ToggleButton>(TRANS("...also when SonobusTW opens"));
+    startupCheckToggle->setTooltip(TRANS("Start checking the rooms as soon as SonobusTW opens, so the list is ready when you get to PUBLIC GROUPS. Off: rooms are only checked once you open PUBLIC GROUPS (or press Who? / Check all rooms)."));
+    startupCheckToggle->setToggleState(processor.getStartupCheckRooms(), dontSendNotification);
+    startupCheckToggle->setEnabled(processor.getAutoCheckRooms());
+    startupCheckToggle->onClick = [this] { processor.setStartupCheckRooms(startupCheckToggle->getToggleState()); };
+    addAndMakeVisible(startupCheckToggle.get());
 
     messageButton = std::make_unique<TextButton>(TRANS("Message..."));
     messageButton->setTooltip(TRANS("Send a private chat message to the person you selected below. Your 'Name shown in other rooms' briefly joins their room to deliver it. They can't reply unless you're in the same room."));
@@ -150,7 +161,11 @@ void ConnectWhosHere::resized()
     auto r = getLocalBounds();
     nameLabel->setBounds(r.removeFromTop(18));
     nameEditor->setBounds(r.removeFromTop(26).reduced(0, 1));
-    autoCheckToggle->setBounds(r.removeFromTop(24));
+    {
+        auto trow = r.removeFromTop(24);
+        autoCheckToggle->setBounds(trow.removeFromLeft(jmin(240, trow.getWidth() / 2 + 20)));
+        startupCheckToggle->setBounds(trow);
+    }
     r.removeFromTop(2);
     auto row = r.removeFromTop(28);
     checkAllButton->setBounds(row.removeFromRight(130).reduced(0, 2));
@@ -207,9 +222,9 @@ void ConnectWhosHere::checkRoom (const String & group)
     shownRoom = group;
     const double now = Time::getMillisecondCounterHiRes();
     auto f = results.find(group);
-    // checks only happen when you press the button; pressing again re-checks
-    // (ignored for a few seconds after a check, so a double-click doesn't pop in twice)
-    const bool justChecked = f != results.end() && now - f->second.checkedAtMs < 5000.0;
+    // checks only happen when you press the button; pressing again re-checks,
+    // but a room is visited at most every 30 s (until then you see the last result)
+    const bool justChecked = f != results.end() && now - f->second.checkedAtMs < roomCooldownMs;
     if (!justChecked && !peekClient.isBusy() && queue.isEmpty()) startPeekOf(group);
     rebuildRows();
     updateStatus();
