@@ -127,7 +127,7 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   versions don't know about the server choice).
   IMPORTANT: turn off your audio interface's direct monitoring while
   it's on, or you'll hear yourself twice. Others don't need SonobusTW.
-- FWL Leader (button next to JAMULUS): "stand right next to" a person
+- FLW Leader (button next to JAMULUS): "stand right next to" a person
   you pick. Click it, then click a name. Your monitor delay is set to
   the round trip to that person (e.g. 50 ms there + 50 ms back = 100 ms),
   so lining up with them makes you play ahead - and they and everyone
@@ -164,7 +164,7 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   Hover over it to see each person's ms and the added wait. Re-checked
   every 2 seconds, also for people who join later. Click again to turn it
   off: every person's receive buffer (and its Auto setting) goes back to
-  what it was. It turns off when you disconnect or turn on JAMULUS or FWL
+  what it was. It turns off when you disconnect or turn on JAMULUS or FLW
   Leader (they change the same buffers).
 It is a separate app from the regular SonoBus, with its own settings.
 Version: see Settings > Options inside the app (it also appears in the

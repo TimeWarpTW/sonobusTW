@@ -722,7 +722,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mJamulusButton->onClick = [this]() { toggleJamulusMode(); };
 
     mLeaderButton = std::make_unique<TextButton>("leader");
-    mLeaderButton->setButtonText(TRANS("FWL Leader"));
+    mLeaderButton->setButtonText(TRANS("FLW Leader"));
     mLeaderButton->setTitle(TRANS("Leader mode"));
     mLeaderButton->setLookAndFeel(&smallLNF);
     mLeaderButton->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
@@ -3312,7 +3312,7 @@ void SonobusAudioProcessorEditor::updateLeaderButton()
 {
     if (!mLeaderButton) return;
     const bool on = processor.isLeaderModeActive();
-    const String text = on ? TRANS("LEAD: ") + processor.getLeaderName() : TRANS("FWL Leader");
+    const String text = on ? TRANS("LEAD: ") + processor.getLeaderName() : TRANS("FLW Leader");
     const bool widthChanged = mLeaderButton->getToggleState() != on;
     mLeaderButton->setToggleState(on, dontSendNotification);
     if (mLeaderButton->getButtonText() != text) mLeaderButton->setButtonText(text);
@@ -5611,7 +5611,7 @@ void SonobusAudioProcessorEditor::updateLayout()
     inputMainBox.items.add(FlexItem(4, 6).withMargin(0).withFlex(0));
     inputMainBox.items.add(FlexItem(inmeterwidth, minitemheight, inMeterBox).withMargin(0).withFlex(0));
     inputMainBox.items.add(FlexItem(4, 6).withMargin(0).withFlex(0));
-    // SonobusTW: the button row under Monitor (SOLO, JAMULUS, FWL Leader, sessions, soundboard, chat)
+    // SonobusTW: the button row under Monitor (SOLO, JAMULUS, FLW Leader, sessions, soundboard, chat)
     // gets the width it needs, so it doesn't spill under the chat panel
     const int twRowW = mutew + 3 + (jamOffArmed ? 170 : mutew + 26) + (mJamulusMenuButton->isVisible() ? 20 : 0) + 3
                        + (processor.isLeaderModeActive() ? 110 : mutew + 40) + 2 + 3 + 3 * (toolwidth + 7);
