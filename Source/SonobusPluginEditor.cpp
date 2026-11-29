@@ -416,7 +416,33 @@ namespace {
             }
             updateSize();
         }
-        int detailsHeight() const { return 8 + 16 * (4 + jmax(1, shownPeople.size()) + 4); }
+        int detailsHeight() const { return 8 + 16 * (4 + jmax(1, shownPeople.size()) + 5); }
+        // name button: before following, your own up / down to them; while following, how much
+        // later (+) or sooner (-) they hear the leader than you do
+        String personButtonText (const String & name, bool active, const String & leader, const SonobusAudioProcessor::LeadStatus & st) const
+        {
+            int idx = -1;
+            for (int i = 0; i < proc.getNumberRemotePeers(); ++i) if (proc.getRemotePeerUserName(i) == name) { idx = i; break; }
+            SonobusAudioProcessor::LatencyInfo li;
+            const bool haveLi = idx >= 0 && proc.getRemotePeerLatencyInfo(idx, li) && li.isreal && !li.legacy && li.pingMs > 0.0f;
+            if (!active || !st.leaderHere) {
+                if (!haveLi) return name;
+                return name + "  -  " + String((int) std::lround(li.outgoingMs)) + TRANS(" ms to them, ")
+                       + String((int) std::lround(li.incomingMs)) + TRANS(" ms back to you");
+            }
+            if (name == leader) {
+                if (!haveLi) return name + TRANS(" (leader)");
+                return name + TRANS(" (leader)  -  ") + String((int) std::lround(li.incomingMs)) + " ms";
+            }
+            for (auto & p : st.people) {
+                if (p.name != name) continue;
+                if (p.leaderToThemMs < 0.0f) return name + "  " + TRANS("? (unknown)");
+                const int d = (int) std::lround(p.leaderToThemMs - st.leaderToYouMs);
+                return name + "  " + (d >= 0 ? "+" : "") + String(d) + " ms"
+                       + (p.leaderPathFrom == 3 ? TRANS(" (map)") : p.leaderPathFrom == 4 ? TRANS(" (line)") : String());
+            }
+            return name;
+        }
         void updateSize()
         {
             setSize(showDetails ? 720 : 440, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 20 + 26 + 24 + 4 + 110
@@ -454,7 +480,10 @@ namespace {
             }
             t << "\n" << TRANS("You->them = ms from the time you play until they hear you (their buf = their listening buffer for you)") << "\n"
               << L << TRANS("->them = ms from the time ") << L << TRANS(" plays until they hear it ((ldr) = reported by ") << L << TRANS(", (thm) = by that person, (map) / (line) = educated guess from their location / assuming everyone is east of you)") << "\n"
-              << TRANS("SendDly = extra wait added to your sound for them (35+5 = 35 from SonobusTW + 5 your own change)");
+              << TRANS("SendDly = extra wait added to your sound for them (35+5 = 35 from SonobusTW + 5 your own change)") << "\n"
+              << TRANS("Map guess: 1 ms per ") << (int) std::lround(st.mapKmPerMs) << " km "
+              << (st.mapFrom.isEmpty() ? TRANS("(standard - nobody 500+ km from San Jose with a known location)")
+                                       : TRANS("(from your connections to ") + st.mapFrom.joinIntoString(", ") + ")");
             return t;
         }
         void timerCallback() override
@@ -466,7 +495,15 @@ namespace {
         {
             const bool active = proc.isLeaderModeActive();
             const String leader = proc.getLeaderName();
-            for (auto * b : peopleButtons) b->setToggleState(active && b->getButtonText() == leader, dontSendNotification);
+            {
+                const auto stb = proc.getLeaderStatus();
+                for (int bi = 0; bi < peopleButtons.size() && bi < shownPeople.size(); ++bi) {
+                    auto * b = peopleButtons.getUnchecked(bi);
+                    b->setToggleState(active && shownPeople[bi] == leader, dontSendNotification);
+                    const String txt = personButtonText(shownPeople[bi], active, leader, stb);
+                    if (b->getButtonText() != txt) b->setButtonText(txt);
+                }
+            }
             stopButton.setEnabled(active);
             stopButton.setColour(TextButton::buttonColourId, active ? Colour(0xffe0552b) : Colour(0xff3a3a3a));
             stopButton.setColour(TextButton::textColourOffId, active ? Colours::white : Colours::grey);

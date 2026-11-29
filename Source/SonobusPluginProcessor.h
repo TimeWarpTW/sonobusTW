@@ -412,7 +412,8 @@ public:
                         Array<Person> people;
                         struct Adjust { String name; float ms = 0.0f; };
                         Array<Adjust> adjustments;
-                        StringArray guessed; };   // lined up by an educated guess (no SonobusTW 66+ on either side)
+                        StringArray guessed;
+                        float mapKmPerMs = 130.0f; StringArray mapFrom; };   // map guess: 1 ms per this many km, from your trips to these people   // lined up by an educated guess (no SonobusTW 66+ on either side)
     LeadStatus getLeaderStatus() const;
     // a Send Delay you change by hand while following is kept on top of ours, until you stop / clear
     void clearLeaderAdjustments();

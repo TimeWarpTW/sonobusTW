@@ -25,6 +25,9 @@
 
 namespace {
     const float maxSendDelayLeadMs = 500.0f;
+    // where you are (for calibrating the map guess from your own connections): San Jose, CA
+    const double myLatDeg = 37.34, myLonDeg = -121.89;
+    const float defaultKmPerMs = 130.0f;   // about a 65-70 ms ping San Jose <-> New York
 }
 
 void SonobusAudioProcessor::updateTwPaths()
@@ -218,7 +221,9 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
     //   sender's input block + Opus 2.5 ms + internet trip + listener's buffer + listener's output block.
     // The internet trip between them:
     //   "map":  both internet addresses placed on a rough map (US state / country) ->
-    //           4 ms for their home connections + 1 ms per 130 km between them;
+    //           4 ms for their home connections + 1 ms per N km between them. N comes from your
+    //           own connections right now: your measured trip (half the ping) to each person
+    //           with a known location at least 500 km from you (San Jose); 130 if there's none;
     //           both on your own local network -> 1 ms.
     //   "line": otherwise, everyone is in a line east of you (you're on the west coast), farther
     //           east the more ms away -> the difference of your trips to them + 4 ms.
@@ -226,7 +231,23 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
     // them (it can't be outside that), which also catches a wrong location (e.g. a VPN).
     // The listener's buffer for the sender isn't shared, so their buffer for you stands in for it.
     const bool guessOn = getLeaderGuessUnknown();
-    auto guessPath = [] (const Peer & from, const Peer & to, int * how) -> float {
+    float kmPerMs = defaultKmPerMs;
+    {
+        double sumKm = 0.0, sumMs = 0.0;
+        for (auto & p : peers) {
+            double la, lo;
+            if (p.loc.isLocal || !GeoLocator::approxPosition(p.loc, la, lo)) continue;
+            const double km = GeoLocator::distanceKm(myLatDeg, myLonDeg, la, lo);
+            const double ms = p.halfPingMs - 4.0;
+            if (km < 500.0 || ms < 1.0) continue;
+            sumKm += km; sumMs += ms;
+            st.mapFrom.add(p.name);
+        }
+        if (sumMs > 0.0) kmPerMs = jlimit(60.0f, 250.0f, (float) (sumKm / sumMs));
+        else st.mapFrom.clear();
+    }
+    st.mapKmPerMs = kmPerMs;
+    auto guessPath = [kmPerMs] (const Peer & from, const Peer & to, int * how) -> float {
         if (!from.hasAudioInfo || !to.hasAudioInfo) return -1.0f;
         const float homeMs = 4.0f;   // both their home connections together
         const float a = from.halfPingMs, b = to.halfPingMs;
@@ -236,7 +257,7 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
         double la1, lo1, la2, lo2;
         if (from.loc.isLocal && to.loc.isLocal) { net = 1.0f; kind = 3; }
         else if (GeoLocator::approxPosition(from.loc, la1, lo1) && GeoLocator::approxPosition(to.loc, la2, lo2)) {
-            net = homeMs + (float) (GeoLocator::distanceKm(la1, lo1, la2, lo2) / 130.0);
+            net = homeMs + (float) (GeoLocator::distanceKm(la1, lo1, la2, lo2) / kmPerMs);
             kind = 3;   // map
         }
         net = jlimit(lo, hi, net);

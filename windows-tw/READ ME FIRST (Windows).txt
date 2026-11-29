@@ -141,6 +141,13 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   than the slider. Normally it stays at 0. The pop-up shows when you hear
   yourself (round trip + extra) and anyone not fully in time.
   The "Stop following" button turns red-orange while you're following.
+  Name buttons: before you follow anyone, each shows your own numbers,
+  e.g. "Frankie - 49 ms to them, 49 ms back to you" (ms from the time you
+  play until they hear you / from the time they play until you hear
+  them). While following, the leader shows ms from the time the leader
+  plays until you hear it (e.g. "Frankie (leader) - 49 ms"), and everyone
+  else shows how much later (+) or sooner (-) they hear the leader than
+  you do, e.g. "Bob +33 ms (map)" = Bob hears Frankie 33 ms after you do.
   "Show details" lists each person: ms from the time you play until
   they hear you (and their listening buffer for you), ms from the time
   the leader plays until they hear it, your Send Delay to them, and
@@ -160,7 +167,12 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   internet trip between them, then adds what every SonoBus shares (audio
   settings, listening buffer):
     (map)  their internet addresses put both on a rough map (US state or
-           country): about 4 ms + 1 ms for every 130 km between them.
+           country): about 4 ms + 1 ms for every N km between them. N is
+           worked out each time from your own connections: the distance
+           from San Jose to each person with a known location (500+ km
+           away) and your measured internet trip to them (half the ping);
+           130 if there's nobody to compare with. Show details says which
+           N is used and from whom.
     (line) location unknown: everyone is assumed to be in a line east of
            you (west coast), farther east the more ms away - so the trip
            between them is about the difference of your trips to each of
