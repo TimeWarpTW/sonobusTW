@@ -794,6 +794,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         updateSongBanner();
     };
     mSongBanner = std::make_unique<SongBanner>();
+    mSongBanner->proc = &processor;
     mSongBanner->onClick = [this]() { showSongPanel(); };
 
     mJamulusMenuButton = std::make_unique<TextButton>(CharPointer_UTF8("\xe2\x96\xbe"));   // small down arrow
@@ -3411,6 +3412,12 @@ void SonobusAudioProcessorEditor::updateSongBanner()
     const auto c = processor.getNowPlaying();
     // a new song called while the card is hidden: a dot on the Song button
     if (ch != mSongShownChange && mSongShownChange >= 0 && !show && !c.isEmpty()) mSongUnseen = true;
+    // "Open charts automatically": a song someone else called opens its chart (once)
+    if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty() && processor.getSongAutoCharts()
+        && c.by != processor.getCurrentUsername() && c.at != mSongAutoOpenedAt) {
+        mSongAutoOpenedAt = c.at;
+        openSongChart(c, processor.getSongJazzKey());
+    }
     if (show || c.isEmpty()) mSongUnseen = false;
     mSongShownChange = ch;
     mSongBanner->setCard(c);

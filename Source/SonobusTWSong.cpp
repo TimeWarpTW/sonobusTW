@@ -38,6 +38,7 @@ String SonobusAudioProcessor::SongCard::chatText() const
     if (notes.trim().isNotEmpty()) t << " " << dash << " " << notes.trim();
     // chat links are clickable in SonoBus too; with no link pasted, a search for the title on Ultimate Guitar
     if (link.isNotEmpty()) t << "  " << link;
+    else if (jazz && chartUrl.isNotEmpty()) t << "  " << chartUrl;
     else t << "  " << URL("https://www.ultimate-guitar.com/search.php").withParameter("search_type", "title")
                                                                       .withParameter("value", title.trim()).toString(true);
     return t;
@@ -87,6 +88,7 @@ static String songToBase64 (const SonobusAudioProcessor::SongCard & c)
     obj->setProperty("b", c.tempo.substring(0, 12));
     obj->setProperty("n", c.notes.substring(0, 200));
     if (c.link.isNotEmpty()) obj->setProperty("u", c.link.substring(0, 300));
+    if (c.jazz) obj->setProperty("jz", true);
     obj->setProperty("at", c.at);
     const String json = JSON::toString(var(obj), true);
     return Base64::toBase64(json.toRawUTF8(), json.getNumBytesAsUTF8());
@@ -138,6 +140,7 @@ bool SonobusAudioProcessor::handleSongChat (const String & group, const String &
         card.tempo = v.getProperty("b", "").toString().trim().substring(0, 12);
         card.notes = v.getProperty("n", "").toString().trim().substring(0, 200);
         card.link = SongCard::cleanLink(v.getProperty("u", "").toString());
+        card.jazz = (bool) v.getProperty("jz", false);
         card.at = (int64) v.getProperty("at", 0);
         found = true;
     }

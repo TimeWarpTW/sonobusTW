@@ -6,6 +6,7 @@
 
 #include <JuceHeader.h>
 #include "SonobusPluginProcessor.h"
+#include "RealBook.h"
 
 // Ultimate Guitar's search page for a song title
 inline URL songSearchUrl (const String & title)
@@ -13,39 +14,75 @@ inline URL songSearchUrl (const String & title)
     return URL("https://www.ultimate-guitar.com/search.php").withParameter("search_type", "title").withParameter("value", title.trim());
 }
 
-// The card shown at the top of the window while a song is called.
+// Opens the chart for a song: its pasted link; for a jazz card the Real Book page in your key;
+// otherwise a search on Ultimate Guitar.
+inline void openSongChart (const SonobusAudioProcessor::SongCard & card, int key)
+{
+    if (card.link.isNotEmpty()) URL(card.link).launchInDefaultBrowser();
+    else if (card.jazz) RealBook::resolve(card.title, key, [] (const String & url) { URL(url).launchInDefaultBrowser(); });
+    else if (card.title.isNotEmpty()) songSearchUrl(card.title).launchInDefaultBrowser();
+}
+
+// The card shown at the top of the window.
 class SongBanner : public Component, public SettableTooltipClient
 {
 public:
     std::function<void()> onClick;
+    SonobusAudioProcessor * proc = nullptr;
 
     SongBanner()
     {
-        linkButton.setButtonText(TRANS("Open chords"));
         linkButton.setColour(TextButton::buttonColourId, Colour(0xffe8a33d));
         linkButton.setColour(TextButton::textColourOffId, Colours::black);
-        linkButton.onClick = [this] {
-            if (card.link.isNotEmpty()) URL(card.link).launchInDefaultBrowser();
-            else if (card.title.isNotEmpty()) songSearchUrl(card.title).launchInDefaultBrowser();
-        };
+        linkButton.onClick = [this] { openChart(); };
         addChildComponent(linkButton);
 
         callButton.setButtonText(TRANS("Call song"));
         callButton.setTooltip(TRANS("Type the song you're about to play - everyone in the room sees it."));
         callButton.onClick = [this] { if (onClick) onClick(); };
         addAndMakeVisible(callButton);
+
+        // Real Book key (your own): picking one opens the chart in that key
+        for (int k = 0; k < 4; ++k) {
+            auto * b = keyButtons.add(new TextButton(RealBook::keyLabel(k)));
+            b->setClickingTogglesState(false);
+            b->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
+            b->setColour(TextButton::textColourOnId, Colours::black);
+            b->setTooltip(TRANS("Real Book chart in ") + RealBook::keyLabel(k) + " (" + RealBook::keyHint(k) + ")");
+            b->onClick = [this, k] {
+                if (proc) proc->setSongJazzKey(k);
+                updateKeyButtons();
+                openChart();
+            };
+            addChildComponent(b);
+        }
     }
+
+    void openChart() { openSongChart(card, proc ? proc->getSongJazzKey() : 0); }
 
     void setCard (const SonobusAudioProcessor::SongCard & c)
     {
         card = c;
         setTooltip(c.isEmpty() ? TRANS("Click to call a song") : TRANS("Click to call the next song"));
-        // a link: open it; no link: search Ultimate Guitar for the title
-        linkButton.setButtonText(c.link.isNotEmpty() ? TRANS("Open chords") : TRANS("Find chords"));
-        linkButton.setTooltip(c.link.isNotEmpty() ? c.link : TRANS("Search Ultimate Guitar for \"") + c.title + "\"");
+        // a link: open it; jazz: the Real Book page; otherwise search Ultimate Guitar for the title
+        linkButton.setButtonText(c.link.isNotEmpty() || c.jazz ? TRANS("Open chords") : TRANS("Find chords"));
+        linkButton.setTooltip(c.link.isNotEmpty() ? c.link
+                              : c.jazz ? TRANS("The Real Book chart (realbook.site) in your key")
+                              : TRANS("Search Ultimate Guitar for \"") + c.title + "\"");
         linkButton.setVisible(!c.isEmpty());
+        updateKeyButtons();
         resized();
         repaint();
+    }
+
+    void updateKeyButtons()
+    {
+        const bool show = card.jazz && card.link.isEmpty() && !card.isEmpty();
+        const int key = proc ? proc->getSongJazzKey() : 0;
+        for (int k = 0; k < keyButtons.size(); ++k) {
+            keyButtons[k]->setVisible(show);
+            keyButtons[k]->setToggleState(k == key, dontSendNotification);
+        }
     }
 
     void resized() override
@@ -54,6 +91,11 @@ public:
         callButton.setBounds(r.removeFromRight(84));
         r.removeFromRight(6);
         linkButton.setBounds(r.removeFromRight(104));
+        r.removeFromRight(6);
+        for (int k = keyButtons.size(); --k >= 0;) {
+            keyButtons[k]->setBounds(r.removeFromRight(k == 3 ? 58 : 36));
+            r.removeFromRight(2);
+        }
     }
 
     void paint (Graphics & g) override
@@ -67,6 +109,7 @@ public:
         auto area = getLocalBounds().reduced(12, 2);
         area.removeFromRight(callButton.getWidth() + 6);
         if (linkButton.isVisible()) area.removeFromRight(linkButton.getWidth() + 8);
+        if (keyButtons[0]->isVisible()) area.removeFromRight(4 * 38 + 22 + 6);
 
         if (card.isEmpty()) {
             g.setFont(Font(15.0f));
@@ -104,6 +147,7 @@ public:
 private:
     SonobusAudioProcessor::SongCard card;
     TextButton linkButton, callButton;
+    OwnedArray<TextButton> keyButtons;
 };
 
 
@@ -136,14 +180,35 @@ public:
         notesEdit.setInputRestrictions(200);
         setupEditor(linkEdit, TRANS("Link to the chords (optional)"));
         linkEdit.setInputRestrictions(300);
-        findButton.setButtonText(TRANS("Find on Ultimate Guitar"));
-        findButton.setTooltip(TRANS("Searches Ultimate Guitar for the song title in your web browser. Copy the chart's link from there and paste it in the link box."));
         findButton.onClick = [this] {
             const String t = titleEdit.getText().trim();
             if (t.isEmpty()) { titleEdit.grabKeyboardFocus(); return; }
-            songSearchUrl(t).launchInDefaultBrowser();
+            if (jazzToggle.getToggleState())
+                RealBook::resolve(t, proc.getSongJazzKey(), [] (const String & url) { URL(url).launchInDefaultBrowser(); });
+            else songSearchUrl(t).launchInDefaultBrowser();
         };
         addAndMakeVisible(findButton);
+
+        // Jazz (Real Book): charts from realbook.site in your key
+        jazzToggle.setButtonText(TRANS("Jazz (Real Book)"));
+        jazzToggle.setTooltip(TRANS("Songs you call link to their lead sheet on realbook.site instead of Ultimate Guitar. Everyone's Open chords button opens it in their own key."));
+        jazzToggle.setToggleState(proc.getSongJazz(), dontSendNotification);
+        jazzToggle.onClick = [this] { proc.setSongJazz(jazzToggle.getToggleState()); updateJazzControls(); };
+        addAndMakeVisible(jazzToggle);
+        for (int k = 0; k < 4; ++k) {
+            auto * b = keyButtons.add(new TextButton(RealBook::keyLabel(k)));
+            b->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
+            b->setColour(TextButton::textColourOnId, Colours::black);
+            b->setTooltip(TRANS("Your key: ") + RealBook::keyLabel(k) + " (" + RealBook::keyHint(k) + ")");
+            b->onClick = [this, k] { proc.setSongJazzKey(k); updateJazzControls(); };
+            addChildComponent(b);
+        }
+        autoToggle.setButtonText(TRANS("Open charts automatically"));
+        autoToggle.setTooltip(TRANS("When someone calls a song, its chart opens in your web browser by itself (in your key for Real Book songs)."));
+        autoToggle.setToggleState(proc.getSongAutoCharts(), dontSendNotification);
+        autoToggle.onClick = [this] { proc.setSongAutoCharts(autoToggle.getToggleState()); };
+        addAndMakeVisible(autoToggle);
+        updateJazzControls();
 
         // start from the song that's showing, so a small change (new key) is easy
         const auto now = proc.getNowPlaying();
@@ -191,7 +256,7 @@ public:
         };
         addAndMakeVisible(logButton);
 
-        setSize(460, 474);
+        setSize(480, 508);
     }
 
     void resized() override
@@ -214,6 +279,17 @@ public:
             findButton.setBounds(lrow.removeFromRight(160));
             lrow.removeFromRight(6);
             linkEdit.setBounds(lrow);
+        }
+        r.removeFromTop(4);
+        {
+            auto jrow = r.removeFromTop(28);
+            jazzToggle.setBounds(jrow.removeFromLeft(140));
+            for (int k = 0; k < keyButtons.size(); ++k) {
+                keyButtons[k]->setBounds(jrow.removeFromLeft(k == 3 ? 56 : 36).reduced(0, 2));
+                jrow.removeFromLeft(2);
+            }
+            jrow.removeFromLeft(6);
+            autoToggle.setBounds(jrow);
         }
         r.removeFromTop(8);
         auto buttons = r.removeFromTop(36);
@@ -249,6 +325,19 @@ private:
     }
     void textEditorEscapeKeyPressed (TextEditor &) override { close(); }
 
+    void updateJazzControls()
+    {
+        const bool jazz = jazzToggle.getToggleState();
+        const int key = proc.getSongJazzKey();
+        for (int k = 0; k < keyButtons.size(); ++k) {
+            keyButtons[k]->setVisible(jazz);
+            keyButtons[k]->setToggleState(k == key, dontSendNotification);
+        }
+        findButton.setButtonText(jazz ? TRANS("Find on Real Book") : TRANS("Find on Ultimate Guitar"));
+        findButton.setTooltip(jazz ? TRANS("Opens the song's Real Book chart (in your key) in your web browser.")
+                                   : TRANS("Searches Ultimate Guitar for the song title in your web browser. Copy the chart's link from there and paste it in the link box."));
+    }
+
     void pickRecent (int row)
     {
         if (!isPositiveAndBelow(row, recent.size())) return;
@@ -277,6 +366,19 @@ private:
         c.key = keyEdit.getText().trim();
         c.tempo = tempoEdit.getText().trim();
         c.notes = notesEdit.getText().trim();
+        c.jazz = jazzToggle.getToggleState();
+        if (c.jazz && c.link.isEmpty() && c.title.isNotEmpty()) {
+            // first check the Real Book page (C) for the chat line, then call it
+            auto & p = proc;
+            auto called = onCalled;
+            RealBook::resolve(c.title, 0, [&p, called, c] (const String & url) mutable {
+                c.chartUrl = url;
+                p.callSong(c);
+                if (called) called();
+            });
+            close();
+            return;
+        }
         proc.callSong(c);
         if (onCalled) onCalled();
         close();
@@ -321,4 +423,6 @@ private:
     TextEditor titleEdit, keyEdit, tempoEdit, notesEdit, linkEdit;
     ListBox recentList;
     TextButton callButton, clearButton, logButton, findButton;
+    ToggleButton jazzToggle, autoToggle;
+    OwnedArray<TextButton> keyButtons;
 };

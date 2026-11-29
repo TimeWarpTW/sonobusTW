@@ -278,6 +278,23 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   With no link pasted, the chat line ends with an Ultimate Guitar search
   link for the title instead, so everyone - regular SonoBus too - can
   click through to the charts (TW103 or newer).
+  Jazz (Real Book) - tick box in the Song window: songs you call link
+  to their lead sheet on realbook.site instead of Ultimate Guitar (the
+  page is worked out from the title: "Blue Bossa" ->
+  realbook.site/scores/blue-bossa/). Once it's ticked, pick YOUR key:
+  C (piano, guitar, voice - the default), Bb (trumpet, tenor sax,
+  clarinet), Eb (alto / baritone sax) or Bass clef (trombone, bass,
+  cello). On a Real Book song's card, everyone gets the same key boxes:
+  clicking one opens the chart in that key right away and remembers it,
+  and "Open chords" opens it in your key - so each player reads their
+  own transposed chart. The chat line links to the C version (it has
+  the other keys on it). If a title is spelled differently from the
+  site's, you land on its "not found" page - use the site's song list
+  (realbook.site/index/), or paste the right link. (realbook.site turns
+  away automated requests, so SonobusTW doesn't check pages first.)
+  Open charts automatically (tick box, off): when someone else calls a
+  song, its chart opens in your web browser by itself, in your key.
+  Needs TW105 or newer.
 - Hear in sync (ear button at the bottom left, next to the jitter buffer
   reset arrow): everyone's sound reaches your ears the same number of ms
   after they play it - the faster connections wait a bit longer in your

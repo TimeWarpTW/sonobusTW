@@ -474,6 +474,8 @@ public:
     struct SongCard {
         String title, key, tempo, notes, by, room;
         String link;           // optional web link (e.g. an Ultimate Guitar chart)
+        bool jazz = false;     // called with "Jazz (Real Book)" ticked: charts come from realbook.site
+        String chartUrl;       // (caller only) the Real Book page put in the chat line
         int64 at = 0;          // when it was called (ms since 1970, the caller's clock)
         int count = 0;         // (history only) how many times it's been called
         bool isEmpty() const { return title.isEmpty(); }
@@ -491,6 +493,13 @@ public:
     int getSongChangeCount() const { return mSongChanges.load(); }
     void setSongCardShown (bool yes) { mState.state.setProperty("twSongCard", yes, nullptr); }   // the Song button: card on / off
     bool getSongCardShown() const { return (bool) mState.state.getProperty("twSongCard", true); }
+    // Jazz (Real Book): charts from realbook.site, in your key (0 = C, 1 = Bb, 2 = Eb, 3 = bass clef)
+    void setSongJazz (bool yes) { mState.state.setProperty("twJazz", yes, nullptr); }
+    bool getSongJazz() const { return (bool) mState.state.getProperty("twJazz", false); }
+    void setSongJazzKey (int k) { mState.state.setProperty("twJazzKey", jlimit(0, 3, k), nullptr); }
+    int getSongJazzKey() const { return jlimit(0, 3, (int) mState.state.getProperty("twJazzKey", 0)); }
+    void setSongAutoCharts (bool yes) { mState.state.setProperty("twAutoCharts", yes, nullptr); }
+    bool getSongAutoCharts() const { return (bool) mState.state.getProperty("twAutoCharts", false); }
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)
     // what any SonoBus shares about its own audio: input / output block (ms); false = nothing shared yet
     bool getRemotePeerAudioLatencies(int index, float & inLatMs, float & outLatMs) const;

@@ -330,6 +330,7 @@ private:
     int mSongShownChange = -1;
     bool mSongBannerShown = false;
     bool mSongUnseen = false;        // a song was called while the card was hidden
+    int64 mSongAutoOpenedAt = 0;     // the song whose chart we last opened automatically
     void showSongPanel();
     void updateSongBanner();
     double mTwPathsAtMs = 0.0;            // next time we share our connection times
