@@ -258,7 +258,15 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   tempo again. Whoever called the song sends it to people who join
   later. Click the card to call the next song; "Clear card" takes it
   away for everyone. "Open song log" shows a file with every song
-  called (date, time, who, room). Seeing the card needs SonobusTW TW95 or newer.
+  called (date, time, who, room). Seeing the card needs SonobusTW TW95
+  or newer.
+  Link (optional): paste a link to the chords, e.g. an Ultimate Guitar
+  chart. The card gets an "Open chords" button (opens it in your web
+  browser), and the link is at the end of the chat line - clickable on
+  regular SonoBus too. You can paste only the link and leave the title
+  empty: the title is read from the link (".../girl-from-ipanema-chords-
+  12345" shows "Girl From Ipanema"). Recent picks keep the link.
+  Links need TW100 or newer to show on the card.
 - Hear in sync (ear button at the bottom left, next to the jitter buffer
   reset arrow): everyone's sound reaches your ears the same number of ms
   after they play it - the faster connections wait a bit longer in your

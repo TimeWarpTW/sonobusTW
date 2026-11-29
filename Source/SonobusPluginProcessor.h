@@ -473,11 +473,14 @@ public:
     // SonobusTW "Now Playing" song card (SonobusTWSong.cpp)
     struct SongCard {
         String title, key, tempo, notes, by, room;
+        String link;           // optional web link (e.g. an Ultimate Guitar chart)
         int64 at = 0;          // when it was called (ms since 1970, the caller's clock)
         int count = 0;         // (history only) how many times it's been called
         bool isEmpty() const { return title.isEmpty(); }
         String keyTempoText() const;   // "Cm, 140 bpm"
         String chatText() const;       // the line everyone sees in chat
+        static String titleFromLink (const String & url);   // "Girl From Ipanema" from an Ultimate Guitar link
+        static String cleanLink (const String & text);      // "" if it isn't a web link
     };
     SongCard getNowPlaying() const { const ScopedLock sl(mSongLock); return mSongNow; }
     void callSong (SongCard card);             // you call a song (an empty title clears the card)

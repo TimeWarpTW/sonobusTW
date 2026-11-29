@@ -36,7 +36,44 @@ String SonobusAudioProcessor::SongCard::chatText() const
     const String kt = keyTempoText();
     if (kt.isNotEmpty()) t << " (" << kt << ")";
     if (notes.trim().isNotEmpty()) t << " " << dash << " " << notes.trim();
+    if (link.isNotEmpty()) t << "  " << link;   // chat links are clickable in SonoBus too
     return t;
+}
+
+String SonobusAudioProcessor::SongCard::cleanLink (const String & text)
+{
+    String s = text.trim();
+    if (s.isEmpty() || s.containsAnyOf(" \t\n\r")) return {};
+    if (!s.startsWithIgnoreCase("http://") && !s.startsWithIgnoreCase("https://")) {
+        // "tabs.ultimate-guitar.com/..." / "www.example.com/...": add https://
+        if (!s.upToFirstOccurrenceOf("/", false, false).contains(".")) return {};
+        s = "https://" + s;
+    }
+    if (!URL(s).isWellFormed()) return {};
+    return s.substring(0, 300);
+}
+
+String SonobusAudioProcessor::SongCard::titleFromLink (const String & url)
+{
+    // e.g. https://tabs.ultimate-guitar.com/tab/antonio-carlos-jobim/girl-from-ipanema-chords-12345
+    String path = url.fromFirstOccurrenceOf("://", false, false).fromFirstOccurrenceOf("/", false, false)
+                     .upToFirstOccurrenceOf("?", false, false).upToFirstOccurrenceOf("#", false, false);
+    StringArray parts = StringArray::fromTokens(path, "/", "");
+    parts.removeEmptyStrings();
+    if (parts.isEmpty()) return {};
+    String slug = parts[parts.size() - 1];
+    if (slug.contains(".")) slug = slug.upToLastOccurrenceOf(".", false, false);   // "song.html" -> "song"
+
+    StringArray words = StringArray::fromTokens(slug, "-_", "");
+    words.removeEmptyStrings();
+    // drop the chart number and the chart type at the end ("...-chords-12345")
+    while (words.size() > 1 && words[words.size() - 1].containsOnly("0123456789")) words.remove(words.size() - 1);
+    static const StringArray kinds { "chords", "tabs", "tab", "bass", "ukulele", "official", "pro", "guitar", "power", "drums", "video", "lyrics" };
+    while (words.size() > 1 && kinds.contains(words[words.size() - 1], true)) words.remove(words.size() - 1);
+    if (words.isEmpty() || (words.size() == 1 && words[0].containsOnly("0123456789"))) return {};
+
+    for (auto & w : words) w = w.substring(0, 1).toUpperCase() + w.substring(1);
+    return words.joinIntoString(" ").substring(0, 120);
 }
 
 static String songToBase64 (const SonobusAudioProcessor::SongCard & c)
@@ -46,6 +83,7 @@ static String songToBase64 (const SonobusAudioProcessor::SongCard & c)
     obj->setProperty("k", c.key.substring(0, 20));
     obj->setProperty("b", c.tempo.substring(0, 12));
     obj->setProperty("n", c.notes.substring(0, 200));
+    if (c.link.isNotEmpty()) obj->setProperty("u", c.link.substring(0, 300));
     obj->setProperty("at", c.at);
     const String json = JSON::toString(var(obj), true);
     return Base64::toBase64(json.toRawUTF8(), json.getNumBytesAsUTF8());
@@ -57,6 +95,11 @@ void SonobusAudioProcessor::callSong (SongCard card)
     card.key = card.key.trim();
     card.tempo = card.tempo.trim();
     card.notes = card.notes.trim();
+    card.link = SongCard::cleanLink(card.link);
+    if (card.title.isEmpty() && card.link.isNotEmpty()) {
+        card.title = SongCard::titleFromLink(card.link);
+        if (card.title.isEmpty()) card.title = TRANS("(see the link)");
+    }
     card.by = getCurrentUsername();
     card.room = getCurrentJoinedGroup();
     card.at = Time::currentTimeMillis();
@@ -91,6 +134,7 @@ bool SonobusAudioProcessor::handleSongChat (const String & group, const String &
         card.key = v.getProperty("k", "").toString().trim().substring(0, 20);
         card.tempo = v.getProperty("b", "").toString().trim().substring(0, 12);
         card.notes = v.getProperty("n", "").toString().trim().substring(0, 200);
+        card.link = SongCard::cleanLink(v.getProperty("u", "").toString());
         card.at = (int64) v.getProperty("at", 0);
         found = true;
     }
@@ -192,6 +236,7 @@ void SonobusAudioProcessor::addSongToLogAndHistory (const SongCard & card)
     const String kt = card.keyTempoText();
     if (kt.isNotEmpty()) line << " (" << kt << ")";
     if (card.notes.isNotEmpty()) line << " " << dash << " " << card.notes;
+    if (card.link.isNotEmpty()) line << "  " << card.link;
     line << "   [" << TRANS("called by ") << card.by;
     if (card.room.isNotEmpty()) line << TRANS(", room \"") << card.room << "\"";
     line << "]";
@@ -207,6 +252,7 @@ void SonobusAudioProcessor::addSongToLogAndHistory (const SongCard & card)
         h.count = mSongHistory.getReference(found).count + 1;
         if (h.key.isEmpty()) h.key = mSongHistory.getReference(found).key;
         if (h.tempo.isEmpty()) h.tempo = mSongHistory.getReference(found).tempo;
+        if (h.link.isEmpty()) h.link = mSongHistory.getReference(found).link;
         mSongHistory.remove(found);
     }
     mSongHistory.insert(0, h);
@@ -240,6 +286,7 @@ void SonobusAudioProcessor::loadSongHistory()
         c.key = v[i].getProperty("k", "").toString();
         c.tempo = v[i].getProperty("b", "").toString();
         c.notes = v[i].getProperty("n", "").toString();
+        c.link = v[i].getProperty("u", "").toString();
         c.count = (int) v[i].getProperty("c", 1);
         c.at = (int64) v[i].getProperty("at", 0);
         list.add(c);
@@ -260,6 +307,7 @@ void SonobusAudioProcessor::saveSongHistory()
             o->setProperty("k", c.key);
             o->setProperty("b", c.tempo);
             o->setProperty("n", c.notes);
+            if (c.link.isNotEmpty()) o->setProperty("u", c.link);
             o->setProperty("c", c.count);
             o->setProperty("at", c.at);
             arr.add(var(o));

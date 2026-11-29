@@ -13,11 +13,28 @@ class SongBanner : public Component, public SettableTooltipClient
 public:
     std::function<void()> onClick;
 
+    SongBanner()
+    {
+        linkButton.setButtonText(TRANS("Open chords"));
+        linkButton.setColour(TextButton::buttonColourId, Colour(0xffe8a33d));
+        linkButton.setColour(TextButton::textColourOffId, Colours::black);
+        linkButton.onClick = [this] { if (card.link.isNotEmpty()) URL(card.link).launchInDefaultBrowser(); };
+        addChildComponent(linkButton);
+    }
+
     void setCard (const SonobusAudioProcessor::SongCard & c)
     {
         card = c;
         setTooltip(c.isEmpty() ? String() : TRANS("Click to call the next song"));
+        linkButton.setTooltip(c.link);
+        linkButton.setVisible(c.link.isNotEmpty());
+        resized();
         repaint();
+    }
+
+    void resized() override
+    {
+        linkButton.setBounds(getLocalBounds().reduced(8, 7).removeFromRight(104));
     }
 
     void paint (Graphics & g) override
@@ -29,6 +46,7 @@ public:
         g.drawRoundedRectangle(r, 6.0f, 1.5f);
 
         auto area = getLocalBounds().reduced(12, 2);
+        if (linkButton.isVisible()) area.removeFromRight(linkButton.getWidth() + 8);
 
         // right side: who called it, and when
         String who;
@@ -57,6 +75,7 @@ public:
 
 private:
     SonobusAudioProcessor::SongCard card;
+    TextButton linkButton;
 };
 
 
@@ -78,7 +97,7 @@ public:
         help.setJustificationType(Justification::topLeft);
         addAndMakeVisible(help);
 
-        setupEditor(titleEdit, TRANS("Song title"));
+        setupEditor(titleEdit, TRANS("Song title (or just paste a link below)"));
         setupEditor(keyEdit, TRANS("Key (e.g. Cm)"));
         setupEditor(tempoEdit, TRANS("Tempo"));
         setupEditor(notesEdit, TRANS("Note (e.g. capo 3, start at the bridge)"));
@@ -87,6 +106,8 @@ public:
         keyEdit.setInputRestrictions(20);
         titleEdit.setInputRestrictions(120);
         notesEdit.setInputRestrictions(200);
+        setupEditor(linkEdit, TRANS("Link to the chords, e.g. Ultimate Guitar (optional)"));
+        linkEdit.setInputRestrictions(300);
 
         // start from the song that's showing, so a small change (new key) is easy
         const auto now = proc.getNowPlaying();
@@ -95,6 +116,7 @@ public:
             keyEdit.setText(now.key, false);
             tempoEdit.setText(now.tempo, false);
             notesEdit.setText(now.notes, false);
+            linkEdit.setText(now.link, false);
             titleEdit.selectAll();
         }
 
@@ -133,7 +155,7 @@ public:
         };
         addAndMakeVisible(logButton);
 
-        setSize(460, 440);
+        setSize(460, 474);
     }
 
     void resized() override
@@ -150,6 +172,8 @@ public:
         tempoEdit.setBounds(row.removeFromLeft(70));
         row.removeFromLeft(6);
         notesEdit.setBounds(row);
+        r.removeFromTop(6);
+        linkEdit.setBounds(r.removeFromTop(28));
         r.removeFromTop(8);
         auto buttons = r.removeFromTop(36);
         callButton.setBounds(buttons.removeFromLeft(170));
@@ -173,6 +197,15 @@ private:
     }
 
     void textEditorReturnKeyPressed (TextEditor &) override { callNow(); }
+    void textEditorTextChanged (TextEditor & e) override
+    {
+        // a link pasted into the title box goes to the link box
+        if (&e == &titleEdit && titleEdit.getText().trim().startsWithIgnoreCase("http")) {
+            linkEdit.setText(titleEdit.getText().trim(), false);
+            titleEdit.clear();
+            titleEdit.grabKeyboardFocus();
+        }
+    }
     void textEditorEscapeKeyPressed (TextEditor &) override { close(); }
 
     void pickRecent (int row)
@@ -183,6 +216,7 @@ private:
         keyEdit.setText(s.key, false);
         tempoEdit.setText(s.tempo, false);
         notesEdit.setText(s.notes, false);
+        linkEdit.setText(s.link, false);
         titleEdit.grabKeyboardFocus();
         titleEdit.moveCaretToEnd();
     }
@@ -191,7 +225,14 @@ private:
     {
         SonobusAudioProcessor::SongCard c;
         c.title = titleEdit.getText().trim();
-        if (c.title.isEmpty()) { titleEdit.grabKeyboardFocus(); return; }
+        c.link = linkEdit.getText().trim();
+        if (linkEdit.getText().trim().isNotEmpty() && SonobusAudioProcessor::SongCard::cleanLink(c.link).isEmpty()) {
+            linkEdit.setColour(TextEditor::outlineColourId, Colours::red);
+            linkEdit.repaint();
+            linkEdit.grabKeyboardFocus();
+            return;
+        }
+        if (c.title.isEmpty() && c.link.isEmpty()) { titleEdit.grabKeyboardFocus(); return; }
         c.key = keyEdit.getText().trim();
         c.tempo = tempoEdit.getText().trim();
         c.notes = notesEdit.getText().trim();
@@ -236,7 +277,7 @@ private:
     Array<SonobusAudioProcessor::SongCard> recent;
 
     Label title, help, recentLabel;
-    TextEditor titleEdit, keyEdit, tempoEdit, notesEdit;
+    TextEditor titleEdit, keyEdit, tempoEdit, notesEdit, linkEdit;
     ListBox recentList;
     TextButton callButton, clearButton, logButton;
 };
