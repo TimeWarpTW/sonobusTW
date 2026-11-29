@@ -237,13 +237,13 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   press Enter or "Show everyone". It shows as a card at the top of
   everyone's window (who called it, and when). People on regular SonoBus
   see it as a chat line ("Now playing: Blue Bossa (Cm, 140 bpm)").
-  Anyone in the room can call a song; the latest one wins. Songs called
-  before are suggested as you type (most played first) - click one to
-  fill in its key and tempo. Whoever called the song sends it to people
-  who join later. Click the card to call the next song; "Clear card"
-  takes it away for everyone. "Tonight" lists the songs called since the
-  app opened, and "Open song log" shows a file with every song called
-  (date, time, who, room). Seeing the card needs SonobusTW TW95 or newer.
+  Anyone in the room can call a song; the latest one wins. "Recent
+  picks" lists the songs called this session (since the app opened),
+  the most recent on top - click one to fill in its title, key and
+  tempo again. Whoever called the song sends it to people who join
+  later. Click the card to call the next song; "Clear card" takes it
+  away for everyone. "Open song log" shows a file with every song
+  called (date, time, who, room). Seeing the card needs SonobusTW TW95 or newer.
 - Hear in sync (ear button at the bottom left, next to the jitter buffer
   reset arrow): everyone's sound reaches your ears the same number of ms
   after they play it - the faster connections wait a bit longer in your

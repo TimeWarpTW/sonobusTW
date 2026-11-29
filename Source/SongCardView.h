@@ -66,7 +66,9 @@ class SongPanel : public Component, private TextEditor::Listener
 public:
     SongPanel (SonobusAudioProcessor & p, std::function<void()> called) : proc(p), onCalled(std::move(called))
     {
-        history = proc.getSongHistory();
+        // songs called since the app opened, the most recent on top
+        const auto log = proc.getSongLog();
+        for (int i = log.size(); --i >= 0;) recent.add(log.getReference(i));
 
         title.setText(TRANS("Call a song"), dontSendNotification);
         title.setFont(Font(15.0f, Font::bold));
@@ -96,15 +98,6 @@ public:
             titleEdit.selectAll();
         }
 
-        suggestLabel.setFont(Font(12.0f));
-        suggestLabel.setColour(Label::textColourId, Colours::lightgrey);
-        addAndMakeVisible(suggestLabel);
-        suggestList.setModel(&suggestModel);
-        suggestList.setRowHeight(24);
-        suggestList.setColour(ListBox::backgroundColourId, Colour(0x33000000));
-        addAndMakeVisible(suggestList);
-        suggestModel.owner = this;
-
         callButton.setButtonText(TRANS("Show everyone"));
         callButton.setColour(TextButton::buttonColourId, Colour(0xffe8a33d));
         callButton.setColour(TextButton::textColourOffId, Colours::black);
@@ -121,15 +114,15 @@ public:
         clearButton.setEnabled(!now.isEmpty());
         addAndMakeVisible(clearButton);
 
-        tonightLabel.setText(TRANS("Tonight"), dontSendNotification);
-        tonightLabel.setFont(Font(13.0f, Font::bold));
-        addAndMakeVisible(tonightLabel);
-        tonight = proc.getSongLog();
-        tonightList.setModel(&tonightModel);
-        tonightList.setRowHeight(20);
-        tonightList.setColour(ListBox::backgroundColourId, Colour(0x33000000));
-        tonightModel.owner = this;
-        addAndMakeVisible(tonightList);
+        recentLabel.setText(recent.isEmpty() ? TRANS("Recent picks - songs called this session show up here.")
+                                             : TRANS("Recent picks (this session, most recent on top) - click one to fill it in:"), dontSendNotification);
+        recentLabel.setFont(Font(13.0f, Font::bold));
+        addAndMakeVisible(recentLabel);
+        recentList.setModel(&recentModel);
+        recentList.setRowHeight(24);
+        recentList.setColour(ListBox::backgroundColourId, Colour(0x33000000));
+        recentModel.owner = this;
+        addAndMakeVisible(recentList);
 
         logButton.setButtonText(TRANS("Open song log"));
         logButton.setTooltip(TRANS("Every song called, with the date and time - kept on this computer."));
@@ -140,8 +133,7 @@ public:
         };
         addAndMakeVisible(logButton);
 
-        updateSuggestions();
-        setSize(460, 470);
+        setSize(460, 440);
     }
 
     void resized() override
@@ -151,9 +143,6 @@ public:
         help.setBounds(r.removeFromTop(34));
         r.removeFromTop(4);
         titleEdit.setBounds(r.removeFromTop(30));
-        r.removeFromTop(2);
-        suggestLabel.setBounds(r.removeFromTop(16));
-        suggestList.setBounds(r.removeFromTop(24 * 4 + 2));
         r.removeFromTop(6);
         auto row = r.removeFromTop(28);
         keyEdit.setBounds(row.removeFromLeft(110));
@@ -169,8 +158,9 @@ public:
         r.removeFromTop(10);
         auto bottom = r.removeFromBottom(28);
         logButton.setBounds(bottom.removeFromRight(130));
-        tonightLabel.setBounds(r.removeFromTop(18));
-        tonightList.setBounds(r.reduced(0, 2));
+        r.removeFromBottom(4);
+        recentLabel.setBounds(r.removeFromTop(18));
+        recentList.setBounds(r.reduced(0, 2));
     }
 
 private:
@@ -182,39 +172,17 @@ private:
         addAndMakeVisible(e);
     }
 
-    void textEditorTextChanged (TextEditor & e) override { if (&e == &titleEdit) updateSuggestions(); }
     void textEditorReturnKeyPressed (TextEditor &) override { callNow(); }
     void textEditorEscapeKeyPressed (TextEditor &) override { close(); }
 
-    void updateSuggestions()
+    void pickRecent (int row)
     {
-        const String typed = titleEdit.getText().trim();
-        suggestions.clearQuick();
-        if (typed.isEmpty()) {
-            for (auto & h : history) { suggestions.add(h); if (suggestions.size() >= 30) break; }
-            suggestLabel.setText(history.isEmpty() ? TRANS("Songs you call are remembered here for next time.")
-                                                   : TRANS("Songs called before (most played first) - click one:"), dontSendNotification);
-        }
-        else {
-            // starts-with matches first, then anywhere in the title
-            for (auto & h : history) if (h.title.startsWithIgnoreCase(typed)) suggestions.add(h);
-            for (auto & h : history) if (!h.title.startsWithIgnoreCase(typed) && h.title.containsIgnoreCase(typed)) suggestions.add(h);
-            suggestLabel.setText(suggestions.isEmpty() ? TRANS("A new song - it'll be remembered for next time.")
-                                                       : TRANS("Called before - click one to fill it in:"), dontSendNotification);
-        }
-        suggestList.updateContent();
-        suggestList.repaint();
-    }
-
-    void pickSuggestion (int row)
-    {
-        if (!isPositiveAndBelow(row, suggestions.size())) return;
-        const auto & s = suggestions.getReference(row);
+        if (!isPositiveAndBelow(row, recent.size())) return;
+        const auto & s = recent.getReference(row);
         titleEdit.setText(s.title, false);
         keyEdit.setText(s.key, false);
         tempoEdit.setText(s.tempo, false);
         notesEdit.setText(s.notes, false);
-        updateSuggestions();
         titleEdit.grabKeyboardFocus();
         titleEdit.moveCaretToEnd();
     }
@@ -237,54 +205,38 @@ private:
         if (auto * box = findParentComponentOfClass<CallOutBox>()) box->dismiss();
     }
 
-    struct SuggestModel : public ListBoxModel {
+    struct RecentModel : public ListBoxModel {
         SongPanel * owner = nullptr;
-        int getNumRows() override { return owner->suggestions.size(); }
+        int getNumRows() override { return owner->recent.size(); }
         void paintListBoxItem (int row, Graphics & g, int w, int h, bool selected) override
         {
-            if (!isPositiveAndBelow(row, owner->suggestions.size())) return;
-            const auto & s = owner->suggestions.getReference(row);
+            if (!isPositiveAndBelow(row, owner->recent.size())) return;
+            const auto & s = owner->recent.getReference(row);
             if (selected) g.fillAll(Colour(0x44e8a33d));
+            const String when = Time(s.at > 0 ? s.at : Time::currentTimeMillis()).toString(false, true, false, false);
+            g.setFont(Font(12.0f));
+            g.setColour(Colours::lightgrey);
+            g.drawFittedText(when, 6, 0, 62, h, Justification::centredLeft, 1);
+            const String kt = s.keyTempoText();
+            String right = kt;
+            if (s.by.isNotEmpty()) right << (right.isEmpty() ? "" : "   ") << s.by;
+            g.setFont(Font(13.0f));
+            const int rightW = right.isEmpty() ? 0 : jmin(w / 2, g.getCurrentFont().getStringWidth(right) + 10);
+            g.setColour(Colour(0xffe8a33d));
+            g.drawFittedText(right, w - rightW - 6, 0, rightW, h, Justification::centredRight, 1);
             g.setColour(Colours::white);
             g.setFont(Font(14.0f, Font::bold));
-            const String kt = s.keyTempoText();
-            const int ktW = kt.isEmpty() ? 0 : jmin(w / 3, g.getCurrentFont().getStringWidth(kt) + 70);
-            g.drawFittedText(s.title, 6, 0, w - ktW - 12, h, Justification::centredLeft, 1);
-            g.setColour(Colour(0xffe8a33d));
-            g.setFont(Font(13.0f));
-            String right = kt;
-            if (s.count > 1) right << "   x" << s.count;
-            g.drawFittedText(right, w - ktW - 6, 0, ktW, h, Justification::centredRight, 1);
+            g.drawFittedText(s.title, 72, 0, w - rightW - 84, h, Justification::centredLeft, 1);
         }
-        void listBoxItemClicked (int row, const MouseEvent &) override { owner->pickSuggestion(row); }
-    } suggestModel;
-
-    struct TonightModel : public ListBoxModel {
-        SongPanel * owner = nullptr;
-        int getNumRows() override { return owner->tonight.size(); }
-        void paintListBoxItem (int row, Graphics & g, int w, int h, bool) override
-        {
-            // newest first
-            const int i = owner->tonight.size() - 1 - row;
-            if (!isPositiveAndBelow(i, owner->tonight.size())) return;
-            const auto & s = owner->tonight.getReference(i);
-            String line;
-            line << Time(s.at > 0 ? s.at : Time::currentTimeMillis()).toString(false, true, false, false) << "   " << s.title;
-            const String kt = s.keyTempoText();
-            if (kt.isNotEmpty()) line << " (" << kt << ")";
-            line << "   - " << s.by;
-            g.setColour(Colours::whitesmoke);
-            g.setFont(Font(13.0f));
-            g.drawFittedText(line, 6, 0, w - 12, h, Justification::centredLeft, 1);
-        }
-    } tonightModel;
+        void listBoxItemClicked (int row, const MouseEvent &) override { owner->pickRecent(row); }
+    } recentModel;
 
     SonobusAudioProcessor & proc;
     std::function<void()> onCalled;
-    Array<SonobusAudioProcessor::SongCard> history, suggestions, tonight;
+    Array<SonobusAudioProcessor::SongCard> recent;
 
-    Label title, help, suggestLabel, tonightLabel;
+    Label title, help, recentLabel;
     TextEditor titleEdit, keyEdit, tempoEdit, notesEdit;
-    ListBox suggestList, tonightList;
+    ListBox recentList;
     TextButton callButton, clearButton, logButton;
 };
