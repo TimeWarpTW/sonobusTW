@@ -203,6 +203,17 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   versions don't know about the server choice).
   IMPORTANT: turn off your audio interface's direct monitoring while
   it's on, or you'll hear yourself twice. Others don't need SonobusTW.
+- FLW Leader - TEST VERSION (TW110): simpler matching, by Send Delay
+  only. "ms" = from the time you play until that person hears you.
+  Everyone up to 15% slower than the leader is matched to the slowest of
+  them (the leader and faster people get extra Send Delay), so they all
+  hear you at the same time. Anyone more than 15% slower is left alone.
+  Your listening (jitter) buffers aren't changed. Each name shows e.g.
+  "Paul  30 +15 = 45 ms" (their ms + Send Delay = total). The Reset
+  button next to a name puts their Send Delay and buffer back to the
+  regular numbers and makes them "manual": Follow the Leader won't change
+  them any more, only you do; "Auto" hands them back. Stop following
+  puts everyone back. (The description below is the earlier way, TW109.)
 - FLW Leader (button next to JAMULUS): "stand right next to" a person
   you pick. Click it, then click a name. Your monitor delay is set to
   the round trip to that person (e.g. 50 ms there + 50 ms back = 100 ms),

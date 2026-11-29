@@ -418,15 +418,24 @@ public:
                                         float sendDelayMs = 0.0f;    // what we work out (before your adjustment)
                                         float adjustMs = 0.0f;       // your own change to it (by hand)
                                         float offsetMs = 0.0f;       // they hear you this long after the leader (- = before)
-                                        float lateMs = 0.0f; bool unknown = false; };
+                                        float lateMs = 0.0f; bool unknown = false;
+                                        bool manual = false;        // you took them out of the matching (Reset): we don't touch them
+                                        bool overLimit = false;     // more than 15% slower than the leader: left alone
+                                        float hearsYouMs = -1.0f; };   // ms from the time you play until they hear you, now
                         Array<Person> people;
                         struct Adjust { String name; float ms = 0.0f; };
                         Array<Adjust> adjustments;
                         StringArray guessed;
-                        float mapKmPerMs = 130.0f; StringArray mapFrom; };   // map guess: 1 ms per this many km, from your trips to these people   // lined up by an educated guess (no SonobusTW 66+ on either side)
+                        float mapKmPerMs = 130.0f; StringArray mapFrom;
+                        float targetMs = 0.0f;       // everyone matched hears you this long after you play
+                        float leaderBaseMs = 0.0f; }; // you -> leader, without Send Delay   // map guess: 1 ms per this many km, from your trips to these people   // lined up by an educated guess (no SonobusTW 66+ on either side)
     LeadStatus getLeaderStatus() const;
     // a Send Delay you change by hand while following is kept on top of ours, until you stop / clear
     void clearLeaderAdjustments();
+    // Reset: puts a person back to their regular Send Delay / buffer and leaves them to you (manual)
+    // while following; false hands them back to the matching
+    void setLeaderPersonManual (const String & name, bool manual);
+    bool isLeaderPersonManual (const String & name) const { return mLeadManual.count(name) > 0; }
 
     // SonobusTW "Hear in sync" (ear button): everyone reaches YOUR ears the same number of ms
     // after they play (faster ones wait longer in your receive buffer). See SonobusTWEar.cpp.
@@ -1118,6 +1127,7 @@ private:
     LeadStatus mLeadStatus;
     std::map<String, float> mLeadAdj;      // your own Send Delay changes per person (ms)
     std::map<String, float> mLeadLastSd;   // the Send Delay we last left in place
+    std::set<String> mLeadManual;          // people you Reset to manual while following
     std::map<String, int> mLeadPending;    // how many checks in a row a setting has been off by a real amount
     void applyEarSync (bool force);
     struct EarPeerOrig { float bufferMs = 0.0f; int autoMode = 0; };

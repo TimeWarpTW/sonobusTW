@@ -303,7 +303,7 @@ namespace {
             title.setText(TRANS("Follow a leader: stand right next to them"), dontSendNotification);
             title.setFont(Font(15.0f, Font::bold));
             addAndMakeVisible(title);
-            help.setText(TRANS("Pick a person. You hear yourself after the round trip to them, so lining up with them makes you play ahead - and they and everyone else hear you right with them."), dontSendNotification);
+            help.setText(TRANS("Pick a person. Everyone hears you when they do: faster people get extra Send Delay; people up to 15% slower are matched too (the others wait a little more); anyone slower is left alone. ms = from the time you play until they hear you."), dontSendNotification);
             help.setFont(Font(13.0f));
             help.setJustificationType(Justification::topLeft);
             addAndMakeVisible(help);
@@ -324,7 +324,9 @@ namespace {
             guessToggle.setTooltip(TRANS("When neither the leader nor that person runs SonobusTW 66+, SonobusTW can't measure how long the leader's sound takes to reach them. On: make an educated guess from your own connections to both of them (can be 10-30 ms off; fine-tune by ear with their Send Delay). Off: leave them as they were."));
             guessToggle.setToggleState(proc.getLeaderGuessUnknown(), dontSendNotification);
             guessToggle.onClick = [this] { proc.setLeaderGuessUnknown(guessToggle.getToggleState()); refresh(); };
-            addAndMakeVisible(guessToggle);
+            addChildComponent(guessToggle);   // not used by the TW110 test matching
+            maxLabel.setVisible(false);
+            maxSlider.setVisible(false);
 
             status.setFont(Font(13.0f));
             status.setJustificationType(Justification::topLeft);
@@ -365,12 +367,16 @@ namespace {
             auto r = getLocalBounds().reduced(10);
             title.setBounds(r.removeFromTop(22));
             help.setBounds(r.removeFromTop(48));
-            for (auto * b : peopleButtons) { b->setBounds(r.removeFromTop(28).reduced(0, 2)); }
+            for (int bi = 0; bi < peopleButtons.size(); ++bi) {
+                auto row = r.removeFromTop(28).reduced(0, 2);
+                if (bi < resetButtons.size()) {
+                    auto * rb = resetButtons.getUnchecked(bi);
+                    if (rb->isVisible()) { rb->setBounds(row.removeFromRight(64)); row.removeFromRight(4); }
+                }
+                peopleButtons.getUnchecked(bi)->setBounds(row);
+            }
             if (peopleButtons.isEmpty()) r.removeFromTop(4);
             r.removeFromTop(6);
-            maxLabel.setBounds(r.removeFromTop(20));
-            maxSlider.setBounds(r.removeFromTop(26));
-            guessToggle.setBounds(r.removeFromTop(24));
             auto bottom = r.removeFromBottom(40);
             stopButton.setBounds(bottom.removeFromRight(190).withSizeKeepingCentre(190, 36));
             bottom = bottom.withSizeKeepingCentre(bottom.getWidth(), 30);
@@ -395,8 +401,16 @@ namespace {
         void rebuildPeople()
         {
             peopleButtons.clear();
+            resetButtons.clear();
             shownPeople = currentPeople();
             for (auto & n : shownPeople) {
+                auto * rb = resetButtons.add(new TextButton(TRANS("Reset")));
+                rb->onClick = [this, n] {
+                    proc.setLeaderPersonManual(n, !proc.isLeaderPersonManual(n));
+                    refresh();
+                    if (onChanged) onChanged();
+                };
+                addChildComponent(rb);
                 auto * b = peopleButtons.add(new TextButton(n));
                 b->setClickingTogglesState(false);
                 b->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
@@ -431,22 +445,23 @@ namespace {
                 return name + "  -  " + String((int) std::lround(li.outgoingMs)) + TRANS(" ms to them, ")
                        + String((int) std::lround(li.incomingMs)) + TRANS(" ms back to you");
             }
-            if (name == leader) {
-                if (!haveLi) return name + TRANS(" (leader)");
-                return name + TRANS(" (leader)  -  ") + String((int) std::lround(li.incomingMs)) + " ms";
-            }
+            // TW110 test: ms from the time you play until they hear you: their own + Send Delay = total
             for (auto & p : st.people) {
                 if (p.name != name) continue;
-                if (p.leaderToThemMs < 0.0f) return name + "  " + TRANS("? (unknown)");
-                const int d = (int) std::lround(p.leaderToThemMs - st.leaderToYouMs);
-                return name + "  " + (d >= 0 ? "+" : "") + String(d) + " ms"
-                       + (p.leaderPathFrom == 3 ? TRANS(" (map)") : p.leaderPathFrom == 4 ? TRANS(" (line)") : String());
+                const int base = (int) std::lround(p.youToThemMs);
+                const int sd = (int) std::lround(p.hearsYouMs - p.youToThemMs);
+                const int tot = (int) std::lround(p.hearsYouMs);
+                const String nums = String(base) + " +" + String(sd) + " = " + String(tot) + " ms";
+                if (p.isLeader) return name + TRANS(" (leader)  ") + nums;
+                if (p.manual) return name + TRANS(" (manual)  ") + nums;
+                if (p.overLimit) return name + "  " + String(base) + TRANS(" ms - over 15%, left alone");
+                return name + "  " + nums;
             }
-            return name;
+            return name + (name == leader ? TRANS(" (leader)") : String());
         }
         void updateSize()
         {
-            setSize(showDetails ? 720 : 440, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 20 + 26 + 24 + 4 + 110
+            setSize(showDetails ? 720 : 440, 10 + 22 + 48 + jmax(1, peopleButtons.size()) * 28 + 6 + 4 + 110
                                              + (showDetails ? detailsHeight() + 4 : 0) + 40 + 10);
             resized();
         }
@@ -462,29 +477,19 @@ namespace {
               << L << " " << (int) std::lround(st.leaderToYouMs) << TRANS(" ms after ") << L << TRANS(" plays.") << "\n"
               << TRANS("You play each note ") << (int) std::lround(st.selfMs - st.leaderToYouMs) << TRANS(" ms before ") << L << TRANS(" plays it (")
               << (int) std::lround(st.selfMs) << TRANS(" ms before you hear ") << L << TRANS(" play it).") << "\n\n";
-            t << String("Name").paddedRight(' ', 14) << " You->them (their buf)  " << (L.substring(0, 8) + "->them").paddedRight(' ', 14) << "SendDly  Result\n";
+            t << String("Name").paddedRight(' ', 14) << " You->them (their buf)  SendDly  Hears you  \n";
             for (auto & p : st.people) {
                 String name = p.name.substring(0, 13).paddedRight(' ', 14);
-                String lead = p.isLeader ? String("  (leader)    ")
-                                         : (ms(p.leaderToThemMs) + (p.leaderPathFrom == 1 ? " (ldr)   " : p.leaderPathFrom == 2 ? " (thm)   " : p.leaderPathFrom == 3 ? " (map)   " : p.leaderPathFrom == 4 ? " (line)  " : "         ") + "  ");
-                const String off = String((int) std::lround(std::abs(p.offsetMs)));
-                const bool after = p.offsetMs > 0.5f, before = p.offsetMs < -0.5f;
-                String res = p.unknown ? TRANS("unknown")
-                           : p.isLeader ? (after ? TRANS("hears you ") + off + TRANS(" ms after playing")
-                                          : before ? TRANS("hears you ") + off + TRANS(" ms before playing") : TRANS("hears you as they play"))
-                           : (after ? TRANS("hears you ") + off + TRANS(" ms after hearing ") + L
-                              : before ? TRANS("hears you ") + off + TRANS(" ms before hearing ") + L : TRANS("hears you with ") + L);
                 const int adj = (int) std::lround(p.adjustMs);
                 String sdText = String((int) std::lround(p.sendDelayMs));
                 if (adj != 0) sdText << (adj > 0 ? "+" : "") << adj;
-                t << name << "    " << ms(p.youToThemMs) << "     (" << ms(p.theirBufferMs) << ")     " << lead << sdText.paddedLeft(' ', 7) << "  " << res << "\n";
+                const String note = p.isLeader ? TRANS("leader") : p.manual ? TRANS("manual (yours)") : p.overLimit ? TRANS("over 15% - left alone") : TRANS("matched");
+                t << name << "    " << ms(p.youToThemMs) << "     (" << ms(p.theirBufferMs) << ")     " << sdText.paddedLeft(' ', 7) << "  " << ms(p.hearsYouMs) << " ms    " << note << "\n";
             }
-            t << "\n" << TRANS("You->them = ms from the time you play until they hear you (their buf = their listening buffer for you)") << "\n"
-              << L << TRANS("->them = ms from the time ") << L << TRANS(" plays until they hear it ((ldr) = reported by ") << L << TRANS(", (thm) = by that person, (map) / (line) = educated guess from their location / assuming everyone is east of you)") << "\n"
+            t << "\n" << TRANS("You->them = ms from the time you play until they hear you, without Send Delay (their buf = their listening buffer for you)") << "\n"
               << TRANS("SendDly = extra wait added to your sound for them (35+5 = 35 from SonobusTW + 5 your own change)") << "\n"
-              << TRANS("Map guess: 1 ms per ") << (int) std::lround(st.mapKmPerMs) << " km "
-              << (st.mapFrom.isEmpty() ? TRANS("(standard - nobody 500+ km from San Jose with a known location)")
-                                       : TRANS("(from your connections to ") + st.mapFrom.joinIntoString(", ") + ")");
+              << TRANS("Hears you = ms from the time you play until they hear you, now (with Send Delay)") << "\n"
+              << TRANS("Matched = up to 15% slower than ") << L << TRANS(" (") << (int) std::lround(st.leaderBaseMs * 1.15f) << TRANS(" ms or less). Your listening buffers aren't changed.");
             return t;
         }
         void timerCallback() override
@@ -503,7 +508,19 @@ namespace {
                     b->setToggleState(active && shownPeople[bi] == leader, dontSendNotification);
                     const String txt = personButtonText(shownPeople[bi], active, leader, stb);
                     if (b->getButtonText() != txt) b->setButtonText(txt);
+                    if (bi < resetButtons.size()) {
+                        auto * rb = resetButtons.getUnchecked(bi);
+                        const bool show = active && stb.leaderHere && shownPeople[bi] != leader;
+                        const bool manual = proc.isLeaderPersonManual(shownPeople[bi]);
+                        const String rt = manual ? TRANS("Auto") : TRANS("Reset");
+                        if (rb->getButtonText() != rt) rb->setButtonText(rt);
+                        rb->setTooltip(manual ? TRANS("Hand them back to Follow the Leader's matching.")
+                                              : TRANS("Put their Send Delay and buffer back to the regular numbers (from before following) and leave them to you: Follow the Leader won't change them, only you do (their Send Delay / jitter buffer)."));
+                        rb->setColour(TextButton::buttonColourId, manual ? Colour(0xff2b5a3a) : Colour(0xff3a3a3a));
+                        if (rb->isVisible() != show) { rb->setVisible(show); layoutPending = true; }
+                    }
                 }
+                if (layoutPending) { layoutPending = false; resized(); }
             }
             stopButton.setEnabled(active);
             stopButton.setColour(TextButton::buttonColourId, active ? Colour(0xffe0552b) : Colour(0xff3a3a3a));
@@ -516,25 +533,13 @@ namespace {
                 const auto st = proc.getLeaderStatus();
                 if (!st.leaderHere) t << leader << TRANS(" isn't in the room right now - your settings stay as they are.");
                 else {
-                    t << TRANS("Following ") << leader << ". " << TRANS("You hear yourself ") << (int) std::lround(st.selfMs) << TRANS(" ms after you play (")
-                      << TRANS("round trip ") << (int) std::lround(st.roundTripMs) << " + " << TRANS("extra ") << (int) st.extraMs << ")"
-                      << (st.extraNeededMs > st.extraMs + 0.5f ? " - " + TRANS("someone would need ") + String((int) st.extraNeededMs) + TRANS(" ms extra") : String())
-                      << ".\n";
-                    if (st.misses.isEmpty()) t << leader << TRANS(" hears you as they play, and everyone else hears you when they hear ") << leader
-                                               << (st.guessed.isEmpty() ? String(".") : String(" (") + TRANS("guessed for ") + st.guessed.joinIntoString(", ") + ").");
-                    else {
-                        StringArray parts;
-                        for (auto & m : st.misses) {
-                            if (m.unknown) parts.add(m.name + TRANS(": unknown (needs SonobusTW 66+ for them or the leader, or tick Guess)"));
-                            else if (m.isLeader) parts.add(m.name + TRANS(" hears you ") + String((int) std::lround(m.lateMs)) + TRANS(" ms after playing"));
-                            else parts.add(m.name + TRANS(" hears you ") + String((int) std::lround(m.lateMs)) + TRANS(" ms after hearing ") + leader
-                                           + (m.guessed ? TRANS(" (guess)") : String()));
-                        }
-                        t << TRANS("Not fully in time: ") << parts.joinIntoString("; ") << ".";
-                        StringArray okGuessed;
-                        for (auto & g : st.guessed) { bool missed = false; for (auto & m : st.misses) if (m.name == g) missed = true; if (!missed) okGuessed.add(g); }
-                        if (!okGuessed.isEmpty()) t << " " << TRANS("Lined up by guess: ") << okGuessed.joinIntoString(", ") << ".";
-                    }
+                    t << TRANS("Following ") << leader << ". " << leader << TRANS(" and everyone matched hear you ") << (int) std::lround(st.targetMs)
+                      << TRANS(" ms after you play") << (st.extraMs >= 0.5f ? " (" + leader + " +" + String((int) std::lround(st.extraMs)) + TRANS(" ms, to match someone up to 15% slower)") : String())
+                      << ". " << TRANS("You hear yourself ") << (int) std::lround(st.selfMs) << TRANS(" ms after you play - line up with ") << leader << ".\n";
+                    StringArray over, man;
+                    for (auto & p : st.people) { if (p.overLimit) over.add(p.name); if (p.manual) man.add(p.name); }
+                    if (!over.isEmpty()) t << TRANS("Left alone (more than 15% slower than ") << leader << "): " << over.joinIntoString(", ") << ". ";
+                    if (!man.isEmpty()) t << TRANS("Manual (yours to set): ") << man.joinIntoString(", ") << ".";
                 }
             }
             if (active) {
@@ -563,6 +568,8 @@ namespace {
         Label details;
         bool showDetails = false;
         OwnedArray<TextButton> peopleButtons;
+        OwnedArray<TextButton> resetButtons;   // TW110 test: Reset (manual) / Auto, next to each name
+        bool layoutPending = false;
         StringArray shownPeople;
         String lastSummary;
     };
