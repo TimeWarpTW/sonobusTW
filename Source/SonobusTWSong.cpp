@@ -15,7 +15,7 @@
 namespace {
     const char * nowTag = "twnow";
     const char * dataTagPrefix = "twnowd=";
-    const String noteIcon = String(CharPointer_UTF8("\xf0\x9f\x8e\xb5"));   // musical note emoji
+    const String noteIcon = String(CharPointer_UTF8("\xe2\x99\xab"));   // beamed notes (the chat font has no emoji)
     const String dash = String(CharPointer_UTF8("\xe2\x80\x94"));
 
     bool looksLikeNumber (const String & s) { return s.isNotEmpty() && s.containsOnly("0123456789."); }

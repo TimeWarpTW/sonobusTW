@@ -159,10 +159,10 @@ public:
                                              : TRANS("Recent picks (this session, most recent on top) - click one to fill it in:"), dontSendNotification);
         recentLabel.setFont(Font(13.0f, Font::bold));
         addAndMakeVisible(recentLabel);
+        recentModel.owner = this;   // (before setModel - the list asks it for rows right away)
         recentList.setModel(&recentModel);
         recentList.setRowHeight(24);
         recentList.setColour(ListBox::backgroundColourId, Colour(0x33000000));
-        recentModel.owner = this;
         addAndMakeVisible(recentList);
 
         logButton.setButtonText(TRANS("Open song log"));
