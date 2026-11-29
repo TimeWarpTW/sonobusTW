@@ -124,3 +124,60 @@ String GeoLocator::describe (const String & ipAddress)
 {
     return lookup(ipAddress).toShortText();
 }
+
+// ---- rough map positions (SonobusTW FLW Leader guess) ----
+// One point per US state and per common country, roughly where most people live
+// (not the middle of the map), in degrees. Good to a few hundred km - enough for a guess.
+namespace {
+    struct Spot { const char * key; double lat, lon; };
+    const Spot usStates[] = {
+        {"Alabama",33.0,-86.8},{"Alaska",61.2,-149.9},{"Arizona",33.4,-112.0},{"Arkansas",34.9,-92.4},
+        {"California",35.5,-119.4},{"Colorado",39.6,-105.0},{"Connecticut",41.5,-72.9},{"Delaware",39.4,-75.6},
+        {"District of Columbia",38.9,-77.0},{"Florida",27.8,-81.6},{"Georgia",33.6,-84.2},{"Hawaii",21.3,-157.9},
+        {"Idaho",43.6,-116.2},{"Illinois",41.3,-88.4},{"Indiana",39.9,-86.3},{"Iowa",41.9,-93.0},
+        {"Kansas",38.5,-96.9},{"Kentucky",37.8,-85.3},{"Louisiana",30.7,-91.4},{"Maine",44.0,-69.9},
+        {"Maryland",39.1,-76.8},{"Massachusetts",42.3,-71.4},{"Michigan",42.9,-84.2},{"Minnesota",45.2,-93.6},
+        {"Mississippi",32.6,-89.6},{"Missouri",38.4,-92.2},{"Montana",46.5,-110.5},{"Nebraska",41.2,-97.2},
+        {"Nevada",36.6,-115.4},{"New Hampshire",43.0,-71.5},{"New Jersey",40.4,-74.4},{"New Mexico",34.6,-106.3},
+        {"New York",41.5,-74.6},{"North Carolina",35.6,-79.6},{"North Dakota",47.4,-99.0},{"Ohio",40.5,-82.7},
+        {"Oklahoma",35.6,-96.8},{"Oregon",44.7,-122.6},{"Pennsylvania",40.5,-77.0},{"Rhode Island",41.8,-71.4},
+        {"South Carolina",34.0,-81.0},{"South Dakota",43.9,-98.4},{"Tennessee",35.8,-86.4},{"Texas",30.9,-97.4},
+        {"Utah",40.5,-111.9},{"Vermont",44.1,-72.8},{"Virginia",37.8,-77.8},{"Washington",47.3,-122.0},
+        {"West Virginia",38.8,-80.8},{"Wisconsin",43.7,-89.0},{"Wyoming",42.3,-106.6},
+    };
+    const Spot countries[] = {
+        {"US",37.4,-92.2},{"CA",44.5,-79.0},{"MX",19.9,-99.5},{"PR",18.3,-66.2},{"CR",9.9,-84.1},
+        {"BR",-20.0,-46.0},{"AR",-34.6,-58.7},{"CL",-33.4,-70.6},{"CO",4.7,-74.1},{"PE",-12.0,-77.0},
+        {"VE",10.4,-67.0},{"UY",-34.9,-56.2},{"EC",-1.5,-78.5},
+        {"GB",52.5,-1.5},{"IE",53.3,-6.3},{"FR",47.0,2.5},{"DE",50.9,9.5},{"NL",52.2,5.0},{"BE",50.8,4.4},
+        {"LU",49.6,6.1},{"CH",47.1,8.2},{"AT",48.0,15.0},{"IT",43.0,12.0},{"ES",40.2,-3.6},{"PT",39.5,-8.4},
+        {"DK",55.7,11.5},{"NO",60.5,9.5},{"SE",58.8,16.0},{"FI",61.3,24.8},{"IS",64.1,-21.9},{"PL",51.9,19.4},
+        {"CZ",49.9,15.3},{"SK",48.5,19.0},{"HU",47.4,19.3},{"RO",45.4,25.5},{"BG",42.6,24.8},{"GR",38.8,23.1},
+        {"HR",45.4,16.2},{"SI",46.1,14.8},{"RS",44.3,20.6},{"UA",49.4,31.4},{"BY",53.7,27.9},{"RU",55.7,37.6},
+        {"EE",59.0,25.0},{"LV",56.9,24.4},{"LT",55.2,24.0},{"TR",39.9,32.0},{"IL",32.0,34.9},
+        {"ZA",-27.0,28.0},{"EG",30.0,31.2},{"NG",7.5,5.0},{"KE",-1.3,36.8},{"MA",33.5,-7.0},
+        {"AE",25.0,55.3},{"SA",24.0,45.0},{"IR",34.0,52.0},{"IN",22.0,79.0},{"PK",30.0,71.0},
+        {"JP",35.7,138.5},{"KR",37.0,127.2},{"CN",32.0,115.0},{"TW",24.5,121.0},{"HK",22.3,114.2},
+        {"SG",1.35,103.8},{"MY",3.5,102.0},{"TH",14.5,100.8},{"VN",16.0,106.5},{"PH",14.0,121.5},
+        {"ID",-6.5,107.5},{"AU",-33.0,147.0},{"NZ",-38.5,175.5},
+    };
+}
+
+bool GeoLocator::approxPosition (const Location & loc, double & latDeg, double & lonDeg)
+{
+    if (loc.isLocal || loc.countryCode.isEmpty()) return false;
+    if (loc.countryCode == "US" && loc.region.isNotEmpty()) {
+        for (auto & s : usStates) if (loc.region == s.key) { latDeg = s.lat; lonDeg = s.lon; return true; }
+    }
+    for (auto & s : countries) if (loc.countryCode == s.key) { latDeg = s.lat; lonDeg = s.lon; return true; }
+    return false;
+}
+
+double GeoLocator::distanceKm (double lat1, double lon1, double lat2, double lon2)
+{
+    const double r = MathConstants<double>::pi / 180.0;
+    const double dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;
+    const double h = std::sin(dLat / 2) * std::sin(dLat / 2)
+                   + std::cos(lat1 * r) * std::cos(lat2 * r) * std::sin(dLon / 2) * std::sin(dLon / 2);
+    return 2.0 * 6371.0 * std::asin(std::sqrt(jmin(1.0, h)));
+}

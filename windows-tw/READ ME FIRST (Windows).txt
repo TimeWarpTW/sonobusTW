@@ -156,12 +156,21 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   That's measured when the leader or that person uses SonobusTW TW66 or
   newer (if the leader does, that's enough for everyone).
   Guess for people without SonobusTW (tick box, on by default): when
-  neither of them has SonobusTW, SonobusTW makes an educated guess from
-  your own connections to both of them and what every SonoBus shares
-  (audio settings, listening buffer). These people are marked "(guess)"
-  in the pop-up and in Show details. A guess can be 10-30 ms off - if
-  someone sounds off, fine-tune their Send Delay by ear, or untick the box
-  to leave them as they were.
+  neither of them has SonobusTW, SonobusTW makes an educated guess of the
+  internet trip between them, then adds what every SonoBus shares (audio
+  settings, listening buffer):
+    (map)  their internet addresses put both on a rough map (US state or
+           country): about 4 ms + 1 ms for every 130 km between them.
+    (line) location unknown: everyone is assumed to be in a line east of
+           you (west coast), farther east the more ms away - so the trip
+           between them is about the difference of your trips to each of
+           them + 4 ms.
+  Either way it's kept within what your own connections allow (catches a
+  wrong location, e.g. a VPN). These people are marked "(guess)" in the
+  pop-up and (map) or (line) in Show details. A guess can be 5-15 ms off
+  (line speed and the route matter too) - if someone sounds off,
+  fine-tune their Send Delay by ear, or untick the box to leave them as
+  they were.
 - Monitor Delay (in each input's settings) now also shows when you
   really hear yourself, e.g. "You hear yourself 71 ms after you play
   (61 ms set here + about 10 ms from your audio interface and SonobusTW)".

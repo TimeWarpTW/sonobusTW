@@ -439,7 +439,7 @@ namespace {
             for (auto & p : st.people) {
                 String name = p.name.substring(0, 13).paddedRight(' ', 14);
                 String lead = p.isLeader ? String("  (leader)    ")
-                                         : (ms(p.leaderToThemMs) + (p.leaderPathFrom == 1 ? " (ldr)   " : p.leaderPathFrom == 2 ? " (thm)   " : p.leaderPathFrom == 3 ? " (guess) " : "         ") + "  ");
+                                         : (ms(p.leaderToThemMs) + (p.leaderPathFrom == 1 ? " (ldr)   " : p.leaderPathFrom == 2 ? " (thm)   " : p.leaderPathFrom == 3 ? " (map)   " : p.leaderPathFrom == 4 ? " (line)  " : "         ") + "  ");
                 const String off = String((int) std::lround(std::abs(p.offsetMs)));
                 const bool after = p.offsetMs > 0.5f, before = p.offsetMs < -0.5f;
                 String res = p.unknown ? TRANS("unknown")
@@ -453,7 +453,7 @@ namespace {
                 t << name << "    " << ms(p.youToThemMs) << "     (" << ms(p.theirBufferMs) << ")     " << lead << sdText.paddedLeft(' ', 7) << "  " << res << "\n";
             }
             t << "\n" << TRANS("You->them = ms from the time you play until they hear you (their buf = their listening buffer for you)") << "\n"
-              << L << TRANS("->them = ms from the time ") << L << TRANS(" plays until they hear it ((ldr) = reported by ") << L << TRANS(", (thm) = by that person, (guess) = educated guess)") << "\n"
+              << L << TRANS("->them = ms from the time ") << L << TRANS(" plays until they hear it ((ldr) = reported by ") << L << TRANS(", (thm) = by that person, (map) / (line) = educated guess from their location / assuming everyone is east of you)") << "\n"
               << TRANS("SendDly = extra wait added to your sound for them (35+5 = 35 from SonobusTW + 5 your own change)");
             return t;
         }

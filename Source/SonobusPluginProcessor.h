@@ -404,7 +404,7 @@ public:
                         float selfMs = 0.0f; float leaderToYouMs = 0.0f; Array<LeadMiss> misses;
                         // "Show details": one line per person (times in ms, -1 = unknown)
                         struct Person { String name; bool isLeader = false; float youToThemMs = -1.0f; float theirBufferMs = -1.0f;
-                                        float leaderToThemMs = -1.0f; int leaderPathFrom = 0;   // 1 = leader's report, 2 = theirs, 3 = guessed
+                                        float leaderToThemMs = -1.0f; int leaderPathFrom = 0;   // 1 = leader's report, 2 = theirs, 3 = guessed from the map, 4 = guessed (line east of you)
                                         float sendDelayMs = 0.0f;    // what we work out (before your adjustment)
                                         float adjustMs = 0.0f;       // your own change to it (by hand)
                                         float offsetMs = 0.0f;       // they hear you this long after the leader (- = before)

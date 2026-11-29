@@ -33,6 +33,11 @@ namespace GeoLocator
     // test option: pretend addresses on this computer / local network are in this country ("" = off)
     void setTestLocalCountry (const String & countryCode);
 
+    // rough map position (where most people live in that US state / country); false if not known
+    bool approxPosition (const Location & loc, double & latDeg, double & lonDeg);
+    // great-circle distance in km
+    double distanceKm (double lat1, double lon1, double lat2, double lon2);
+
     // credit lines required by the licenses
     inline const char * attribution() { return "IP Geolocation by DB-IP.com"; }
 }
