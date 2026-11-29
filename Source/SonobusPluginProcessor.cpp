@@ -2748,6 +2748,9 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             if (tagList.contains("twack")) return false;   // SonobusTW "received" answers aren't shown
 
             if (!isAddressBlocked(endpoint->ipaddr)) {
+                // SonobusTW Now Playing song card (the message itself is still shown as a chat line)
+                if (tagList.contains("twnow")) handleSongChat(group, from, tagList);
+
                 // SonobusTW: a private message that asks for it - answer "received" (straight back to the sender)
                 if (tagList.contains("twackreq") && StringArray::fromTokens(targets, "|", "").contains(getCurrentUsername())) {
                     char ackbuf[1024];

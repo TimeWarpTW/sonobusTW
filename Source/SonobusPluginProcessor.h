@@ -12,6 +12,7 @@
 
 #include <map>
 #include <set>
+#include <atomic>
 #include <string>
 
 #include "MVerb.h"
@@ -464,6 +465,23 @@ public:
     bool isRoomLimitMine() const { return mRoomLimitMine; }
     StringArray getRoomLimitHeld() const { return mRoomLimitHeldNames; }   // people held (not connected)
     bool isRoomLimitSelfHeld() const { return mRoomLimitSelfHeld; }       // you joined a full room
+
+    // SonobusTW "Now Playing" song card (SonobusTWSong.cpp)
+    struct SongCard {
+        String title, key, tempo, notes, by, room;
+        int64 at = 0;          // when it was called (ms since 1970, the caller's clock)
+        int count = 0;         // (history only) how many times it's been called
+        bool isEmpty() const { return title.isEmpty(); }
+        String keyTempoText() const;   // "Cm, 140 bpm"
+        String chatText() const;       // the line everyone sees in chat
+    };
+    SongCard getNowPlaying() const { const ScopedLock sl(mSongLock); return mSongNow; }
+    void callSong (SongCard card);             // you call a song (an empty title clears the card)
+    Array<SongCard> getSongLog() const { const ScopedLock sl(mSongLock); return mSongLog; }   // songs called since the app opened
+    Array<SongCard> getSongHistory();          // songs called before (any session), most-called first
+    File getSongLogFile() const;
+    void updateSongShare();                    // every 2 s (from the editor)
+    int getSongChangeCount() const { return mSongChanges.load(); }
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)
     // what any SonoBus shares about its own audio: input / output block (ms); false = nothing shared yet
     bool getRemotePeerAudioLatencies(int index, float & inLatMs, float & outLatMs) const;
@@ -1088,6 +1106,21 @@ private:
     std::map<String, int64> mRoomLimitFirstSeen;   // when we first saw each person (for people without SonobusTW)
     std::set<String> mRoomLimitHeld, mRoomLimitMessaged;
     StringArray mRoomLimitHeldNames;
+
+    // Now Playing song card
+    bool handleSongChat (const String & group, const String & from, const StringArray & tags);
+    void addSongToLogAndHistory (const SongCard & card);
+    void loadSongHistory();
+    void saveSongHistory();
+    CriticalSection mSongLock;
+    SongCard mSongNow;
+    Array<SongCard> mSongLog, mSongHistory;
+    bool mSongHistoryLoaded = false, mSongHistoryDirty = false;
+    StringArray mSongPendingLogLines;
+    String mSongGroup;
+    std::set<String> mSongSentTo;
+    std::map<String, double> mSongPeerSeenAt;
+    std::atomic<int> mSongChanges { 0 };
     float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)
     int   mJamSharedCount = 0;
     void applyJamulusMode (bool force, String * summary);

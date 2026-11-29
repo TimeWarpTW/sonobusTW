@@ -22,6 +22,7 @@
 #include "LatencyMatchView.h"
 #include "SuggestNewGroupView.h"
 #include "SonoCallOutBox.h"
+#include "SongCardView.h"
 #include <sstream>
 
 #if JUCE_ANDROID
@@ -779,6 +780,15 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mLeaderButton->setColour(TextButton::textColourOnId, Colours::black);
     mLeaderButton->setTooltip(TRANS("Leader: pick someone to follow - you hear yourself as late as their sound reaches you (so you play ahead), and everyone else hears you right with them."));
     mLeaderButton->onClick = [this]() { showLeaderPanel(); };
+
+    mSongButton = std::make_unique<TextButton>("song");
+    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Song"));
+    mSongButton->setTitle(TRANS("Now Playing"));
+    mSongButton->setLookAndFeel(&smallLNF);
+    mSongButton->setTooltip(TRANS("Now Playing: type the song you're about to play (and its key / tempo) - everyone in the room sees it at the top of their window."));
+    mSongButton->onClick = [this]() { showSongPanel(); };
+    mSongBanner = std::make_unique<SongBanner>();
+    mSongBanner->onClick = [this]() { showSongPanel(); };
 
     mJamulusMenuButton = std::make_unique<TextButton>(CharPointer_UTF8("\xe2\x96\xbe"));   // small down arrow
     mJamulusMenuButton->setTitle(TRANS("Jamulus Mode delay set by"));
@@ -1603,6 +1613,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mTopLevelContainer->addAndMakeVisible(mJamulusButton.get());
     mTopLevelContainer->addChildComponent(mJamulusMenuButton.get());
     mTopLevelContainer->addAndMakeVisible(mLeaderButton.get());
+    mTopLevelContainer->addAndMakeVisible(mSongButton.get());
+    mTopLevelContainer->addChildComponent(mSongBanner.get());
     //addAndMakeVisible(mMonDelayButton.get());
 
     mTopLevelContainer->addAndMakeVisible(mPatchbayButton.get());
@@ -2296,6 +2308,7 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
     if (timerid == PeriodicUpdateTimerId) {
 
         if (mStartupCheckState < 3) startupRoomCheckTick();
+        updateSongBanner();
 
         // SonobusTW: every 2 s share our connection times, and re-check Leader mode
         {
@@ -2304,6 +2317,7 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
                 mTwPathsAtMs = now + 2000.0;
                 processor.updateTwPaths();
                 updateRoomLimitNotes();
+                processor.updateSongShare();
                 if (processor.isLeaderModeActive()) { processor.updateLeaderMode(); updateLeaderButton(); }
                 if (processor.isEarSyncActive()) processor.updateEarSync();
                 updateEarButton();
@@ -3366,6 +3380,38 @@ void SonobusAudioProcessorEditor::toggleJamulusMode()
     }
     updateJamulusButton();
     showPopTip(summary, 9000, mJamulusButton.get(), 320);
+}
+
+void SonobusAudioProcessorEditor::showSongPanel()
+{
+    Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+    auto panel = std::make_unique<SongPanel>(processor, [safeThis] {
+        if (!safeThis) return;
+        // your own "Now playing" line in the chat, like the one everyone else gets
+        const auto c = safeThis->processor.getNowPlaying();
+        safeThis->mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SelfType, safeThis->processor.getCurrentJoinedGroup(),
+                                                           safeThis->processor.getCurrentUsername(), "", "", c.chatText()));
+        safeThis->updateSongBanner();
+    });
+    CallOutBox::launchAsynchronously(std::move(panel), mSongButton->getScreenBounds(), nullptr);
+}
+
+void SonobusAudioProcessorEditor::updateSongBanner()
+{
+    if (!mSongBanner) return;
+    const int ch = processor.getSongChangeCount();
+    if (ch == mSongShownChange) return;
+    mSongShownChange = ch;
+    const auto c = processor.getNowPlaying();
+    mSongBanner->setCard(c);
+    const bool show = !c.isEmpty();
+    mSongButton->setToggleState(show, dontSendNotification);
+    if (show != mSongBannerShown) {
+        mSongBannerShown = show;
+        mSongBanner->setVisible(show);
+        updateLayout();
+        resized();
+    }
 }
 
 void SonobusAudioProcessorEditor::updateLeaderButton()
@@ -5762,6 +5808,8 @@ void SonobusAudioProcessorEditor::updateLayout()
         inputButtonBox.items.add(FlexItem(20, minitemheight, *mJamulusMenuButton).withMargin(0).withFlex(0) );
     inputButtonBox.items.add(FlexItem(3, 4));
     inputButtonBox.items.add(FlexItem(processor.isLeaderModeActive() ? 110 : mutew + 40, minitemheight, *mLeaderButton).withMargin(0).withFlex(0) );
+    inputButtonBox.items.add(FlexItem(3, 4));
+    inputButtonBox.items.add(FlexItem(mutew + 8, minitemheight, *mSongButton).withMargin(0).withFlex(0) );
     inputButtonBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0.2));
     //inputButtonBox.items.add(FlexItem(mutew, minitemheight, *mMonDelayButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(3, 4));
@@ -5787,7 +5835,7 @@ void SonobusAudioProcessorEditor::updateLayout()
     // SonobusTW: the button row under Monitor (SOLO, JAMULUS, FLW Leader, sessions, soundboard, chat)
     // gets the width it needs, so it doesn't spill under the chat panel
     const int twRowW = mutew + 3 + (jamOffArmed ? 170 : mutew + 26) + (mJamulusMenuButton->isVisible() ? 20 : 0) + 3
-                       + (processor.isLeaderModeActive() ? 110 : mutew + 40) + 2 + 3 + 3 * (toolwidth + 7);
+                       + (processor.isLeaderModeActive() ? 110 : mutew + 40) + 3 + (mutew + 8) + 2 + 3 + 3 * (toolwidth + 7);
     inputMainBox.items.add(FlexItem(jmax(minSliderWidth, 2*mutew + 16, twRowW), minitemheight + minitemheight +4, inputRightBox).withMargin(0).withFlex(1)) ; //.withMaxWidth(isNarrow ? 160 : 120));
 
     int minmainw = jmax(minPannerWidth, 2*mutew + 8) + inmeterwidth + jmax(minPannerWidth, 2*mutew + 8);
@@ -6108,6 +6156,9 @@ void SonobusAudioProcessorEditor::updateLayout()
     mainBox.items.clear();
     mainBox.flexDirection = FlexBox::Direction::column;    
     mainBox.items.add(FlexItem(midboxminwidth, midboxminheight, middleBox).withMargin(3).withFlex(0)); minheight += midboxminheight;
+    if (mSongBannerShown) {
+        mainBox.items.add(FlexItem(120, 42, *mSongBanner).withMargin(3).withFlex(0)); minheight += 48;
+    }
     mainBox.items.add(FlexItem(120, 50, *mMainViewport).withMargin(3).withFlex(3)); minheight += 50 + 6;
     mainBox.items.add(FlexItem(10, 2).withFlex(0)); minheight += 2;
 

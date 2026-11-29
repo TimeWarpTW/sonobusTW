@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
+// SonobusTW "Now Playing" song card.
+//
+// - Anyone in the room can call a song: title, plus key / tempo / a note if they like.
+// - It goes out as one ordinary chat message ("Now playing: ..."), so people on regular
+//   SonoBus see it as a chat line. The song's details ride along in the message's tags
+//   ("twnow", "twnowd=<base64 json>"), which regular SonoBus ignores; SonobusTW shows them
+//   as a card at the top of the window. The latest song called wins.
+// - Whoever called the current song sends it again to anyone who joins later.
+// - Every song called is kept: tonight's list (since the app opened), a log file with the
+//   date and time, and a list of past songs used to suggest them as you type.
+
+#include "SonobusPluginProcessor.h"
+
+namespace {
+    const char * nowTag = "twnow";
+    const char * dataTagPrefix = "twnowd=";
+    const String noteIcon = String(CharPointer_UTF8("\xf0\x9f\x8e\xb5"));   // musical note emoji
+    const String dash = String(CharPointer_UTF8("\xe2\x80\x94"));
+
+    bool looksLikeNumber (const String & s) { return s.isNotEmpty() && s.containsOnly("0123456789."); }
+}
+
+String SonobusAudioProcessor::SongCard::keyTempoText() const
+{
+    StringArray parts;
+    if (key.trim().isNotEmpty()) parts.add(key.trim());
+    if (tempo.trim().isNotEmpty()) parts.add(tempo.trim() + (looksLikeNumber(tempo.trim()) ? " bpm" : ""));
+    return parts.joinIntoString(", ");
+}
+
+String SonobusAudioProcessor::SongCard::chatText() const
+{
+    if (isEmpty()) return noteIcon + " " + TRANS("Song card cleared");
+    String t = noteIcon + " " + TRANS("Now playing: ") + title.trim();
+    const String kt = keyTempoText();
+    if (kt.isNotEmpty()) t << " (" << kt << ")";
+    if (notes.trim().isNotEmpty()) t << " " << dash << " " << notes.trim();
+    return t;
+}
+
+static String songToBase64 (const SonobusAudioProcessor::SongCard & c)
+{
+    auto * obj = new DynamicObject();
+    obj->setProperty("t", c.title.substring(0, 120));
+    obj->setProperty("k", c.key.substring(0, 20));
+    obj->setProperty("b", c.tempo.substring(0, 12));
+    obj->setProperty("n", c.notes.substring(0, 200));
+    obj->setProperty("at", c.at);
+    const String json = JSON::toString(var(obj), true);
+    return Base64::toBase64(json.toRawUTF8(), json.getNumBytesAsUTF8());
+}
+
+void SonobusAudioProcessor::callSong (SongCard card)
+{
+    card.title = card.title.trim();
+    card.key = card.key.trim();
+    card.tempo = card.tempo.trim();
+    card.notes = card.notes.trim();
+    card.by = getCurrentUsername();
+    card.room = getCurrentJoinedGroup();
+    card.at = Time::currentTimeMillis();
+
+    const String tags = String(nowTag) + "," + dataTagPrefix + songToBase64(card);
+    sendChatEvent(SBChatEvent(SBChatEvent::UserType, card.room, card.by, "", tags, card.chatText()));
+
+    {
+        const ScopedLock sl(mSongLock);
+        mSongNow = card;
+        mSongGroup = card.room;
+        // everyone here now just got it
+        mSongSentTo.clear();
+        for (int i = 0; i < getNumberRemotePeers(); ++i)
+            if (getRemotePeerConnected(i)) mSongSentTo.insert(getRemotePeerUserName(i));
+    }
+    if (!card.isEmpty()) addSongToLogAndHistory(card);
+    ++mSongChanges;
+}
+
+bool SonobusAudioProcessor::handleSongChat (const String & group, const String & from, const StringArray & tags)
+{
+    SongCard card;
+    bool found = false;
+    for (auto & t : tags) {
+        if (!t.startsWith(dataTagPrefix)) continue;
+        MemoryOutputStream mo;
+        if (!Base64::convertFromBase64(mo, t.substring((int) strlen(dataTagPrefix)))) return false;
+        const var v = JSON::parse(mo.toUTF8());
+        if (!v.isObject()) return false;
+        card.title = v.getProperty("t", "").toString().trim().substring(0, 120);
+        card.key = v.getProperty("k", "").toString().trim().substring(0, 20);
+        card.tempo = v.getProperty("b", "").toString().trim().substring(0, 12);
+        card.notes = v.getProperty("n", "").toString().trim().substring(0, 200);
+        card.at = (int64) v.getProperty("at", 0);
+        found = true;
+    }
+    if (!found) return false;
+    card.by = from;
+    card.room = group;
+
+    bool isNew = false;
+    {
+        const ScopedLock sl(mSongLock);
+        // the same card again (sent to us again after a reconnect): nothing new
+        isNew = !(mSongNow.by == card.by && mSongNow.at == card.at && mSongNow.title == card.title);
+        if (isNew) {
+            // an older card than the one showing (e.g. resent by someone who missed a newer one)? keep ours
+            if (!mSongNow.isEmpty() && mSongNow.room == group && card.at != 0 && card.at < mSongNow.at - 5000 && card.by != mSongNow.by)
+                return true;
+            mSongNow = card;
+            mSongGroup = group;
+            mSongSentTo.clear();
+        }
+    }
+    if (isNew) {
+        if (!card.isEmpty()) addSongToLogAndHistory(card);
+        ++mSongChanges;
+    }
+    return true;
+}
+
+void SonobusAudioProcessor::updateSongShare()
+{
+    const String group = isConnectedToServer() ? getCurrentJoinedGroup() : String();
+    SongCard resend;
+    StringArray resendTo;
+    {
+        const ScopedLock sl(mSongLock);
+        if (group != mSongGroup) {
+            // left the room (or joined another): the card belonged to that room
+            if (!mSongNow.isEmpty()) ++mSongChanges;
+            mSongNow = SongCard();
+            mSongGroup = group;
+            mSongSentTo.clear();
+            mSongPeerSeenAt.clear();
+        }
+        // whoever called the song sends it to people who join later (once they've been connected a few seconds)
+        const double now = Time::getMillisecondCounterHiRes();
+        std::map<String, double> seen;
+        for (int i = 0; i < getNumberRemotePeers(); ++i) {
+            if (!getRemotePeerConnected(i)) continue;
+            const String n = getRemotePeerUserName(i);
+            if (n.isEmpty()) continue;
+            auto it = mSongPeerSeenAt.find(n);
+            seen[n] = (it != mSongPeerSeenAt.end()) ? it->second : now;
+        }
+        mSongPeerSeenAt = seen;
+        if (!mSongNow.isEmpty() && mSongNow.by == getCurrentUsername() && group.isNotEmpty()) {
+            for (auto & kv : seen)
+                if (now - kv.second > 3000.0 && mSongSentTo.count(kv.first) == 0) {
+                    resendTo.add(kv.first);
+                    mSongSentTo.insert(kv.first);
+                }
+            resend = mSongNow;
+        }
+    }
+    if (resendTo.size() > 0) {
+        const String tags = String(nowTag) + "," + dataTagPrefix + songToBase64(resend);
+        sendChatEvent(SBChatEvent(SBChatEvent::UserType, group, resend.by, resendTo.joinIntoString("|"), tags, resend.chatText()));
+    }
+
+    // file writing happens here (on the message thread), not when a message arrives
+    StringArray lines;
+    bool saveHistory = false;
+    {
+        const ScopedLock sl(mSongLock);
+        lines.swapWith(mSongPendingLogLines);
+        saveHistory = mSongHistoryDirty;
+        mSongHistoryDirty = false;
+    }
+    if (lines.size() > 0) {
+        auto f = getSongLogFile();
+        f.getParentDirectory().createDirectory();
+        f.appendText(lines.joinIntoString("\n") + "\n", false, false, "\n");
+    }
+    if (saveHistory) saveSongHistory();
+}
+
+File SonobusAudioProcessor::getSongLogFile() const
+{
+    return getSupportDir().getChildFile("SonobusTW Song Log.txt");
+}
+
+void SonobusAudioProcessor::addSongToLogAndHistory (const SongCard & card)
+{
+    loadSongHistory();
+    const ScopedLock sl(mSongLock);
+    mSongLog.add(card);
+
+    String line;
+    line << Time::getCurrentTime().formatted("%Y-%m-%d %H:%M") << "   " << card.title;
+    const String kt = card.keyTempoText();
+    if (kt.isNotEmpty()) line << " (" << kt << ")";
+    if (card.notes.isNotEmpty()) line << " " << dash << " " << card.notes;
+    line << "   [" << TRANS("called by ") << card.by;
+    if (card.room.isNotEmpty()) line << TRANS(", room \"") << card.room << "\"";
+    line << "]";
+    mSongPendingLogLines.add(line);
+
+    // past songs: one entry per title (latest key / tempo / note win)
+    int found = -1;
+    for (int i = 0; i < mSongHistory.size(); ++i)
+        if (mSongHistory.getReference(i).title.equalsIgnoreCase(card.title)) { found = i; break; }
+    SongCard h = card;
+    h.count = 1;
+    if (found >= 0) {
+        h.count = mSongHistory.getReference(found).count + 1;
+        if (h.key.isEmpty()) h.key = mSongHistory.getReference(found).key;
+        if (h.tempo.isEmpty()) h.tempo = mSongHistory.getReference(found).tempo;
+        mSongHistory.remove(found);
+    }
+    mSongHistory.insert(0, h);
+    while (mSongHistory.size() > 1000) mSongHistory.removeLast();
+    mSongHistoryDirty = true;
+}
+
+Array<SonobusAudioProcessor::SongCard> SonobusAudioProcessor::getSongHistory()
+{
+    loadSongHistory();
+    const ScopedLock sl(mSongLock);
+    auto list = mSongHistory;
+    std::stable_sort(list.begin(), list.end(), [] (const SongCard & a, const SongCard & b) { return a.count > b.count; });
+    return list;
+}
+
+void SonobusAudioProcessor::loadSongHistory()
+{
+    {
+        const ScopedLock sl(mSongLock);
+        if (mSongHistoryLoaded) return;
+        mSongHistoryLoaded = true;
+    }
+    const var v = JSON::parse(getSupportDir().getChildFile("SonobusTW Songs.json"));
+    if (!v.isArray()) return;
+    Array<SongCard> list;
+    for (int i = 0; i < v.size(); ++i) {
+        SongCard c;
+        c.title = v[i].getProperty("t", "").toString();
+        if (c.title.isEmpty()) continue;
+        c.key = v[i].getProperty("k", "").toString();
+        c.tempo = v[i].getProperty("b", "").toString();
+        c.notes = v[i].getProperty("n", "").toString();
+        c.count = (int) v[i].getProperty("c", 1);
+        c.at = (int64) v[i].getProperty("at", 0);
+        list.add(c);
+    }
+    const ScopedLock sl(mSongLock);
+    list.addArray(mSongHistory);   // (anything added before loading finished)
+    mSongHistory = list;
+}
+
+void SonobusAudioProcessor::saveSongHistory()
+{
+    Array<var> arr;
+    {
+        const ScopedLock sl(mSongLock);
+        for (auto & c : mSongHistory) {
+            auto * o = new DynamicObject();
+            o->setProperty("t", c.title);
+            o->setProperty("k", c.key);
+            o->setProperty("b", c.tempo);
+            o->setProperty("n", c.notes);
+            o->setProperty("c", c.count);
+            o->setProperty("at", c.at);
+            arr.add(var(o));
+        }
+    }
+    auto f = getSupportDir().getChildFile("SonobusTW Songs.json");
+    f.getParentDirectory().createDirectory();
+    f.replaceWithText(JSON::toString(var(arr)));
+}

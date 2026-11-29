@@ -37,6 +37,7 @@ class SoundboardView;
 class SessionsView;
 class LatencyMatchView;
 class SuggestNewGroupView;
+class SongBanner;
 
 //==============================================================================
 /**
@@ -323,6 +324,13 @@ private:
     std::unique_ptr<TextButton> mLeaderButton;      // SonobusTW Leader mode
     void showLeaderPanel();
     void updateLeaderButton();
+    // SonobusTW Now Playing song card
+    std::unique_ptr<TextButton> mSongButton;
+    std::unique_ptr<SongBanner> mSongBanner;
+    int mSongShownChange = -1;
+    bool mSongBannerShown = false;
+    void showSongPanel();
+    void updateSongBanner();
     double mTwPathsAtMs = 0.0;            // next time we share our connection times
     void updateRoomLimitNotes();          // SonobusTW room limit: apply it, and note changes in the chat
     String mRoomLimitNoteGroup;
