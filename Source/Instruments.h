@@ -14,6 +14,7 @@ namespace Instruments
         { "eguitar",   "Electric guitar" },
         { "ebass",     "Electric bass" },
         { "ubass",     "Upright bass" },
+        { "violin",    "Violin" },
         { "aguitar",   "Acoustic guitar" },
         { "keys",      "Keyboard" },
         { "drums",     "Drum set" },

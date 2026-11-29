@@ -619,6 +619,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         data/flags.bin
         images/instruments/inst_ebass.svg
         images/instruments/inst_ubass.svg
+        images/instruments/inst_violin.svg
         images/instruments/inst_eguitar.svg
         images/instruments/inst_aguitar.svg
         images/instruments/inst_keys.svg
