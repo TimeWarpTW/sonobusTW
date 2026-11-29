@@ -3448,7 +3448,9 @@ void SonobusAudioProcessorEditor::updateJamulusButton()
             && !(myVote.mode == sel.mode && myVote.who == sel.who && roundToInt(myVote.ms) == roundToInt(sel.ms)))
             setby << TRANS("Your vote is waiting for someone else to agree. ");
         String volText;
-        if (processor.getJamulusVolunteerMs() > 0.0f)
+        if (processor.getJamulusVolunteerMs() > 0.0f && !processor.getJamulusCanVolunteer() && processor.getJamulusModeSharedCount() == 0)
+            volText << TRANS("Your extra delay is paused: nobody else is in Jamulus Mode right now. ");
+        else if (processor.getJamulusVolunteerMs() > 0.0f)
             volText << TRANS("You're volunteering ") << (int) processor.getJamulusVolunteerMs() << TRANS(" ms extra, so you hear yourself after ")
                     << (int) std::lround(processor.getJamulusSelfMs()) << " ms. ";
         else if (processor.getJamulusOthersReductionMs() > 0.5f)
@@ -3549,7 +3551,9 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
     menu.addSeparator();
     const float myVol = processor.getJamulusVolunteerMs();
     menu.addItem(4, TRANS("Take extra delay so others have less...") + (myVol > 0.0f ? " (" + TRANS("now ") + String((int) myVol) + " ms)" : String())
-                    + (processor.getJamulusCanVolunteer() ? String() : " - " + TRANS("in server mode only the server can")),
+                    + (processor.getJamulusCanVolunteer() ? String()
+                       : processor.getJamulusModeSharedCount() == 0 ? " - " + TRANS("needs someone else in Jamulus Mode (SonobusTW); on your own it would only delay you")
+                       : " - " + TRANS("in server mode only the server can")),
                  processor.getJamulusCanVolunteer(), myVol > 0.0f && processor.getJamulusCanVolunteer());
     menu.addSeparator();
     menu.addItem(3, TRANS("A choice other than the default is used when at least ") + String(needed) + TRANS(" people in Jamulus Mode vote for it."), false, false);
@@ -3635,6 +3639,12 @@ namespace {
 void SonobusAudioProcessorEditor::showJamulusVolunteerDialog()
 {
     if (!processor.isJamulusModeActive()) return;
+    if (!processor.getJamulusCanVolunteer() && processor.getJamulusModeSharedCount() == 0) {
+        AlertWindow::showMessageBoxAsync(AlertWindow::InfoIcon, TRANS("Take extra delay"),
+            TRANS("This needs someone else in the room in Jamulus Mode (with SonobusTW). People on regular SonoBus don't use the smaller delay, so on your own it would only make you hear yourself later."),
+            {}, this);
+        return;
+    }
     if (!processor.getJamulusCanVolunteer()) {
         AlertWindow::showMessageBoxAsync(AlertWindow::InfoIcon, TRANS("Take extra delay"),
             TRANS("In server mode only the server can take extra delay: everyone's delay is held in place by their own connection to the server, so only extra delay on the server's side lets the others have less."),

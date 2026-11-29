@@ -132,6 +132,11 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   each other as before. The others can't go below their own slowest
   connection, so the slider stops where more delay wouldn't help anyone.
   Pick "Stop volunteering" to go back.
+  It needs someone else in the room in Jamulus Mode (with SonobusTW):
+  people on regular SonoBus don't use the smaller delay, so on your own
+  it would only make you hear yourself later. It's greyed out then, and
+  if the others leave while you're volunteering, your extra delay pauses
+  until someone in Jamulus Mode is back.
   Everyone in Jamulus Mode should use SonobusTW TW65 or newer (older
   versions don't know about the server choice).
   IMPORTANT: turn off your audio interface's direct monitoring while

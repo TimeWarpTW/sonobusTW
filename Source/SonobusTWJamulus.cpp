@@ -396,9 +396,12 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
     // Volunteering: a volunteer's share grows by their amount X, everyone else's shrinks by R.
     // With a server, only the server's volunteering counts (everyone else is held in place by
     // their own connection to the server, so nobody else's extra delay could help anyone).
-    mJamCanVolunteer = !hubMode || h == 0;
+    // Nobody else in Jamulus Mode: their regular SonoBus doesn't use the smaller shares, so
+    // volunteering would only make you hear yourself later - it's off (and ignored) then.
+    mJamCanVolunteer = (!hubMode || h == 0) && shared > 0;
     if (hubMode)
         for (int i = 0; i < people.size(); ++i) if (i != h) people.getReference(i).volMs = 0.0f;
+    if (shared == 0) people.getReference(0).volMs = 0.0f;
 
     // R = how much the non-volunteers' share can shrink. Limits:
     //   two non-volunteers can't get below their real connection:  R <= (b_i + b_j - P_ij) / 2
