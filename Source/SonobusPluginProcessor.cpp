@@ -2630,6 +2630,8 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
                     if (!vpeer->twVisitor.exchange(true)) {
                         const int vidx = mRemotePeers.indexOf(vpeer);
                         if (vidx >= 0) setRemotePeerSendAllow(vidx, false);
+                        const ScopedLock rvl (mRecentVisitorsLock);
+                        mRecentVisitors[vpeer->userName] = Time::getMillisecondCounterHiRes();
                     }
                 }
             }
@@ -9149,6 +9151,13 @@ var SonobusAudioProcessor::getRemotePeerDirPaths(int index) const
     const ScopedReadLock sl (mCoreLock);
     if (index < 0 || index >= mRemotePeers.size()) return {};
     return mRemotePeers.getUnchecked(index)->remoteDirPaths;
+}
+
+bool SonobusAudioProcessor::wasRecentVisitor(const String & name) const
+{
+    const ScopedLock rvl (mRecentVisitorsLock);
+    auto f = mRecentVisitors.find(name);
+    return f != mRecentVisitors.end() && Time::getMillisecondCounterHiRes() - f->second < 60000.0;
 }
 
 bool SonobusAudioProcessor::isRemotePeerVisitor(int index) const

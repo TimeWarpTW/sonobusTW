@@ -1021,9 +1021,21 @@ void PeersContainerView::updatePeerOrdering()
 
     // add the rest
     for (int i=0; i < processor.getNumberRemotePeers(); ++i) {
-        if (addedindexes.find(i) == addedindexes.end()) {
+        if (addedindexes.find(i) == addedindexes.end() && !processor.isRemotePeerVisitor(i)) {
             mPeerUpdateOrdering.push_back(i);
         }
+    }
+
+    // SonobusTW: brief "who's here" visitors go last, and their rows are hidden (see updateLayout)
+    mNumVisitorViews = 0;
+    {
+        std::vector<int> kept, visitors;
+        for (int i : mPeerUpdateOrdering) (processor.isRemotePeerVisitor(i) ? visitors : kept).push_back(i);
+        for (int i=0; i < processor.getNumberRemotePeers(); ++i)
+            if (addedindexes.find(i) == addedindexes.end() && processor.isRemotePeerVisitor(i)) visitors.push_back(i);
+        mNumVisitorViews = (int) visitors.size();
+        kept.insert(kept.end(), visitors.begin(), visitors.end());
+        mPeerUpdateOrdering = kept;
     }
 
 }
@@ -1065,6 +1077,11 @@ void PeersContainerView::updateLayout()
 
     for (int i=0; i < mPeerViews.size(); ++i) {
         PeerViewInfo * pvf = mPeerViews.getUnchecked(i);
+
+        // SonobusTW: a brief "who's here" visitor isn't shown
+        const bool hiddenVisitor = i >= mPeerViews.size() - mNumVisitorViews;
+        pvf->setVisible(!hiddenVisitor);
+        if (hiddenVisitor) continue;
 
         //pvf->updateLayout();
         
@@ -1660,6 +1677,21 @@ void PeersContainerView::updatePeerViews(int specific)
 {
     uint32 nowstampms = Time::getMillisecondCounter();
     bool needsUpdateLayout = false;
+
+    // SonobusTW: someone turned out to be a brief "who's here" visitor (or stopped being one): redo the list
+    {
+        int visitors = 0;
+        for (int i=0; i < processor.getNumberRemotePeers(); ++i) if (processor.isRemotePeerVisitor(i)) ++visitors;
+        if (visitors != mNumVisitorViews && !mVisitorRebuildPending) {
+            mVisitorRebuildPending = true;
+            Component::SafePointer<PeersContainerView> safeThis(this);
+            MessageManager::callAsync([safeThis] {
+                if (!safeThis) return;
+                safeThis->mVisitorRebuildPending = false;
+                safeThis->rebuildPeerViews();
+            });
+        }
+    }
 
 
     //    for (int i=0; i < mPeerViews.size(); ++i) {

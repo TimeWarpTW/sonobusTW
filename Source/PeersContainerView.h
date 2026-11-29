@@ -294,6 +294,8 @@ protected:
     std::map<String, int> mPeerPriorityOrdering;
     
     std::vector<int> mPeerUpdateOrdering;
+    int mNumVisitorViews = 0;          // SonobusTW: brief "who's here" visitors - kept last in the order, and hidden
+    bool mVisitorRebuildPending = false;
 
     std::unique_ptr<BubbleMessageComponent> popTip;
 

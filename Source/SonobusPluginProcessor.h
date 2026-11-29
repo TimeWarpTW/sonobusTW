@@ -453,7 +453,8 @@ public:
     // what another person picked (SonobusTW users only; empty if none / unknown)
     bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
     double getRemotePeerJoinMs(int index) const;
-    bool isRemotePeerVisitor(int index) const;     // SonobusTW: a brief "who's here" visitor (gets no audio)
+    bool isRemotePeerVisitor(int index) const;
+    bool wasRecentVisitor(const String & name) const;   // that name was a visitor in the last minute     // SonobusTW: a brief "who's here" visitor (gets no audio)
     int getRemotePeerRoomLimit(int index) const;   // SonobusTW: the limit they share as a room's creator (0 = none)
 
     // ---- SonobusTW room limit ----
@@ -1124,6 +1125,9 @@ private:
     std::set<String> mSongSentTo;
     std::map<String, double> mSongPeerSeenAt;
     std::atomic<int> mSongChanges { 0 };
+
+    CriticalSection mRecentVisitorsLock;
+    std::map<String, double> mRecentVisitors;   // brief "who's here" visitors (name -> when we noticed)
     float mJamMyNeedMs = 0.0f;      // the delay WE need (our slowest path)
     int   mJamSharedCount = 0;
     void applyJamulusMode (bool force, String * summary);

@@ -140,7 +140,7 @@ void SonobusAudioProcessor::updateSongShare()
         for (int i = 0; i < getNumberRemotePeers(); ++i) {
             if (!getRemotePeerConnected(i)) continue;
             const String n = getRemotePeerUserName(i);
-            if (n.isEmpty()) continue;
+            if (n.isEmpty() || isRemotePeerVisitor(i)) continue;
             auto it = mSongPeerSeenAt.find(n);
             seen[n] = (it != mSongPeerSeenAt.end()) ? it->second : now;
         }

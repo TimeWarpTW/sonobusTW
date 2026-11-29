@@ -70,6 +70,12 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   audio at all; regular SonoBus may send it audio for those seconds,
   like for anyone who joins. It doesn't change anyone's delay, and a
   visitor never takes a place in a room with a size limit.
+  Hidden on SonobusTW (TW99 or newer): the visitor - from a room check
+  or a message from another room - isn't shown in the list of people
+  (at most a short flicker as it arrives), gets no "joined group" /
+  "left group" chat lines, and isn't listed in FLW Leader. People on
+  regular SonoBus still briefly see its name ("Name shown in other
+  rooms" - pick something like "SonobusTW check" if you like).
   To message someone there while you're not in a session: select them
   and press "Message..." (or double-click them). It's delivered as a
   private chat message with your name at the end; they can't reply

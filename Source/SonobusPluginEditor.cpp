@@ -388,7 +388,7 @@ namespace {
             StringArray names;
             for (int i = 0; i < proc.getNumberRemotePeers(); ++i) {
                 const String n = proc.getRemotePeerUserName(i);
-                if (n.isNotEmpty() && proc.getRemotePeerConnected(i)) names.add(n);
+                if (n.isNotEmpty() && proc.getRemotePeerConnected(i) && !proc.isRemotePeerVisitor(i)) names.add(n);
             }
             return names;
         }
@@ -5069,9 +5069,15 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
             DBG("Peer " << ev.user << "joined doing full update");
 
             if (!currConnectionInfo.groupIsPublic) {
-                String mesg;
-                mesg << ev.user << TRANS(" - joined group");
-                mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SystemType, ev.group, ev.user, "", "", mesg));
+                // SonobusTW: wait a moment - a brief "who's here" visitor (it says so right after joining) isn't announced
+                Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+                const String user = ev.user, group = ev.group;
+                Timer::callAfterDelay(2500, [safeThis, user, group] {
+                    if (!safeThis || safeThis->processor.wasRecentVisitor(user)) return;
+                    String mesg;
+                    mesg << user << TRANS(" - joined group");
+                    safeThis->mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SystemType, group, user, "", "", mesg));
+                });
             }
 
             // delay update
@@ -5081,7 +5087,7 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
             });
         }
         else if (ev.type == ClientEvent::PeerLeaveEvent) {
-            if (!currConnectionInfo.groupIsPublic) {
+            if (!currConnectionInfo.groupIsPublic && !processor.wasRecentVisitor(ev.user)) {
                 String mesg;
                 mesg << ev.user << TRANS(" - left group");
                 mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SystemType, ev.group, ev.user, "", "", mesg));
