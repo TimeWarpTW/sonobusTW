@@ -456,12 +456,15 @@ public:
     bool isRemotePeerVisitor(int index) const;
     bool wasRecentVisitor(const String & name) const;   // that name was a visitor in the last minute     // SonobusTW: a brief "who's here" visitor (gets no audio)
     int getRemotePeerRoomLimit(int index) const;   // SonobusTW: the limit they share as a room's creator (0 = none)
+    bool isRemotePeerTw(int index) const;          // SonobusTW: they share SonobusTW info (a version with room limits)
+    String getRemotePeerLimitOff(int index) const; // SonobusTW: they say this room's limit is off ("" = no), and because of whom
 
     // ---- SonobusTW room limit ----
     // The limit you set for rooms you create (0 = none). It applies to a room when you were the
     // first one in it; other SonobusTW users there follow it. The first N people (by when they
-    // joined) are connected; anyone later is held: no audio either way with SonobusTW users, and
-    // a private chat message tells them why. When someone leaves, the next one is connected.
+    // joined) are connected; anyone later waits in line: no audio either way with SonobusTW users,
+    // and their own SonobusTW tells them their place. When someone leaves, the next one is connected.
+    // If someone without SonobusTW joins, the limit is turned off for good in that room.
     void setRoomLimitSetting (int people) { mState.state.setProperty("twRoomLimit", jlimit(0, 100, people), nullptr); }
     int getRoomLimitSetting() const { return (int) mState.state.getProperty("twRoomLimit", 0); }
     void updateRoomLimit();                       // every 2 s (from the editor)
@@ -469,6 +472,10 @@ public:
     bool isRoomLimitMine() const { return mRoomLimitMine; }
     StringArray getRoomLimitHeld() const { return mRoomLimitHeldNames; }   // people held (not connected)
     bool isRoomLimitSelfHeld() const { return mRoomLimitSelfHeld; }       // you joined a full room
+    int getRoomLimitWaitPos (const String & name) const { auto f = mRoomLimitWaitPos.find(name); return f != mRoomLimitWaitPos.end() ? f->second : 0; }   // place in line, 0 = not waiting
+    int getRoomLimitSelfPos() const { return mRoomLimitSelfPos; }        // your place in line, 0 = not waiting
+    // the limit was just turned off (someone without SonobusTW joined): true once, with the limit it was and who
+    bool takeRoomLimitOffNotice (int & limitWas, String & because) { if (!mRoomLimitOffNotice) return false; mRoomLimitOffNotice = false; limitWas = mRoomLimitOffFrom; because = mRoomLimitOffBy; return true; }
 
     // SonobusTW "Now Playing" song card (SonobusTWSong.cpp)
     struct SongCard {
@@ -1123,8 +1130,14 @@ private:
     String mRoomLimitGroup;          // the room the state below belongs to
     double mRoomLimitJoinedAt = 0.0; // (ms counter) when we joined it
     std::map<String, int64> mRoomLimitFirstSeen;   // when we first saw each person (for people without SonobusTW)
-    std::set<String> mRoomLimitHeld, mRoomLimitMessaged;
+    std::set<String> mRoomLimitHeld;
     StringArray mRoomLimitHeldNames;
+    std::map<String, int> mRoomLimitWaitPos;  // place in line of each person waiting
+    int mRoomLimitSelfPos = 0;
+    bool mRoomLimitOff = false;      // turned off for good in this room (someone without SonobusTW joined)
+    String mRoomLimitOffBy;          // who that was ("a, b"); shared as "twlimoff"
+    int mRoomLimitOffFrom = 0;       // the limit it was
+    bool mRoomLimitOffNotice = false;
 
     // Now Playing song card
     bool handleSongChat (const String & group, const String & from, const StringArray & tags);

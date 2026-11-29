@@ -365,6 +365,9 @@ void PeekClient::handlePeerInfo (const char * data, int size, const void * fromA
             c->jitterMs = num("jitbuf");
             c->twCountry    = info.getProperty("twcc", "").toString().trim().toUpperCase().substring(0, 2);
             c->isTw         = info.hasProperty("twjoin");
+            c->twJoinMs     = (double) info.getProperty("twjoin", 0.0);
+            c->twLimit      = jlimit(0, 100, (int) info.getProperty("twlim", 0));
+            c->twLimitOff   = info.getProperty("twlimoff", "").toString().isNotEmpty();
             c->twInstrument = Instruments::combine(info.getProperty("twinst", "").toString().trim().substring(0, 20),
                                                    info.getProperty("twinst2", "").toString().trim().substring(0, 20));
             c->haveInfo = true;
@@ -373,6 +376,17 @@ void PeekClient::handlePeerInfo (const char * data, int size, const void * fromA
     catch (...) {
         // not a message we understand; ignore
     }
+}
+
+int PeekClient::Result::roomLimitOf (const Array<Person> & people)
+{
+    int limit = 0;
+    double from = 0.0;
+    for (auto & p : people) {
+        if (p.twLimitOff) return 0;
+        if (p.twLimit > 0 && p.twJoinMs > 0.0 && (limit == 0 || p.twJoinMs < from)) { limit = p.twLimit; from = p.twJoinMs; }
+    }
+    return limit;
 }
 
 String PeekClient::messageOutcomeText (const Result & res, const String & toUser)
@@ -586,6 +600,9 @@ void PeekClient::run()
             if (p.countryCode.isEmpty())   // didn't pick one: guess offline from their address (lower case = guessed)
                 p.countryCode = GeoLocator::lookup(f->second.ipAddress).countryCode.toLowerCase();
             p.instrument = f->second.twInstrument;
+            p.twLimit = f->second.twLimit;
+            p.twLimitOff = f->second.twLimitOff;
+            p.twJoinMs = f->second.twJoinMs;
             if (f->second.haveInfo) {
                 p.remoteInLatMs  = f->second.inLatMs;
                 p.remoteOutLatMs = f->second.outLatMs;

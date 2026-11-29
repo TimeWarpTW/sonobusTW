@@ -4150,24 +4150,46 @@ void SonobusAudioProcessorEditor::updateRoomLimitNotes()
 {
     processor.updateRoomLimit();
     const String group = processor.getCurrentJoinedGroup();
-    if (group != mRoomLimitNoteGroup) { mRoomLimitNoteGroup = group; mRoomLimitShownHeld.clear(); mRoomLimitShownSelfHeld = false; }
+    if (group != mRoomLimitNoteGroup) { mRoomLimitNoteGroup = group; mRoomLimitShownHeld.clear(); mRoomLimitShownSelfHeld = false; mRoomLimitShownSelfPos = 0; }
     if (group.isEmpty()) return;
     auto note = [this, &group] (const String & t) { mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SystemType, group, "", "", "", t)); };
     const int limit = processor.getRoomLimitInUse();
+
+    // someone without SonobusTW joined: the limit is off for good in this room
+    {
+        int was = 0; String because;
+        if (processor.takeRoomLimitOffNotice(was, because)) {
+            note(TRANS("This room's ") + String(was) + TRANS("-person limit has been turned off, because ")
+                 + (because.isNotEmpty() ? because : TRANS("someone"))
+                 + TRANS(" joined on regular SonoBus (or an older SonobusTW), which doesn't support room limits. It's now a normal room with no limit."));
+        }
+    }
+
     const bool selfHeld = processor.isRoomLimitSelfHeld();
+    const int selfPos = processor.getRoomLimitSelfPos();
+    auto placeText = [] (int pos) { return pos <= 1 ? TRANS("You're next in line") : TRANS("You're #") + String(pos) + TRANS(" in line"); };
     if (selfHeld != mRoomLimitShownSelfHeld) {
         mRoomLimitShownSelfHeld = selfHeld;
-        note(selfHeld ? TRANS("This room is full (limit ") + String(limit) + TRANS(" people), so SonobusTW isn't connecting you yet. You'll be connected when someone leaves.")
-                      : TRANS("You're connected now - there's space in the room."));
+        if (selfHeld)
+            note(TRANS("This room is full (limit ") + String(limit) + TRANS(" people). You're welcome to stay: your sound is turned off for now to keep the room's sound steady and the delay low. ")
+                 + placeText(selfPos) + TRANS(", in order of arrival, and you'll be connected automatically when a space opens."));
+        else
+            note(limit > 0 ? TRANS("A space opened - you're connected now.") : TRANS("You're connected now."));
     }
+    else if (selfHeld && selfPos != mRoomLimitShownSelfPos && selfPos > 0) {
+        note(placeText(selfPos) + (selfPos <= 1 ? "." : TRANS(" now.")));
+    }
+    mRoomLimitShownSelfPos = selfPos;
+
     const StringArray held = processor.getRoomLimitHeld();
     for (auto & n : held)
         if (!mRoomLimitShownHeld.contains(n))
-            note(n + TRANS(" joined, but the room is full (limit ") + String(limit) + TRANS(" people): not connected, and they got a message why."));
+            note(n + TRANS(" joined, but the room is full (limit ") + String(limit) + TRANS(" people): waiting #") + String(processor.getRoomLimitWaitPos(n))
+                 + TRANS(" in line, their sound is off until a space opens."));
     StringArray present;
     for (int i = 0; i < processor.getNumberRemotePeers(); ++i) present.add(processor.getRemotePeerUserName(i));
     for (auto & n : mRoomLimitShownHeld)
-        if (!held.contains(n) && present.contains(n)) note(n + TRANS(" is connected now (there's space in the room)."));
+        if (!held.contains(n) && present.contains(n)) note(n + (limit > 0 ? TRANS(" is connected now (a space opened).") : TRANS(" is connected now.")));
     mRoomLimitShownHeld = held;
 }
 

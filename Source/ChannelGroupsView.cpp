@@ -2981,7 +2981,17 @@ void ChannelGroupsView::updatePeerModeChannelViews(int specific)
     bool connected = processor.getRemotePeerConnected(mPeerIndex);
     String username = processor.getRemotePeerUserName(mPeerIndex);
 
-    mMainChannelView->nameLabel->setText(username, dontSendNotification);
+    // SonobusTW room limit: their place in line, if they're waiting for a space
+    {
+        const int waitPos = processor.getRoomLimitWaitPos(username);
+        if (waitPos > 0) {
+            mMainChannelView->nameLabel->setText(username + TRANS(" - waiting #") + String(waitPos), dontSendNotification);
+            mMainChannelView->nameLabel->setColour(Label::textColourId, Colour(0xfff0a040));
+        } else {
+            mMainChannelView->nameLabel->setText(username, dontSendNotification);
+            mMainChannelView->nameLabel->removeColour(Label::textColourId);
+        }
+    }
 
     // SonobusTW: their flag and instrument icon, if they picked them
     {

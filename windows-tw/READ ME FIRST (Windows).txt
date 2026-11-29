@@ -27,21 +27,34 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   - It's used when you're the first one in the room (nobody else there
     3 seconds after you join). Other SonobusTW users in the room follow
     it automatically.
+  - It's off ("No limit") unless you pick one. It works only when
+    everyone in the room uses SonobusTW (an orange note under the box
+    says so).
   - Everyone is put in order of when they joined. The first N are
-    connected. Anyone after that is held: no audio either way with you
-    (and other SonobusTW users), and they get one private chat message:
-    "Sorry, this room is full (limit N people). It's kept small to help
-    keep the delay low and the connections steady for everyone. Please
-    try again later." Your chat shows who was held.
-  - When someone leaves, the next person in order is connected
-    automatically (a chat line says so).
-  - If you join someone else's full room with SonobusTW, you're held
-    until there's space.
-  - Limits: people on regular SonoBus in the room can still hear and
-    talk to the extra person, the extra person still appears in the
-    room list and can use the chat, and they may hear a second or two
-    of audio before they're held. To really control who comes in, use a
-    PRIVATE GROUP with a password (the limit works on top of that).
+    connected. Anyone after that waits in line (in order of arrival),
+    with no audio either way with SonobusTW users. Their name shows
+    "waiting #1", "waiting #2"... (#1 is next), and their own SonobusTW
+    tells them: "This room is full (limit N people). You're welcome to
+    stay: your sound is turned off for now to keep the room's sound
+    steady and the delay low. You're #2 in line, in order of arrival,
+    and you'll be connected automatically when a space opens." It tells
+    them again as they move up ("You're next in line.").
+  - When someone leaves, the next person in line is connected
+    automatically ("A space opened - you're connected now.").
+  - If someone joins on regular SonoBus (or a SonobusTW older than
+    TW107), the limit is turned off for good in that room: everyone
+    waiting is connected, and everyone gets a message that the room's
+    limit was turned off because that person joined on regular SonoBus,
+    which doesn't support room limits. It stays a normal room until
+    everyone has left (a new room with that name starts without it,
+    unless its creator picks a limit again).
+  - The Connect screen shows a room's count against its limit, e.g.
+    "3/6" or "6/6 + 2 waiting", once the room has been checked (Who? /
+    Check all rooms / the automatic check). Regular SonoBus users don't
+    see any of this - the limit isn't in the room's name.
+  - A waiting person may hear a second or two of audio before they're
+    held. To really control who comes in, use a PRIVATE GROUP with a
+    password (the limit works on top of that).
 - Who's here? on the Connect screen (Public Groups tab): the rooms are
   on the left, the people on the right. Each room has a small "Who?"
   button - it checks just that room (clicking anywhere else on the room

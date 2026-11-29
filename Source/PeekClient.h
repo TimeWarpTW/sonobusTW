@@ -38,8 +38,18 @@ public:
             float remoteInLatMs  = -1.0f;   // their input (sound card) latency
             float remoteOutLatMs = -1.0f;   // their output latency
             float remoteJitterMs = -1.0f;   // their jitter buffer for audio from us
+
+            // SonobusTW room limit info they shared
+            int    twLimit = 0;        // the limit they set as the room's creator (0 = none)
+            bool   twLimitOff = false; // they say the room's limit was turned off
+            double twJoinMs = 0.0;     // when they joined (0 = unknown)
         };
         Array<Person> people;
+
+        // SonobusTW room limit, from what people shared: the limit (0 = none / turned off),
+        // and how many are waiting beyond it
+        static int roomLimitOf (const Array<Person> & people);
+        int roomLimit() const { return roomLimitOf(people); }
 
         // message mode only: true once the message went out to someone who
         // was answering our pings (so it very likely arrived)
@@ -142,6 +152,9 @@ private:
         String ipAddress;                 // only for the offline country guess
         String twCountry, twInstrument;   // twInstrument: "first,second" (Instruments::combine)
         bool   isTw = false;              // runs SonobusTW (can answer "received")
+        int    twLimit = 0;
+        bool   twLimitOff = false;
+        double twJoinMs = 0.0;
     };
     std::map<String, PeerContact> contacts;   // by user name
     Result result;

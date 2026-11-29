@@ -31,6 +31,7 @@ public:
             auto f = owner.results.find(r.room);
             if (f != owner.results.end()) {
                 if (!f->second.success) t << "  -  " << (f->second.error.isNotEmpty() ? f->second.error : TRANS("couldn't check"));
+                else if (f->second.roomLimit() > 0) t << "  -  " << limitText(f->second.people.size(), f->second.roomLimit());
                 else t << "  -  " << f->second.people.size() << (f->second.people.size() == 1 ? TRANS(" person") : TRANS(" people"));
             }
             g.drawFittedText(t, pad, 0, width - 2 * pad, height, Justification::centredLeft, 1, 0.8f);
@@ -251,6 +252,22 @@ String ConnectWhosHere::namesInRoom (const String & room, int & secondsAgo) cons
     StringArray n;
     for (auto & p : f->second.people) n.add(p.name);
     return n.isEmpty() ? TRANS("(nobody)") : n.joinIntoString(", ");
+}
+
+String ConnectWhosHere::limitText (int people, int limit)
+{
+    if (limit <= 0) return {};
+    String t;
+    t << jmin(people, limit) << "/" << limit;
+    if (people > limit) t << " + " << (people - limit) << TRANS(" waiting");
+    return t;
+}
+
+String ConnectWhosHere::limitText (const String & room) const
+{
+    auto f = results.find(room);
+    if (f == results.end() || !f->second.success) return {};
+    return limitText(f->second.people.size(), f->second.roomLimit());
 }
 
 void ConnectWhosHere::checkAll()

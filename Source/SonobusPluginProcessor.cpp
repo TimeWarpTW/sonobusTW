@@ -374,6 +374,8 @@ struct SonobusAudioProcessor::RemotePeer {
     String remoteTwInstrument2;  // SonobusTW: their 2nd instrument (newer SonobusTW only)
     double remoteTwJoinMs = 0.0;      // SonobusTW: when they joined the room (wall clock ms, 0 = unknown)
     int remoteTwRoomLimit = 0;        // SonobusTW: room limit they set as the room's creator (0 = none)
+    bool remoteIsTw = false;          // SonobusTW: they share "twjoin" (SonobusTW with room limits)
+    String remoteTwLimitOff;          // SonobusTW: "" or who made them turn this room's limit off
     std::atomic<bool> twVisitor { false };   // SonobusTW: a brief "who's here" visitor (no audio, sends us nothing)
     float  remoteTwJamNeedMs = 0.0f;  // SonobusTW: >0 = they're in Jamulus Mode and need this delay
     // SonobusTW: their Jamulus Mode "delay set by" choice (newest one wins)
@@ -3234,6 +3236,10 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
     }
     if (infodata.hasProperty("twjoin")) {
         peer->remoteTwJoinMs = (double) infodata.getProperty("twjoin", 0.0);
+        peer->remoteIsTw = true;
+    }
+    if (infodata.hasProperty("twlimoff")) {
+        peer->remoteTwLimitOff = infodata.getProperty("twlimoff", "").toString().substring(0, 200);
     }
     if (infodata.hasProperty("twjam")) {
         peer->remoteTwJamNeedMs = jlimit(0.0f, 2000.0f, (float) (double) infodata.getProperty("twjam", 0.0));
@@ -3295,6 +3301,7 @@ void SonobusAudioProcessor::sendRemotePeerInfoUpdate(int index, RemotePeer * top
         info->setProperty("twinst2", mTwInstrument2Cache);   // older versions ignore it
         info->setProperty("twjoin", (double) mTwJoinMs);
         info->setProperty("twlim", mRoomLimitShared);   // room limit (only from the room's creator, 0 = none)
+        if (mRoomLimitOff) info->setProperty("twlimoff", mRoomLimitOffBy.isNotEmpty() ? mRoomLimitOffBy : String("?"));   // this room's limit is off for good
         if (mTwDirPaths.isObject()) info->setProperty("twjd", mTwDirPaths);   // sound from/to each person (always)    // when we joined (the first one is the default Jamulus hub)
         info->setProperty("twjam", mJamNeedForSend);   // 0 = not in Jamulus Mode
         if (mJamNeedForSend > 0.0f) {                    // our "delay set by" choice
@@ -9172,6 +9179,20 @@ int SonobusAudioProcessor::getRemotePeerRoomLimit(int index) const
     const ScopedReadLock sl (mCoreLock);
     if (index < 0 || index >= mRemotePeers.size()) return 0;
     return mRemotePeers.getUnchecked(index)->remoteTwRoomLimit;
+}
+
+bool SonobusAudioProcessor::isRemotePeerTw(int index) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return false;
+    return mRemotePeers.getUnchecked(index)->remoteIsTw;
+}
+
+String SonobusAudioProcessor::getRemotePeerLimitOff(int index) const
+{
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return {};
+    return mRemotePeers.getUnchecked(index)->remoteTwLimitOff;
 }
 
 double SonobusAudioProcessor::getRemotePeerJoinMs(int index) const

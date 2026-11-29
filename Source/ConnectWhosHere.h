@@ -42,6 +42,9 @@ public:
     std::function<void(const String &, const String &, const String &, const PeekClient::Result &)> onMessageResult;
     // for the room list: who was in a room at the last check ("" = not checked) and how long ago (s)
     String namesInRoom (const String & room, int & secondsAgo) const;
+    // SonobusTW room limit at the last check, e.g. "3/6" or "6/6 + 2 waiting" ("" = no limit / not checked)
+    String limitText (const String & room) const;
+    static String limitText (int people, int limit);
 
     // your displayed name (from the Connect page), added to the end of messages you send
     std::function<String()> getMyName;
@@ -52,6 +55,7 @@ private:
         String error;
         Array<PeekClient::Result::Person> people;
         double checkedAtMs = 0.0;
+        int roomLimit() const { return PeekClient::Result::roomLimitOf(people); }
     };
     struct Row {
         bool header = false;

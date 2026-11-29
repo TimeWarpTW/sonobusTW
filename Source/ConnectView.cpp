@@ -363,6 +363,8 @@ publicGroupsListModel(this)
     mServerRoomLimitBox = std::make_unique<ComboBox>("roomlimit");
     setupRoomLimitBox(*mServerRoomLimitBox);
     mServerConnectContainer->addAndMakeVisible(mServerRoomLimitBox.get());
+    mServerRoomLimitWarn = std::make_unique<Label>("roomlimitwarn", "");
+    mServerConnectContainer->addAndMakeVisible(mServerRoomLimitWarn.get());
     mServerConnectContainer->addAndMakeVisible(mServerGroupPasswordShowButton.get());
 #if ! (JUCE_IOS || JUCE_ANDROID)
     mServerConnectContainer->addAndMakeVisible(mServerPasteButton.get());
@@ -411,6 +413,9 @@ publicGroupsListModel(this)
     mPublicRoomLimitBox = std::make_unique<ComboBox>("pubroomlimit");
     setupRoomLimitBox(*mPublicRoomLimitBox);
     mPublicServerConnectContainer->addAndMakeVisible(mPublicRoomLimitBox.get());
+    mPublicRoomLimitWarn = std::make_unique<Label>("pubroomlimitwarn", "");
+    mPublicServerConnectContainer->addAndMakeVisible(mPublicRoomLimitWarn.get());
+    updateRoomLimitWarnings();
 
 
     addAndMakeVisible(mConnectComponentBg.get());
@@ -504,13 +509,29 @@ void ConnectView::setupRoomLimitBox (ComboBox & box)
     for (int n = 2; n <= 16; ++n) box.addItem(TRANS("Limit ") + String(n), n);
     const int cur = processor.getRoomLimitSetting();
     box.setSelectedId(cur >= 2 ? jmin(cur, 16) : 1, dontSendNotification);
-    box.setTooltip(TRANS("Room limit for a room you create (you're the first one in it). SonobusTW connects the first people who join; anyone after that isn't connected to SonobusTW users and gets a private message that the room is full, kept small to help keep the delay low and the connections steady. The SonoBus server itself has no limit, so people on regular SonoBus can still hear them."));
+    box.setTooltip(TRANS("Room limit for a room you create (you're the first one in it), off (No limit) unless you pick one. SonobusTW connects the first people who join; anyone after that waits in line, in order of arrival, with their sound off until a space opens - kept small to help keep the delay low and the connections steady. Their own SonobusTW tells them their place in line. It works only when everyone in the room uses SonobusTW: if someone joins on regular SonoBus (or an older SonobusTW), the limit is turned off for good in that room and everyone is told why."));
     box.onChange = [this, &box] {
         const int id = box.getSelectedId();
         processor.setRoomLimitSetting(id >= 2 ? id : 0);
         for (auto * other : { mServerRoomLimitBox.get(), mPublicRoomLimitBox.get() })
             if (other && other != &box) other->setSelectedId(id, dontSendNotification);
+        updateRoomLimitWarnings();
     };
+}
+
+void ConnectView::updateRoomLimitWarnings()
+{
+    const bool on = processor.getRoomLimitSetting() >= 2;
+    for (auto * l : { mServerRoomLimitWarn.get(), mPublicRoomLimitWarn.get() }) {
+        if (!l) continue;
+        l->setText(on ? TRANS("Room limit works only when everyone in the room uses SonobusTW.") : String(), dontSendNotification);
+        l->setFont(Font(12.0f));
+        l->setColour(Label::textColourId, Colour(0xfff0a040));
+        l->setJustificationType(Justification::centredRight);
+        l->setMinimumHorizontalScale(0.75f);
+        l->setTooltip(on ? TRANS("If someone joins on regular SonoBus (or an older SonobusTW), the limit is turned off for good in that room, and everyone is told why.") : String());
+    }
+    if (mPublicRoomLimitWarn) mPublicRoomLimitWarn->setJustificationType(Justification::centredLeft);   // next to the menu
 }
 
 void ConnectView::autoCheckAllRooms()
@@ -643,6 +664,9 @@ void ConnectView::updateLayout()
     servGroupBox.items.add(FlexItem(120, minitemheight, *mServerGroupEditor).withMargin(2).withFlex(1));
     servGroupBox.items.add(FlexItem(minPannerWidth, minitemheight, *mServerGroupRandomButton).withMargin(2).withFlex(0));
     servGroupBox.items.add(FlexItem(104, minitemheight, *mServerRoomLimitBox).withMargin(2).withFlex(0));
+    servGroupWarnBox.items.clear();
+    servGroupWarnBox.flexDirection = FlexBox::Direction::row;
+    servGroupWarnBox.items.add(FlexItem(100, 16, *mServerRoomLimitWarn).withMargin(0).withFlex(1));
 
     servGroupPassBox.items.clear();
     servGroupPassBox.flexDirection = FlexBox::Direction::row;
@@ -678,6 +702,7 @@ void ConnectView::updateLayout()
     serverBox.items.add(FlexItem(80, minpassheight, servStatusBox).withMargin(2).withFlex(1).withMaxWidth(maxservboxwidth).withMaxHeight(60));
     serverBox.items.add(FlexItem(5, 4).withFlex(0));
     serverBox.items.add(FlexItem(180, minitemheight, servGroupBox).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
+    serverBox.items.add(FlexItem(180, 16, servGroupWarnBox).withMargin(0).withFlex(0).withMaxWidth(maxservboxwidth));
     serverBox.items.add(FlexItem(180, minpassheight, servGroupPassBox).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
     serverBox.items.add(FlexItem(5, 6).withFlex(0));
     serverBox.items.add(FlexItem(180, minitemheight, servUserBox).withMargin(2).withFlex(0).withMaxWidth(maxservboxwidth));
@@ -689,7 +714,7 @@ void ConnectView::updateLayout()
     serverBox.items.add(FlexItem(80, minpassheight, *mServerAudioInfoLabel).withMargin(2).withFlex(1).withMaxWidth(maxservboxwidth).withMaxHeight(60));
     serverBox.items.add(FlexItem(5, 8).withFlex(0));
 
-    minHeight = 6*minitemheight + 3*minpassheight + 64;   // SonobusTW: + 2nd instrument row
+    minHeight = 6*minitemheight + 3*minpassheight + 64 + 16;   // SonobusTW: + 2nd instrument row, + room limit warning
     twItemHeight = minitemheight;
 
     // public groups stuff
@@ -714,6 +739,7 @@ void ConnectView::updateLayout()
     //publicAddGroupBox.items.add(FlexItem(4, 8).withFlex(0.25));
     publicAddGroupBox.items.add(FlexItem(220, minitemheight, *mPublicServerGroupEditor).withMargin(2).withFlex(2.5));   // SonobusTW: wider
     publicAddGroupBox.items.add(FlexItem(104, minitemheight, *mPublicRoomLimitBox).withMargin(2).withFlex(0));
+    publicAddGroupBox.items.add(FlexItem(190, minitemheight, *mPublicRoomLimitWarn).withMargin(2).withFlex(0));
 
 
     int maxpubservboxwidth = 860;   // SonobusTW: room for a wider group name box
@@ -1822,6 +1848,11 @@ void ConnectView::PublicGroupsListModel::paintListBoxItem (int rowNumber, Graphi
     g.drawImageWithin(personImage, adjwidth*xratio, 0, iconsize, iconsize, RectanglePlacement::fillDestination);
     String usertext;
     usertext << info.activeCount << (info.activeCount > 1 ? TRANS(" users") : TRANS(" user"));   // SonobusTW: shorter, the list is half as wide now
+    // SonobusTW room limit (known once the room was checked), e.g. "3/6" or "6/6 + 2 waiting"
+    if (parent->mConnectWhosHere) {
+        const String lt = parent->mConnectWhosHere->limitText(info.groupName);
+        if (lt.isNotEmpty()) usertext = lt;
+    }
     // SonobusTW: a small "Who?" button at the right end of each room (checks who's there instead of joining)
     const int whoW = 52;
     g.drawFittedText (usertext, adjwidth*xratio + iconsize, 0, adjwidth*(1.0f - xratio) - 4 - iconsize - whoW, groupheight, Justification::centredLeft, true);

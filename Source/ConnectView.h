@@ -162,6 +162,8 @@ private:
     // SonobusTW: room limit for rooms you create (Private Group and Public Groups tabs)
     std::unique_ptr<ComboBox> mServerRoomLimitBox, mPublicRoomLimitBox;
     void setupRoomLimitBox (ComboBox & box);
+    std::unique_ptr<Label> mServerRoomLimitWarn, mPublicRoomLimitWarn;   // "works only when everyone uses SonobusTW"
+    void updateRoomLimitWarnings();
     std::unique_ptr<Label> mServerGroupPassStaticLabel;
     std::unique_ptr<TextEditor> mServerGroupPasswordEditor;
     std::unique_ptr<SonoDrawableButton> mServerGroupPasswordShowButton;
@@ -272,6 +274,7 @@ private:
     FlexBox serverBox;
     FlexBox servStatusBox;
     FlexBox servGroupBox;
+    FlexBox servGroupWarnBox;
     FlexBox servGroupPassBox;
     FlexBox servUserBox;
     FlexBox servUserPassBox;
