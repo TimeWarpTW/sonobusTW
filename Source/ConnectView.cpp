@@ -985,7 +985,7 @@ void ConnectView::publicGroupLogin()
             });
         }
     }
-    // SonobusTW: check who's in every room once the list has come in (each room at most every 30 s)
+    // SonobusTW: check who's in every room once the list has come in (each room at most every 3 minutes)
     Component::SafePointer<ConnectView> safeThis (this);
     Timer::callAfterDelay(2500, [safeThis] { if (safeThis && safeThis->isVisible()) safeThis->autoCheckAllRooms(); });
 }

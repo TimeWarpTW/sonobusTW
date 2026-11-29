@@ -102,8 +102,8 @@ private:
     std::unique_ptr<ListBox> rowsList;
     Array<Row> rows;
 
-    static constexpr double roomCooldownMs = 30000.0;
-    static constexpr double checkAllCooldownMs = 30000.0;   // at most every 30 s (and each room at most every 30 s)
+    static constexpr double roomCooldownMs = 180000.0;   // each room is visited at most every 3 minutes
+    static constexpr double checkAllCooldownMs = 180000.0;  // Check all at most every 3 minutes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConnectWhosHere)
 };

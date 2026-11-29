@@ -109,7 +109,7 @@ ConnectWhosHere::ConnectWhosHere (SonobusAudioProcessor & proc,
     addAndMakeVisible(checkAllButton.get());
 
     autoCheckToggle = std::make_unique<ToggleButton>(TRANS("Check all rooms automatically"));
-    autoCheckToggle->setTooltip(TRANS("When you open PUBLIC GROUPS, check who's in every room (each room at most every 30 seconds). People in each room briefly see your 'Name shown in other rooms' join and leave."));
+    autoCheckToggle->setTooltip(TRANS("When you open PUBLIC GROUPS, check who's in every room (each room at most every 3 minutes). People in each room briefly see your 'Name shown in other rooms' join and leave."));
     autoCheckToggle->setToggleState(processor.getAutoCheckRooms(), dontSendNotification);
     autoCheckToggle->onClick = [this] {
         processor.setAutoCheckRooms(autoCheckToggle->getToggleState());
@@ -223,7 +223,7 @@ void ConnectWhosHere::checkRoom (const String & group)
     const double now = Time::getMillisecondCounterHiRes();
     auto f = results.find(group);
     // checks only happen when you press the button; pressing again re-checks,
-    // but a room is visited at most every 30 s (until then you see the last result)
+    // but a room is visited at most every 3 minutes (until then you see the last result)
     const bool justChecked = f != results.end() && now - f->second.checkedAtMs < roomCooldownMs;
     if (!justChecked && !peekClient.isBusy() && queue.isEmpty()) startPeekOf(group);
     rebuildRows();
@@ -275,7 +275,7 @@ void ConnectWhosHere::startNextInQueue()
         const String g = queue[0];
         queue.remove(0);
         auto f = results.find(g);
-        // a room checked in the last 30 s keeps its result (no need to pop in again)
+        // a room checked in the last 3 minutes keeps its result (no need to pop in again)
         if (f != results.end() && Time::getMillisecondCounterHiRes() - f->second.checkedAtMs < roomCooldownMs) continue;
         startPeekOf(g);
         return;

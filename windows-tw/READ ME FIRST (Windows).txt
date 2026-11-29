@@ -47,9 +47,9 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   button - it checks just that room (clicking anywhere else on the room
   still joins it). "Check all rooms" checks every public room once, one
   after another ("Checking 4 of 15..."), and lists everyone under each
-  room's name; it can be pressed again after 30 seconds. Each room is
-  visited at most once every 30 seconds - pressing "Who?" again sooner
-  just shows the last result.
+  room's name; it can be pressed again after 3 minutes. Each room is
+  visited at most once every 3 minutes - pressing "Who?" again sooner
+  just shows the last result (sending a message isn't limited).
   Automatic check (tick box "Check all rooms automatically", on): when
   you open PUBLIC GROUPS. With "...also when SonobusTW opens" (on) it
   starts earlier: a few seconds after SonobusTW opens, it quietly
@@ -58,7 +58,7 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   own), one after another, then disconnects again. When you open
   Connect, it opens on PUBLIC GROUPS and the names are already there,
   under each room's name, with how old the list is ("just now", "3 min
-  ago"). Lists older than 30 seconds are checked again when you open
+  ago"). Lists older than 3 minutes are checked again when you open
   the tab. It's skipped when SonobusTW starts by joining a room (a link or a
   room name at start), and it stops when you join a room. Untick the box
   to only check when you press "Who?" or "Check all rooms". It uses your
