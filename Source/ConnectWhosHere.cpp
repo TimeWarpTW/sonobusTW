@@ -347,7 +347,14 @@ void ConnectWhosHere::updateStatus()
     checkAllButton->setEnabled(!busy && wait <= 0.0);
     checkAllButton->setButtonText(wait > 0.0 && !busy ? TRANS("Check all (wait ") + String((int) std::ceil(wait / 1000.0)) + "s)"
                                                        : TRANS("Check all rooms"));
-    if (msgSending || now - msgStatusAtMs < 10000.0) t = msgStatus;
+    // how your last message went: kept until the next one (unless a room check is running)
+    Colour c = Colours::whitesmoke.withAlpha(0.75f);
+    if (msgStatus.isNotEmpty() && (msgSending || !isCheckingAll())) {
+        t = msgStatus;
+        if (msgOutcome > 0) c = Colour(0xff48f773);
+        else if (msgOutcome < 0) c = Colour(0xffff6b5b);
+    }
+    statusLabel->setColour(Label::textColourId, c);
     messageButton->setEnabled(!busy && selectedPersonRow() >= 0);
     statusLabel->setText(t, dontSendNotification);
 }
@@ -394,17 +401,18 @@ void ConnectWhosHere::sendMessage (const String & room, const String & toUser, c
 
     Component::SafePointer<ConnectWhosHere> safeThis (this);
     const bool started = peekClient.startMessage(getHost(), getPort(), peekName(), room, toUser, text + sig,
-        [safeThis, toUser] (const PeekClient::Result & res) {
+        [safeThis, toUser, room, text] (const PeekClient::Result & res) {
             if (!safeThis) return;
             safeThis->msgSending = false;
             safeThis->msgStatusAtMs = Time::getMillisecondCounterHiRes();
-            safeThis->msgStatus = (res.success && res.messageSent)
-                ? String(CharPointer_UTF8("\xe2\x9c\x93 ")) + TRANS("Message delivered to ") + toUser
-                : TRANS("Couldn't send: ") + res.error;
+            safeThis->msgStatus = PeekClient::messageOutcomeText(res, toUser);
+            safeThis->msgOutcome = PeekClient::messageOutcomeOk(res) ? 1 : -1;
             safeThis->updateStatus();
+            if (safeThis->onMessageResult) safeThis->onMessageResult(room, toUser, text, res);
         });
     msgStatusAtMs = Time::getMillisecondCounterHiRes();
     msgSending = started;
+    msgOutcome = started ? 0 : -1;
     msgStatus = started ? TRANS("Sending to ") + toUser + "..." : TRANS("Couldn't send right now - try again in a moment.");
     updateStatus();
 }

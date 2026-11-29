@@ -14,7 +14,6 @@ namespace {
 
     const double peekCooldownMs  = 30000.0;      // don't re-check the same room within 30 s
     const double messageCooldownMs = 10000.0;    // at most one message into the same room per 10 s
-    const double messageStatusShowMs = 12000.0;  // how long "Message delivered" etc. stays shown
     const int    maxMessageLength  = 500;
 
     String agoText (double sinceMs)
@@ -675,13 +674,16 @@ void SessionsView::updateDetails()
         resized();
     }
 
-    // message status for this room replaces the "Checked..." line for a while
+    // how your last message to this room went replaces the "Checked..." line (until the next message)
     auto ms = messageStatus.find(group);
-    const bool msgRecent = ms != messageStatus.end()
-                           && (ms->second.sending || now - ms->second.atMs < messageStatusShowMs);
+    const bool msgRecent = ms != messageStatus.end();
+    Colour c = Colours::whitesmoke.withAlpha(0.85f);
     if (msgRecent) {
         peekResultLabel->setText(ms->second.text, dontSendNotification);
+        if (ms->second.outcome > 0) c = Colour(0xff48f773);
+        else if (ms->second.outcome < 0) c = Colour(0xffff6b5b);
     }
+    peekResultLabel->setColour(Label::textColourId, c);
     const bool msgCooling = ms != messageStatus.end() && !ms->second.sending && now - ms->second.atMs < messageCooldownMs;
     messageButton->setEnabled(showPeople && peopleListBox->getSelectedRow() >= 0
                               && !peekClient.isBusy() && !msgCooling);
@@ -780,26 +782,26 @@ void SessionsView::sendMessage (const String & group, const String & toUser, con
     Component::SafePointer<SessionsView> safeThis(this);
 
     const bool started = peekClient.startMessage(host, port, peekname, group, toUser, text + messageSignature(),
-        [safeThis, group, toUser](const PeekClient::Result & res) {
+        [safeThis, group, toUser, text](const PeekClient::Result & res) {
             if (!safeThis) return;
             auto & st = safeThis->messageStatus[group];
             st.sending = false;
             st.atMs = Time::getMillisecondCounterHiRes();
-            if (res.success && res.messageSent) {
-                st.text = String(CharPointer_UTF8("\xe2\x9c\x93 ")) + TRANS("Message delivered to ") + toUser;
-            } else {
-                st.text = TRANS("Couldn't send: ") + res.error;
-            }
+            st.text = PeekClient::messageOutcomeText(res, toUser);
+            st.outcome = PeekClient::messageOutcomeOk(res) ? 1 : -1;
             safeThis->updateDetails();
+            if (safeThis->onMessageResult) safeThis->onMessageResult(group, toUser, text, res);
         });
 
     auto & st = messageStatus[group];
     st.atMs = Time::getMillisecondCounterHiRes();
     if (started) {
         st.sending = true;
+        st.outcome = 0;
         st.text = TRANS("Sending to ") + toUser + "...";
     } else {
         st.sending = false;
+        st.outcome = -1;
         st.text = TRANS("Couldn't send right now, try again in a moment.");
     }
     updateDetails();

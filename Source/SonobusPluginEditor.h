@@ -127,6 +127,8 @@ public:
     void showChangeNameDialog();   // asks for the new name (click on your name at the top)
 
     void showPopTip(const String & message, int timeoutMs, Component * target, int maxwidth=100);
+    // SonobusTW: a message you sent to another room finished - note it in your chat and pop it up
+    void noteSentMessage (const String & room, const String & toUser, const String & text, const PeekClient::Result & res);
 
     void updateUseKeybindings();
 

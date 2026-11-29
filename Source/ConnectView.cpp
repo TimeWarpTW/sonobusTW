@@ -389,6 +389,9 @@ publicGroupsListModel(this)
         [this] { return currConnectionInfo.serverPort > 0 ? currConnectionInfo.serverPort : (int) DEFAULT_SERVER_PORT; });
     mConnectWhosHere->getMyName = [this] { return mPublicServerUsernameEditor ? mPublicServerUsernameEditor->getText() : String(); };
     mConnectWhosHere->onResultsChanged = [this] { mPublicGroupsListBox->repaint(); };
+    mConnectWhosHere->onMessageResult = [this] (const String & room, const String & to, const String & text, const PeekClient::Result & res) {
+        if (onMessageResult) onMessageResult(room, to, text, res);
+    };
     mConnectWhosHere->onCheckAllFinished = [this] { mPublicGroupsListBox->repaint(); if (onCheckAllRoomsFinished) onCheckAllRoomsFinished(); };
     mPublicGroupComponent->addAndMakeVisible(mConnectWhosHere.get());
 

@@ -44,10 +44,18 @@ public:
         // message mode only: true once the message went out to someone who
         // was answering our pings (so it very likely arrived)
         bool messageSent = false;
+        // ...and their SonobusTW answered that it got it (regular SonoBus can't answer)
+        bool messageReceived = false;
+        bool recipientHasTw = false;
     };
 
     PeekClient();
     ~PeekClient() override;
+
+    // short text for how a message went, e.g. "Received by Bob" / "Delivered to Bob" / "Couldn't send: ..."
+    // (with a check mark or cross in front)
+    static String messageOutcomeText (const Result & res, const String & toUser);
+    static bool messageOutcomeOk (const Result & res) { return res.success && res.messageSent; }
 
     // Starts a peek in the background. onDone is called on the message thread
     // (or directly on the peek thread if callOnMessageThread is false).
@@ -93,6 +101,7 @@ private:
     void sendPings (double nowMs);
     void handlePingAck (const char * data, int size, const void * fromAddr);
     void handlePeerInfo (const char * data, int size, const void * fromAddr);
+    void handleChatAck (const char * data, int size, const void * fromAddr);
     struct PeerContact;
     PeerContact * findContact (const void * fromAddr);
     bool sendChatTo (const PeerContact & c);
@@ -132,6 +141,7 @@ private:
         float  inLatMs = -1.0f, outLatMs = -1.0f, jitterMs = -1.0f;
         String ipAddress;                 // only for the offline country guess
         String twCountry, twInstrument;   // twInstrument: "first,second" (Instruments::combine)
+        bool   isTw = false;              // runs SonobusTW (can answer "received")
     };
     std::map<String, PeerContact> contacts;   // by user name
     Result result;

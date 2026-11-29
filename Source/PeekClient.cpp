@@ -43,6 +43,9 @@ namespace {
     const char * const sbChatAddress = "/sb/chat";
     const double msgMaxWaitMs   = 6000.0;   // give up if we can't reach them in this time
     const double msgLingerMs    = 500.0;    // stay this long after sending, then leave
+    const double msgAckWaitMs   = 2500.0;   // ...or this long when they run SonobusTW (waiting for "received")
+    const char * const twAckRequestTag = "twackreq";   // chat tags: please answer when you get it
+    const char * const twAckTag        = "twack";      // chat tags: the answer
 
     aoo::net::iclient * asClient (void * p) { return static_cast<aoo::net::iclient*>(p); }
 
@@ -360,10 +363,39 @@ void PeekClient::handlePeerInfo (const char * data, int size, const void * fromA
             c->outLatMs = num("outlat");
             c->jitterMs = num("jitbuf");
             c->twCountry    = info.getProperty("twcc", "").toString().trim().toUpperCase().substring(0, 2);
+            c->isTw         = info.hasProperty("twjoin");
             c->twInstrument = Instruments::combine(info.getProperty("twinst", "").toString().trim().substring(0, 20),
                                                    info.getProperty("twinst2", "").toString().trim().substring(0, 20));
             c->haveInfo = true;
         }
+    }
+    catch (...) {
+        // not a message we understand; ignore
+    }
+}
+
+String PeekClient::messageOutcomeText (const Result & res, const String & toUser)
+{
+    const String tick (CharPointer_UTF8("\xe2\x9c\x93 ")), cross (CharPointer_UTF8("\xe2\x9c\x97 "));
+    if (!messageOutcomeOk(res)) return cross + TRANS("Couldn't send: ") + res.error;
+    if (res.messageReceived) return tick + TRANS("Received by ") + toUser + TRANS("'s SonobusTW");
+    if (res.recipientHasTw)  return tick + TRANS("Delivered to ") + toUser + TRANS(" (their SonobusTW didn't confirm)");
+    return tick + TRANS("Delivered to ") + toUser;
+}
+
+void PeekClient::handleChatAck (const char * data, int size, const void * fromAddr)
+{
+    try {
+        osc::ReceivedPacket packet(data, size);
+        if (!packet.IsMessage()) return;
+        osc::ReceivedMessage message(packet);
+        if (strcmp(message.AddressPattern(), sbChatAddress) != 0) return;
+        auto it = message.ArgumentsBegin();
+        ++it; ++it; ++it;   // group, from, targets
+        const String tags (CharPointer_UTF8((it++)->AsString()));
+        if (!StringArray::fromTokens(tags, ",", "").contains(twAckTag)) return;
+        auto f = contacts.find(msgTarget);
+        if (f != contacts.end() && findContact(fromAddr) == &f->second) result.messageReceived = true;
     }
     catch (...) {
         // not a message we understand; ignore
@@ -381,7 +413,7 @@ bool PeekClient::sendChatTo (const PeerContact & c)
             << group.toRawUTF8()
             << currentName.toRawUTF8()   // who it's from (the name we logged in with)
             << msgTarget.toRawUTF8()     // only them -> shows as a private message
-            << ""
+            << twAckRequestTag           // SonobusTW answers "received"; regular SonoBus ignores it
             << msgText.toRawUTF8()
             << osc::EndMessage;
     }
@@ -454,6 +486,9 @@ void PeekClient::run()
                 else if (n > 10 && memcmp(buf, sbPeerInfoAddress, strlen(sbPeerInfoAddress)) == 0) {
                     handlePeerInfo(buf, (int) n, &from);
                 }
+                else if (n > 10 && memcmp(buf, sbChatAddress, strlen(sbChatAddress)) == 0) {
+                    handleChatAck(buf, (int) n, &from);
+                }
             }
 
             cl->send();
@@ -474,7 +509,10 @@ void PeekClient::run()
                 auto f = contacts.find(msgTarget);
 
                 if (msgSentAtMs > 0.0) {
-                    if (now - msgSentAtMs >= msgLingerMs) finish(true, {});
+                    // their SonobusTW answers "received": wait a little for it
+                    const bool tw = f != contacts.end() && f->second.isTw;
+                    result.recipientHasTw = tw;
+                    if (result.messageReceived || now - msgSentAtMs >= (tw ? msgAckWaitMs : msgLingerMs)) finish(true, {});
                 }
                 else if (f != contacts.end() && f->second.repliesReceived > 0) {
                     // they answered a ping, so the direct connection works both ways

@@ -115,6 +115,8 @@ public:
     void stopCheckingAllRooms();
     int numRoomsToCheck() const;
     std::function<void()> onCheckAllRoomsFinished;
+    // a message sent from Who's here? finished: room, to whom, your text, the outcome
+    std::function<void(const String &, const String &, const String &, const PeekClient::Result &)> onMessageResult;
 protected:
 
     std::unique_ptr<RandomSentenceGenerator> mRandomSentence;

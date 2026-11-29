@@ -28,6 +28,8 @@ public:
     std::function<void(const String & groupName)> onJoinGroup;
     // called when the panel's close button is pressed
     std::function<void()> onCloseRequested;
+    // a message you sent finished (sent or not): room, to whom, the text you typed, the outcome
+    std::function<void(const String &, const String &, const String &, const PeekClient::Result &)> onMessageResult;
     // called when the panel is shown but we aren't connected to the server:
     // should connect (without joining a group) so the public list can be shown
     std::function<void()> onNeedServerConnection;
@@ -129,7 +131,7 @@ private:
     PeekClient peekClient;
 
     // last message status per room, shown in place of the "Checked..." line for a while
-    struct MessageStatus { String text; double atMs = 0.0; bool sending = false; };
+    struct MessageStatus { String text; double atMs = 0.0; bool sending = false; int outcome = 0; };   // outcome: 1 sent, -1 not
     std::map<String, MessageStatus> messageStatus;   // by group name
 
     double shownSinceMs = 0.0;   // when the panel was last shown (to say "Looking..." at first)

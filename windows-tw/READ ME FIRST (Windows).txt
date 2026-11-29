@@ -65,6 +65,16 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   and press "Message..." (or double-click them). It's delivered as a
   private chat message with your name at the end; they can't reply
   unless you're in the same room.
+  Knowing it arrived (messages to another room, from the Connect screen
+  or the Open Sessions panel):
+  - the status line turns green "Delivered to Bob" (or red "Couldn't
+    send: ..." with the reason) and stays until your next message;
+  - a pop-up in the middle of the window shows the same for 3 seconds;
+  - your chat keeps a record, e.g. 'To Bob (in "Jazz Jam") 9:41 PM:
+    Want to jam? - delivered'.
+  "Delivered" means it reached their app (it was answering), not that
+  they've read it. If they run SonobusTW TW92 or newer, their app also
+  answers automatically and it says "Received by Bob's SonobusTW".
 - Country and instruments: on the Connect screen, under your name, pick
   your Country (shown as a flag and 2-letter code), your Instrument and,
   if you play two, a "2nd" instrument (or "None"). Other SonobusTW users

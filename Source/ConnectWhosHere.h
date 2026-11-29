@@ -38,6 +38,8 @@ public:
     std::function<void()> onCheckAllFinished;
     // called after each room's check (and when a check starts)
     std::function<void()> onResultsChanged;
+    // a message you sent finished (sent or not): room, to whom, the text you typed, the outcome
+    std::function<void(const String &, const String &, const String &, const PeekClient::Result &)> onMessageResult;
     // for the room list: who was in a room at the last check ("" = not checked) and how long ago (s)
     String namesInRoom (const String & room, int & secondsAgo) const;
 
@@ -93,6 +95,7 @@ private:
     std::unique_ptr<ToggleButton> autoCheckToggle;
     String msgStatus;            // "Sending to ..." / "Message delivered to ..." / "Couldn't send: ..."
     bool msgSending = false;
+    int msgOutcome = 0;          // 1 = sent, -1 = couldn't send, 0 = sending / nothing
     double msgStatusAtMs = -1.0e9;
     std::unique_ptr<RowsModel> rowsModel;
     std::unique_ptr<ListBox> rowsList;

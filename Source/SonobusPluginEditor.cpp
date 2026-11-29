@@ -1172,6 +1172,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSessionsView = std::make_unique<SessionsView>(processor, currConnectionInfo);
     mSessionsView->setVisible(false);
     mSessionsView->onCloseRequested = [this]() { showSessionsPanel(false); };
+    mSessionsView->onMessageResult = [this] (const String & room, const String & to, const String & text, const PeekClient::Result & res) {
+        noteSentMessage(room, to, text, res);
+    };
     mSessionsView->onNeedServerConnection = [this]() {
         // Not in a session: connect to the server without joining a group, the
         // same way the Connect page's Public Groups tab does, so the public
@@ -1263,6 +1266,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
 
     mConnectView = std::make_unique<ConnectView>(processor, currConnectionInfo);
+    mConnectView->onMessageResult = [this] (const String & room, const String & to, const String & text, const PeekClient::Result & res) {
+        noteSentMessage(room, to, text, res);
+    };
     // SonobusTW: tell everyone right away when you change your country or instrument
     mConnectView->onIdentityChanged = [this]() {
         processor.sendTwIdentityToAll();
@@ -4049,6 +4055,31 @@ void SonobusAudioProcessorEditor::showSuggestGroupView(bool show)
     }
 }
 
+
+void SonobusAudioProcessorEditor::noteSentMessage (const String & room, const String & toUser, const String & text, const PeekClient::Result & res)
+{
+    const bool ok = PeekClient::messageOutcomeOk(res);
+    const String outcome = !ok ? TRANS("couldn't send: ") + res.error
+                         : res.messageReceived ? TRANS("received by ") + toUser + TRANS("'s SonobusTW")
+                         : res.recipientHasTw ? TRANS("delivered (their SonobusTW didn't confirm)")
+                         : TRANS("delivered");
+    String line;
+    line << String(CharPointer_UTF8(ok ? "\xe2\x9c\x93 " : "\xe2\x9c\x97 ")) << TRANS("To ") << toUser << TRANS(" (in \"") << room << "\") "
+         << Time::getCurrentTime().toString(false, true, false, false) << ": " << text.trim()
+         << " " << String(CharPointer_UTF8("\xe2\x80\x94")) << " " << outcome;
+    mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SystemType, processor.getCurrentJoinedGroup(), "", "", "", line));
+
+    // pop-up in the middle of the window for a few seconds
+    if (!popTip) popTip = std::make_unique<BubbleMessageComponent>();
+    addChildComponent(popTip.get());
+    popTip->setAllowedPlacement(BubbleMessageComponent::BubblePlacement::below);
+    AttributedString as (PeekClient::messageOutcomeText(res, toUser));
+    as.setJustification(Justification::centred);
+    as.setColour(ok ? Colour(0xff48f773) : Colour(0xffff6b5b));
+    as.setFont(Font(15.0f, Font::bold));
+    popTip->showAt(Rectangle<int>(getWidth() / 2 - 160, getHeight() / 3, 320, 2), as, 3000);
+    popTip->toFront(false);
+}
 
 void SonobusAudioProcessorEditor::updateRoomLimitNotes()
 {

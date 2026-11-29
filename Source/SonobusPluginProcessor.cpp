@@ -2744,7 +2744,20 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
 
             SBChatEvent chatevent(SBChatEvent::UserType, group, from, targets, tags, message);
             
+            const StringArray tagList = StringArray::fromTokens(tags, ",", "");
+            if (tagList.contains("twack")) return false;   // SonobusTW "received" answers aren't shown
+
             if (!isAddressBlocked(endpoint->ipaddr)) {
+                // SonobusTW: a private message that asks for it - answer "received" (straight back to the sender)
+                if (tagList.contains("twackreq") && StringArray::fromTokens(targets, "|", "").contains(getCurrentUsername())) {
+                    char ackbuf[1024];
+                    osc::OutboundPacketStream ack(ackbuf, sizeof(ackbuf));
+                    try {
+                        ack << osc::BeginMessage(SONOBUS_FULLMSG_CHAT) << group.toRawUTF8() << getCurrentUsername().toRawUTF8()
+                            << from.toRawUTF8() << "twack" << "" << osc::EndMessage;
+                        endpoint_send(endpoint, ack.Data(), (int) ack.Size());
+                    } catch (...) {}
+                }
                 
                 mAllChatEvents.add(chatevent);
                 clientListeners.call(&SonobusAudioProcessor::ClientListener::sbChatEventReceived, this, chatevent);
