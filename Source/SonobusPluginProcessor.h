@@ -400,6 +400,18 @@ public:
     int64 getTwJoinMs() const { return mTwJoinMs; }
     String getJamulusHub() const { return mJamHub; }                 // who is the server/hub now ("" = none)
     bool getJamulusVirtualServer() const { return mJamVirtual; }     // a virtual server in the middle is in use
+    // "Show player latencies": one row per player (you first), times in ms from someone
+    // playing to someone hearing it. Filled in every time Jamulus Mode re-checks (2 s).
+    struct JamLatencyRow { String name; bool isMe = false; bool inJam = false; bool isHub = false;
+                           float themToYouMs = -1.0f;    // their real connection to you (no padding)
+                           float youToThemMs = -1.0f;    // your real connection to them (no Send Delay)
+                           float serverMs = -1.0f;       // their time to the server (hub / virtual server); -1 = none
+                           bool serverEstimated = false; // not reported by anyone - estimated
+                           float hearYouMs = -1.0f;      // when they hear you now
+                           float youHearMs = -1.0f;      // when you hear them now (you: yourself)
+                           float sendDelayMs = 0.0f;     // Send Delay Jamulus Mode set toward them
+                           float padMs = 0.0f; };        // extra listening buffer for them
+    Array<JamLatencyRow> getJamulusLatencies() const { return mJamLatencies; }
 
     // ---- SonobusTW Leader mode ("stand right next to the leader") -----------------------
     // You hear yourself after the round trip to the leader (+ extra only if someone needs it),
@@ -1130,6 +1142,7 @@ private:
     Array<JamVoteInfo> mJamVotes;   // current proposals with their voters
     String mJamSelNote;
     String mJamHub, mJamDefaultHub, mJamHubPrev;
+    Array<JamLatencyRow> mJamLatencies;   // "Show player latencies"
     bool mJamVirtual = false, mJamVirtualPrev = false;
     void saveJamOriginals();       // remember your monitor settings (Jamulus Mode / Leader mode)
     void restoreJamOriginals();    // put back everything remembered

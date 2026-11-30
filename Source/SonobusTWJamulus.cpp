@@ -466,6 +466,19 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
     mJamHubPrev = hub;
     mJamVirtualPrev = virtualMode;
 
+    // "Show player latencies": you first, then everyone else
+    Array<JamLatencyRow> rows;
+    {
+        JamLatencyRow me;
+        me.name = myName; me.isMe = true; me.inJam = true; me.isHub = hubMode && hub == myName;
+        me.youHearMs = mJamSelfMs;
+        if (hubMode || virtualMode) {
+            me.serverMs = myShare;
+            if (hubMode && !me.isHub) me.serverEstimated = pathBetween(0, h) < 0.0f;
+            if (hubMode && me.isHub) me.serverMs = 0.0f;
+        }
+        rows.add(me);
+    }
     bool anyCapped = false;
     for (auto & p : paths) {
         const auto & o = mJamPeerOrig[p.name];
@@ -488,7 +501,32 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
         }
         if (force || tChanged || std::abs(getRemotePeerSendDelay(p.index) - sd) >= 1.0f)
             setRemotePeerSendDelay(p.index, sd);
+
+        {
+            int pi = -1;
+            for (int i = 1; i < people.size(); ++i) if (people.getReference(i).name == p.name) { pi = i; break; }
+            JamLatencyRow r;
+            r.name = p.name;
+            r.inJam = p.jamNeed > 0.0f;
+            r.isHub = hubMode && hub == p.name;
+            r.themToYouMs = p.inBase;
+            r.youToThemMs = p.outBase;
+            r.sendDelayMs = getRemotePeerSendDelay(p.index);
+            r.padMs = jmax(0.0f, getRemotePeerBufferTime(p.index) - jmax(o.bufferMs, blockMs));
+            r.youHearMs = p.inBase + r.padMs;
+            // someone in Jamulus Mode pads on their side up to the pair's delay
+            r.hearYouMs = r.inJam ? jmax(p.outBase, pairT) : p.outBase + r.sendDelayMs;
+            if (pi >= 0 && (hubMode || virtualMode)) {
+                r.serverMs = r.isHub ? 0.0f : shareByName[p.name];
+                if (hubMode && !r.isHub) r.serverEstimated = pathBetween(pi, h) < 0.0f;
+                if (virtualMode)
+                    for (int j = 0; j < people.size(); ++j)
+                        if (j != pi && pathBetween(pi, j) < 0.0f) { r.serverEstimated = true; break; }
+            }
+            rows.add(r);
+        }
     }
+    mJamLatencies = rows;
 
     // you hear yourself (and your metronome / file playback) after T too - or, if
     // your own connection is slower than T (you're the one left behind), after your
@@ -574,6 +612,7 @@ void SonobusAudioProcessor::stopJamulusMode()
     mJamSharedCount = 0;
     mJamSelNote.clear();
     mJamEffSel = JamSelection();
+    mJamLatencies.clear();
     mJamHub.clear(); mJamHubPrev.clear(); mJamDefaultHub.clear(); mJamVirtual = mJamVirtualPrev = false;
     mJamVotes.clearQuick();
     mJamSelfMs = 0.0f; mJamR = 0.0f; mJamRPrev = 0.0f; mJamVolCap = 0.0f; mJamVolSlack = 0.0f; mJamMyBase = 0.0f; mJamCanVolunteer = false;

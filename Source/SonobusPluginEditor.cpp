@@ -3739,6 +3739,8 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
     };
 
     PopupMenu menu;
+    menu.addItem(7, TRANS("Show player latencies..."));
+    menu.addSeparator();
     menu.addSectionHeader(TRANS("Jamulus Mode (your vote is ticked):"));
     menu.addItem(1, TRANS("Default: ") + (defHub.isNotEmpty() ? nameOrYou(defHub) : TRANS("first in the room")) + TRANS(" as the server - joined the room first")
                     + (eff.mode == JSel::JamSelAuto ? inUse : String()),
@@ -3799,6 +3801,7 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
         else if (result >= 300 && result - 300 < hubCands.size()) proc.setJamulusSelection(SonobusAudioProcessor::JamSelHub, hubCands[result - 300].name, 0.0f);
         else if (result == 2) { safeThis->askJamulusCustomDelay(); return; }
         else if (result == 4) { safeThis->showJamulusVolunteerDialog(); return; }
+        else if (result == 7) { safeThis->showJamulusLatencies(); return; }
         else if (result >= 100 && result < 200 && result - 100 < cands.size()) proc.setJamulusSelection(SonobusAudioProcessor::JamSelPerson, cands[result - 100].name, 0.0f);
         else if (result >= 200 && result - 200 < customs.size()) proc.setJamulusSelection(SonobusAudioProcessor::JamSelCustom, {}, customs[result - 200]);
         safeThis->updateJamulusButton();
@@ -3806,6 +3809,62 @@ void SonobusAudioProcessorEditor::showJamulusMenu()
 }
 
 namespace {
+    // "Show player latencies": a table of everyone's times, refreshed every second
+    class JamLatencyPanel : public Component, private Timer
+    {
+    public:
+        JamLatencyPanel (SonobusAudioProcessor & p) : proc(p)
+        {
+            text.setFont(Font(Font::getDefaultMonospacedFontName(), 13.0f, Font::plain));
+            text.setJustificationType(Justification::topLeft);
+            text.setColour(Label::textColourId, Colours::whitesmoke);
+            addAndMakeVisible(text);
+            setSize(860, 320);
+            refresh();
+            startTimer(1000);
+        }
+        void resized() override { text.setBounds(getLocalBounds().reduced(10)); }
+    private:
+        static String ms (float v, int w = 5) { return (v < 0.0f ? String("-") : String((int) std::lround(v))).paddedLeft(' ', w); }
+        void timerCallback() override { refresh(); }
+        void refresh()
+        {
+            String t;
+            if (!proc.isJamulusModeActive()) { text.setText(TRANS("Jamulus Mode is off."), dontSendNotification); return; }
+            const auto rows = proc.getJamulusLatencies();
+            const String hub = proc.getJamulusHub();
+            const bool virt = proc.getJamulusVirtualServer();
+            const bool server = hub.isNotEmpty() || virt;
+            if (hub.isNotEmpty()) t << TRANS("Server: ") << (hub == proc.getCurrentUsername() ? TRANS("you") : hub) << TRANS(" - each person hears the others after their own time to the server + the other person's.");
+            else if (virt) t << TRANS("Virtual server at the best spot in the middle - each person hears the others after their own time to it + the other person's.");
+            else t << TRANS("Everyone equal: everyone hears everyone ") << (int) std::lround(proc.getJamulusModeTargetMs()) << TRANS(" ms after they play.");
+            t << "\n\n";
+            // every column right-aligned to the width of its heading
+            auto col = [] (const String & v, int w) { return v.paddedLeft(' ', w); };
+            t << String("Name").paddedRight(' ', 16) << col("Them->you", 11) << col("You->them", 11)
+              << (server ? col("To server", 12) : String()) << col("You hear", 10) << col("Hears you", 11) << col("SendDly", 9) << col("Pad", 6) << "\n";
+            bool anyEst = false, anyOut = false;
+            for (auto & r : rows) {
+                const String name = (r.isMe ? TRANS("You") : r.name).substring(0, 13) + (r.isHub ? "#" : (r.inJam ? "" : "*"));
+                t << name.paddedRight(' ', 16)
+                  << col(r.isMe ? "-" : ms(r.themToYouMs, 1), 11) << col(r.isMe ? "-" : ms(r.youToThemMs, 1), 11);
+                if (server) { t << col(ms(r.serverMs, 1) + (r.serverEstimated ? "e" : " "), 12); anyEst = anyEst || r.serverEstimated; }
+                t << col(ms(r.youHearMs, 1), 10)
+                  << col(r.isMe ? "-" : ms(r.hearYouMs, 1), 11) << col(r.isMe ? "-" : ms(r.sendDelayMs, 1), 9) << col(r.isMe ? "-" : ms(r.padMs, 1), 6) << "\n";
+                if (!r.inJam && !r.isMe) anyOut = true;
+            }
+            t << "\n" << TRANS("All times in ms, from the moment someone plays until someone hears it.") << "\n"
+              << TRANS("Them->you / You->them = the real internet + audio connection (without anything Jamulus Mode adds).") << "\n";
+            if (server) t << TRANS("To server = their time to the server (# = the server itself)") << (anyEst ? TRANS("; e = estimated (nobody reported it)") : String()) << ".\n";
+            t << TRANS("You hear = when you hear them now (your own row: when you hear yourself). Hears you = when they hear you now.") << "\n"
+              << TRANS("SendDly = Send Delay added toward them, Pad = extra listening buffer added for them.");
+            if (anyOut) t << "\n" << TRANS("* = not in Jamulus Mode (regular SonoBus, or SonobusTW with it off): SonobusTW evens them out with Send Delay.");
+            text.setText(t, dontSendNotification);
+        }
+        SonobusAudioProcessor & proc;
+        Label text;
+    };
+
     // slider + Max button + live preview, shown inside the volunteer dialog
     class JamVolunteerPanel : public Component
     {
@@ -3865,6 +3924,19 @@ namespace {
         TextButton maxButton;
         Label preview;
     };
+}
+
+void SonobusAudioProcessorEditor::showJamulusLatencies()
+{
+    DialogWindow::LaunchOptions o;
+    o.content.setOwned(new JamLatencyPanel(processor));
+    o.dialogTitle = TRANS("Jamulus Mode - player latencies");
+    o.dialogBackgroundColour = Colour(0xff1e1e1e);
+    o.escapeKeyTriggersCloseButton = true;
+    o.useNativeTitleBar = true;
+    o.resizable = true;
+    o.componentToCentreAround = this;
+    o.launchAsync();
 }
 
 void SonobusAudioProcessorEditor::showJamulusVolunteerDialog()

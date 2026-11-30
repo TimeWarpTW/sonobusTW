@@ -345,6 +345,7 @@ private:
     void showJamulusMenu();
     void askJamulusCustomDelay();
     void showJamulusVolunteerDialog();
+    void showJamulusLatencies();   // SonobusTW: "Show player latencies" window
     void toggleJamulusMode();
     void updateJamulusButton();
     double mJamRemeasureAtMs = 0.0;       // next Jamulus Mode re-check
