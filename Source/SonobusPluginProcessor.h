@@ -412,7 +412,8 @@ public:
     bool isLeaderModeActive() const { return mLeadActive; }
     String getLeaderName() const { return mLeadName; }
     struct LeadMiss { String name; float lateMs = 0.0f; bool unknown = false; bool isLeader = false; bool guessed = false; };
-    struct LeadStatus { bool active = false; bool leaderHere = false; float roundTripMs = 0.0f;   // to the leader and back
+    struct LeadStatus { bool active = false; bool leaderHere = false; bool earlier = false;      // earlier = worked out the TW109 way
+                        float roundTripMs = 0.0f;   // to the leader and back
                         float extraMs = 0.0f; float extraNeededMs = 0.0f;                             // extra play-ahead in use / needed
                         float selfMs = 0.0f; float leaderToYouMs = 0.0f; Array<LeadMiss> misses;
                         // "Show details": one line per person (times in ms, -1 = unknown)
@@ -461,6 +462,11 @@ public:
     // "Match everyone": no 15% limit - everyone (except manual people) hears you at the same time
     void setLeaderMatchAll (bool yes);
     bool getLeaderMatchAll() const { return (bool) mState.state.getProperty("twLeadMatchAll", false); }
+    // "Use the earlier way (estimate everyone's time to the leader)": the TW109 method - Send Delay
+    // from each person's time to the leader (shared by SonobusTW users, or guessed), plus listening
+    // buffers padded. Off = the simple matching (TW110+). Switching while following starts over.
+    void setLeaderEarlierMethod (bool yes);
+    bool getLeaderEarlierMethod() const { return (bool) mState.state.getProperty("twLeadEarlier", false); }
     // everyone (SonobusTW 66+) shares how long sound takes to and from each person ("twjd")
     void updateTwPaths();
     // ms from one person playing to another hearing (names; "" = you); < 0 = unknown
@@ -1128,6 +1134,7 @@ private:
     void saveJamOriginals();       // remember your monitor settings (Jamulus Mode / Leader mode)
     void restoreJamOriginals();    // put back everything remembered
     void applyLeaderMode (bool force, String * summary);
+    void applyLeaderModeEarlier (bool force, String * summary);   // the TW109 way (see above)
     bool mLeadActive = false;
     String mLeadName;
     LeadStatus mLeadStatus;
