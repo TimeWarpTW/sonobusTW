@@ -75,6 +75,14 @@ if (TW_DIRTY)
     set(TW_COMMIT "${TW_COMMIT}+changes")
 endif()
 set(TW_VERSION_STRING "${PROJECT_VERSION}-TW${TW_BUILD_NUMBER}")
+# ---- SonobusTW copy locked to one Mac ----
+# cmake -DTW_LOCK_UUID=<that Mac's Hardware UUID> makes a SonobusTW that only opens on that Mac
+# (package-mine.sh). Same app name and settings as the normal SonobusTW. Normal builds don't set it.
+if (TW_LOCK_UUID)
+    set(TW_VERSION_STRING "${TW_VERSION_STRING}-L")
+    add_compile_definitions(TW_LOCK_UUID_STR="${TW_LOCK_UUID}")
+    message(STATUS "SonobusTW locked to Mac ${TW_LOCK_UUID}")
+endif()
 configure_file(Source/TWVersion.h.in ${CMAKE_BINARY_DIR}/generated/TWVersion.h)
 file(WRITE ${CMAKE_BINARY_DIR}/tw-version-string.txt "${TW_VERSION_STRING}")   # for build-windows.bat
 message(STATUS "SonobusTW version: ${TW_VERSION_STRING} (${TW_COMMIT})")

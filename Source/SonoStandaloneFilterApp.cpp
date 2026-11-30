@@ -79,6 +79,32 @@ namespace juce
 // because stdout redirected by "open --stdout" may only show up much later
 static String gTwTestLogPath;
 
+#ifdef TW_LOCK_UUID_STR
+//==============================================================================
+// SonobusTW locked to one Mac (cmake -DTW_LOCK_UUID=...): it only opens on the Mac whose
+// Hardware UUID it was built for. Anywhere else it says so and closes.
+namespace TwLock
+{
+    // the Mac's Hardware UUID (JUCE reads it from IOKit, without the dashes)
+    inline String thisMacUuid() { return SystemStats::getUniqueDeviceID(); }
+    inline bool rightMac()
+    {
+        const String mine = thisMacUuid();
+        return mine.isNotEmpty() && mine.equalsIgnoreCase(String(TW_LOCK_UUID_STR).removeCharacters("-"));
+    }
+    inline void showWrongMacAndQuit()
+    {
+        AlertWindow::showAsync(MessageBoxOptions()
+                                   .withIconType(MessageBoxIconType::WarningIcon)
+                                   .withTitle(TRANS("SonobusTW can't open here"))
+                                   .withMessage(TRANS("This copy of SonobusTW was made for one particular computer and only works on that computer."))
+                                   .withButton(TRANS("Quit")),
+                               [] (int) { JUCEApplication::quit(); });
+        Timer::callAfterDelay(60000, [] { JUCEApplication::quit(); });
+    }
+}
+#endif
+
 class SonobusStandaloneFilterApp  : public JUCEApplication, public Timer
 {
 public:
@@ -657,6 +683,13 @@ public:
             return;
         };
 
+#ifdef TW_LOCK_UUID_STR
+        // made for another Mac: say so and close (no window)
+        if (!TwLock::rightMac()) {
+            TwLock::showWrongMacAndQuit();
+            return;
+        }
+#endif
 
         if (!doHeadless) {
             mainWindow.reset (createWindow());
