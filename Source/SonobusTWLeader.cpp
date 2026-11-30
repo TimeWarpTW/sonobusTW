@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
 // SonobusTW "Leader" mode: stand right next to the person you pick (the leader).
 // TEST (TW110): applyLeaderMode does simple Send Delay matching (see there). The notes below
-// describe the earlier way (TW109), still used when "Use the earlier way" is ticked
+// describe the earlier way (TW109), still used when "Estimate time to leader" is ticked
 // (applyLeaderModeEarlier, at the end of this file).
 //
 // Times are measured from someone playing to someone hearing it (ms).
@@ -346,7 +346,7 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
     if (summary) summary->clear();
 }
 
-// The earlier way (TW109), used when "Use the earlier way" is ticked: see the notes at the top of this file.
+// The earlier way (TW109), used when "Estimate time to leader" is ticked: see the notes at the top of this file.
 // Same as TW109, except that visitors (brief room checks) and people you Reset (manual) are left out.
 void SonobusAudioProcessor::applyLeaderModeEarlier (bool force, String * summary)
 {

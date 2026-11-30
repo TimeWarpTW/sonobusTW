@@ -222,8 +222,8 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   regular numbers and makes them "manual": Follow the Leader won't change
   them any more, only you do; "Auto" hands them back. Stop following
   puts everyone back. (The description below is the earlier way, TW109.)
-  Tick "Use the earlier way (estimate everyone's time to the leader)" in
-  the pop-up to go back to the earlier way described below (TW113): the
+  Tick "Estimate time to leader" in the pop-up to go back to the
+  earlier way described below (TW113): the
   slider and the Guess tick box come back, and your listening buffers are
   padded again. Ticking or unticking while following starts over from
   your settings before following. Your choice is remembered.

@@ -331,7 +331,7 @@ namespace {
             matchAllToggle.onClick = [this] { proc.setLeaderMatchAll(matchAllToggle.getToggleState()); refresh(); };
             addChildComponent(matchAllToggle);
 
-            earlierToggle.setButtonText(TRANS("Use the earlier way (estimate everyone's time to the leader)"));
+            earlierToggle.setButtonText(TRANS("Estimate time to leader"));
             earlierToggle.setTooltip(TRANS("Off: matching your own times - everyone up to 15% slower than the leader hears you at the same moment (Send Delay only). "
                                            "On: the earlier way (TW109) - SonobusTW estimates how long the leader's sound takes to reach each person and sets Send Delay so they hear you "
                                            "when they hear the leader, and pads your listening buffers so you hear them the way the leader does. "
@@ -680,7 +680,7 @@ namespace {
         TextButton stopButton, detailsButton, clearAdjButton;
         ToggleButton guessToggle;
         ToggleButton matchAllToggle;
-        ToggleButton earlierToggle;   // "Use the earlier way" (TW109 method)
+        ToggleButton earlierToggle;   // "Estimate time to leader" (TW109 method)
         Label details;
         bool showDetails = false;
         OwnedArray<TextButton> peopleButtons;

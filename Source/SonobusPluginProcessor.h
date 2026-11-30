@@ -462,7 +462,7 @@ public:
     // "Match everyone": no 15% limit - everyone (except manual people) hears you at the same time
     void setLeaderMatchAll (bool yes);
     bool getLeaderMatchAll() const { return (bool) mState.state.getProperty("twLeadMatchAll", false); }
-    // "Use the earlier way (estimate everyone's time to the leader)": the TW109 method - Send Delay
+    // "Estimate time to leader": the TW109 method - Send Delay
     // from each person's time to the leader (shared by SonobusTW users, or guessed), plus listening
     // buffers padded. Off = the simple matching (TW110+). Switching while following starts over.
     void setLeaderEarlierMethod (bool yes);
