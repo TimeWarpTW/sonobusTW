@@ -305,7 +305,7 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   away for everyone. "Open song log" shows a file with every song
   called (date, time, who, room). Seeing the card needs SonobusTW TW95
   or newer.
-  Link (optional): paste a link to the chords, e.g. an Ultimate Guitar
+  Link (optional): paste a link to chords or charts, e.g. an Ultimate Guitar
   chart. The card gets an "Open chords" button (opens it in your web
   browser), and the link is at the end of the chat line - clickable on
   regular SonoBus too. You can paste only the link and leave the title

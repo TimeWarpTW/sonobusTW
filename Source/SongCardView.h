@@ -178,7 +178,7 @@ public:
         keyEdit.setInputRestrictions(20);
         titleEdit.setInputRestrictions(120);
         notesEdit.setInputRestrictions(200);
-        setupEditor(linkEdit, TRANS("Link to the chords (optional)"));
+        setupEditor(linkEdit, TRANS("Link to Chords or Charts (Optional)"));
         linkEdit.setInputRestrictions(300);
         findButton.onClick = [this] {
             const String t = titleEdit.getText().trim();
