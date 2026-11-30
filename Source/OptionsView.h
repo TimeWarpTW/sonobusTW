@@ -77,6 +77,7 @@ public:
     std::function<void()> updateKeybindings; // = []() { return 0; };
     std::function<bool(const String &)> setupLocalisation; // = []() { return 0; };
     std::function<void()> saveSettingsIfNeeded; // = []() { return 0; };
+    std::function<void()> copySetupFromSonoBus;   // SonobusTW: "Copy setup from SonoBus..." button
 
 
 protected:
@@ -125,6 +126,8 @@ protected:
     std::unique_ptr<ToggleButton> mOptionsUseSpecificUdpPortButton;
     std::unique_ptr<TextEditor>  mOptionsUdpPortEditor;
     std::unique_ptr<Label> mVersionLabel;
+    std::unique_ptr<TextButton> mCopySonoBusSetupButton;   // SonobusTW
+    FlexBox optionsCopySetupBox;
     std::unique_ptr<ToggleButton> mOptionsChangeAllFormatButton;
 
     std::unique_ptr<ToggleButton> mOptionsHearLatencyButton;

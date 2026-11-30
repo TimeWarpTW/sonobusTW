@@ -3237,6 +3237,39 @@ void SonobusAudioProcessorEditor::showLoadSettingsPreset()
     }, nullptr);
 }
 
+void SonobusAudioProcessorEditor::copySetupFromSonoBus()
+{
+    // the regular SonoBus settings file, next to SonobusTW's (same place SonoBus keeps it)
+    PropertiesFile::Options opts;
+    opts.applicationName     = "SonoBus";
+    opts.filenameSuffix      = ".settings";
+    opts.osxLibrarySubFolder = "Application Support/SonoBus";
+   #if JUCE_LINUX
+    opts.folderName          = "~/.config/sonobus";
+   #else
+    opts.folderName          = "";
+   #endif
+    const File regular = opts.getDefaultFile();
+    if (!regular.existsAsFile()) {
+        AlertWindow::showMessageBoxAsync(AlertWindow::InfoIcon, TRANS("No SonoBus setup found"),
+                                         TRANS("The regular SonoBus doesn't seem to have been used on this computer, so there is no setup to copy. Pick your input and output in Settings > Audio instead."));
+        return;
+    }
+    SafePointer<SonobusAudioProcessorEditor> safeThis (this);
+    AlertWindow::showOkCancelBox(AlertWindow::QuestionIcon, TRANS("Copy setup from SonoBus?"),
+                                 TRANS("SonobusTW will use the setup from the regular SonoBus on this computer: audio devices, inputs and effects, your name, recent groups and default settings.\n\n"
+                                       "This replaces your current SonobusTW setup, and SonobusTW's own extras (Follow the Leader, Room limit and so on) go back to their defaults. Regular SonoBus isn't changed."),
+                                 TRANS("Copy"), TRANS("Cancel"), nullptr,
+                                 ModalCallbackFunction::create([safeThis, regular] (int result) {
+        if (result == 0 || safeThis == nullptr) return;
+        if (safeThis->loadSettingsFromFile(regular)) {
+            if (safeThis->saveSettingsIfNeeded) safeThis->saveSettingsIfNeeded();
+            AlertWindow::showMessageBoxAsync(AlertWindow::InfoIcon, TRANS("Setup copied"),
+                                             TRANS("SonobusTW now uses your SonoBus setup. If you still hear nothing, check Settings > Audio, and that SonobusTW is allowed in System Settings > Privacy & Security > Microphone."));
+        }
+    }));
+}
+
 bool SonobusAudioProcessorEditor::loadSettingsFromFile(const File & file)
 {
     if (!getAudioDeviceManager || !getAudioDeviceManager()) return false;
@@ -4649,6 +4682,7 @@ void SonobusAudioProcessorEditor::showSettings(bool flag)
             mOptionsView->setupLocalisation = [this](const String & lang) {  return setupLocalisation(lang);  };
             mOptionsView->saveSettingsIfNeeded = [this]() {  if (saveSettingsIfNeeded) saveSettingsIfNeeded();  };
             mOptionsView->updateKeybindings = [this]() {  updateUseKeybindings();  };
+            mOptionsView->copySetupFromSonoBus = [this]() {  copySetupFromSonoBus();  };
 
             mOptionsView->addComponentListener(this);
             firsttime = true;

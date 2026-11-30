@@ -359,6 +359,13 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     configLabel(mVersionLabel.get(), true);
     mVersionLabel->setJustificationType(Justification::centredRight);
 
+    // SonobusTW: copy the setup (audio devices, inputs, name, ...) from regular SonoBus
+    mCopySonoBusSetupButton = std::make_unique<TextButton>("copysbsetup");
+    mCopySonoBusSetupButton->setButtonText(TRANS("Copy setup from SonoBus..."));
+    mCopySonoBusSetupButton->setTooltip(TRANS("Use the setup from the regular SonoBus on this computer: audio devices, inputs and effects, your name, recent groups and default settings. Regular SonoBus isn't changed. You'll be asked first."));
+    mCopySonoBusSetupButton->setLookAndFeel(&smallLNF);
+    mCopySonoBusSetupButton->addListener(this);
+
     addAndMakeVisible(mSettingsTab.get());
 
     mOptionsComponent->addAndMakeVisible(mOptionsAutosizeStaticLabel.get());
@@ -376,6 +383,7 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsComponent->addAndMakeVisible(mOptionsDefaultLevelSliderLabel.get());
     mOptionsComponent->addAndMakeVisible(mOptionsChangeAllFormatButton.get());
     mOptionsComponent->addAndMakeVisible(mVersionLabel.get());
+    if (JUCEApplicationBase::isStandaloneApp()) mOptionsComponent->addAndMakeVisible(mCopySonoBusSetupButton.get());
     mOptionsComponent->addAndMakeVisible(mOptionsLanguageChoice.get());
     mOptionsComponent->addAndMakeVisible(mOptionsUnivFontButton.get());
     mOptionsComponent->addAndMakeVisible(mOptionsLanguageLabel.get());
@@ -817,6 +825,15 @@ void OptionsView::updateLayout()
     optionsBox.items.add(FlexItem(4, 6));
     optionsBox.items.add(FlexItem(100, 15, *mVersionLabel).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(4, 4));
+    if (JUCEApplicationBase::isStandaloneApp()) {
+        optionsCopySetupBox.items.clear();
+        optionsCopySetupBox.flexDirection = FlexBox::Direction::row;
+        optionsCopySetupBox.items.add(FlexItem(10, 12).withFlex(0));
+        optionsCopySetupBox.items.add(FlexItem(220, minitemheight, *mCopySonoBusSetupButton).withMargin(0).withFlex(0));
+        optionsCopySetupBox.items.add(FlexItem(10, 12).withFlex(1));
+        optionsBox.items.add(FlexItem(100, minitemheight, optionsCopySetupBox).withMargin(2).withFlex(0));
+        optionsBox.items.add(FlexItem(4, 4));
+    }
     optionsBox.items.add(FlexItem(100, minitemheight, optionsLanguageBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(4, 4));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsSendQualBox).withMargin(2).withFlex(0));
@@ -1052,6 +1069,10 @@ void OptionsView::changeUdpPort(int port)
 
 void OptionsView::buttonClicked (Button* buttonThatWasClicked)
 {
+    if (buttonThatWasClicked == mCopySonoBusSetupButton.get()) {
+        if (copySetupFromSonoBus) copySetupFromSonoBus();
+        return;
+    }
     if (buttonThatWasClicked == mRecLocationButton.get()) {
         // browse folder chooser
         SafePointer<OptionsView> safeThis (this);

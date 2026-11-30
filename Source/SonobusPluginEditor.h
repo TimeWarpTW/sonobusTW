@@ -186,6 +186,7 @@ public:
 
 
     bool loadSettingsFromFile(const File & file);
+    void copySetupFromSonoBus();   // SonobusTW: Settings > Options button
     bool saveSettingsToFile(const File & file);
 
     bool setupLocalisation(const String & overrideLang = {});

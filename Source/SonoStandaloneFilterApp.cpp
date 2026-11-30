@@ -104,6 +104,19 @@ public:
        #endif
 
         appProperties.setStorageParameters (options);
+        // SonobusTW: on the very first start (no SonobusTW settings yet), start from the regular
+        // SonoBus setup on this computer (audio devices, inputs, name, ...), if there is one.
+        // SonoBus's own file is only read, never changed.
+        if (!twTestCopy) {
+            const File mine = appProperties.getStorageParameters().getDefaultFile();
+            auto sbOpts = options;
+            sbOpts.applicationName = "SonoBus";
+            const File regular = sbOpts.getDefaultFile();
+            if (!mine.existsAsFile() && regular.existsAsFile()) {
+                mine.getParentDirectory().createDirectory();
+                regular.copyFileTo(mine);
+            }
+        }
         if (twTestCopy) {
             options.applicationName = getApplicationName();
             const File real = options.getDefaultFile();
