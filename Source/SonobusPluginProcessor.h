@@ -523,7 +523,7 @@ public:
     void updateSongShare();                    // every 2 s (from the editor)
     int getSongChangeCount() const { return mSongChanges.load(); }
     void setSongCardShown (bool yes) { mState.state.setProperty("twSongCard", yes, nullptr); }   // the Song button: card on / off
-    bool getSongCardShown() const { return (bool) mState.state.getProperty("twSongCard", true); }
+    bool getSongCardShown() const { return (bool) mState.state.getProperty("twSongCard", false); }   // closed until you open it
     // Jazz (Real Book): charts from realbook.site, in your key (0 = C, 1 = Bb, 2 = Eb, 3 = bass clef)
     void setSongJazz (bool yes) { mState.state.setProperty("twJazz", yes, nullptr); }
     bool getSongJazz() const { return (bool) mState.state.getProperty("twJazz", false); }
