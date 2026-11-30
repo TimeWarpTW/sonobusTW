@@ -905,7 +905,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mLeaderButton->onClick = [this]() { showLeaderPanel(); };
 
     mSongButton = std::make_unique<TextButton>("song");
-    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Song"));
+    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Chart"));
     mSongButton->setTitle(TRANS("Now Playing"));
     mSongButton->setLookAndFeel(&smallLNF);
     mSongButton->setTooltip(TRANS("Now Playing: show or hide the song card (the song being played, with its key / tempo and chords). Click the card to call a song - everyone in the room sees it."));
@@ -3578,7 +3578,7 @@ void SonobusAudioProcessorEditor::updateSongBanner()
     mSongShownChange = ch;
     mSongBanner->setCard(c);
     mSongButton->setToggleState(show, dontSendNotification);
-    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Song") + (mSongUnseen ? String(CharPointer_UTF8(" \xe2\x97\x8f")) : String()));
+    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Chart") + (mSongUnseen ? String(CharPointer_UTF8(" \xe2\x97\x8f")) : String()));
     if (mSongUnseen) mSongButton->setColour(TextButton::textColourOffId, Colour(0xffe8a33d));
     else mSongButton->removeColour(TextButton::textColourOffId);
     if (show != mSongBannerShown) {
