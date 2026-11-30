@@ -22,7 +22,7 @@ SonobusTW is a modified SonoBus (based on 1.7.2) with:
   big rooms.
 - Room limit (Connect screen: the "No limit" box next to the group name
   on PRIVATE GROUP, and next to Create Group on PUBLIC GROUPS): a limit
-  of 2-16 people for a room you create. The SonoBus server itself has
+  of 1-15 players for a room you create (TW115). The SonoBus server itself has
   no room size limit, so this is a "soft" limit kept by SonobusTW:
   - It's used when you're the first one in the room (nobody else there
     3 seconds after you join). Other SonobusTW users in the room follow

@@ -516,14 +516,15 @@ void ConnectView::configEditor(TextEditor *editor, bool passwd)
 
 void ConnectView::setupRoomLimitBox (ComboBox & box)
 {
+    // item id = number of players + 1 (1 = No limit), so the list reads No limit, 1 player ... 15 players
     box.addItem(TRANS("No limit"), 1);
-    for (int n = 2; n <= 16; ++n) box.addItem(TRANS("Limit ") + String(n), n);
+    for (int n = 1; n <= 15; ++n) box.addItem(String(n) + (n == 1 ? TRANS(" player") : TRANS(" players")), n + 1);
     const int cur = processor.getRoomLimitSetting();
-    box.setSelectedId(cur >= 2 ? jmin(cur, 16) : 1, dontSendNotification);
+    box.setSelectedId(cur >= 1 ? jmin(cur, 15) + 1 : 1, dontSendNotification);
     box.setTooltip(TRANS("Room limit for a room you create (you're the first one in it), off (No limit) unless you pick one. SonobusTW connects the first people who join; anyone after that waits in line, in order of arrival, with their sound off until a space opens - kept small to help keep the delay low and the connections steady. Their own SonobusTW tells them their place in line. It works only when everyone in the room uses SonobusTW: if someone joins on regular SonoBus (or an older SonobusTW), the limit is turned off for good in that room and everyone is told why."));
     box.onChange = [this, &box] {
         const int id = box.getSelectedId();
-        processor.setRoomLimitSetting(id >= 2 ? id : 0);
+        processor.setRoomLimitSetting(id >= 2 ? id - 1 : 0);
         for (auto * other : { mServerRoomLimitBox.get(), mPublicRoomLimitBox.get() })
             if (other && other != &box) other->setSelectedId(id, dontSendNotification);
         updateRoomLimitWarnings();
@@ -562,7 +563,7 @@ void ConnectView::layoutPublicSplit()
 
 void ConnectView::updateRoomLimitWarnings()
 {
-    const bool on = processor.getRoomLimitSetting() >= 2;
+    const bool on = processor.getRoomLimitSetting() >= 1;
     for (auto * l : { mServerRoomLimitWarn.get(), mPublicRoomLimitWarn.get() }) {
         if (!l) continue;
         l->setText(on ? TRANS("Room limit works only when everyone in the room uses SonobusTW.") : String(), dontSendNotification);
