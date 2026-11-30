@@ -520,13 +520,17 @@ void ConnectView::setupRoomLimitBox (ComboBox & box)
     box.addItem(TRANS("No limit"), 1);
     for (int n = 1; n <= 15; ++n) box.addItem(String(n) + (n == 1 ? TRANS(" player") : TRANS(" players")), n + 1);
     const int cur = processor.getRoomLimitSetting();
-    box.setSelectedId(cur >= 1 ? jmin(cur, 15) + 1 : 1, dontSendNotification);
+    // with no limit the box shows "Size of Room" (the list still starts with No limit)
+    box.setTextWhenNothingSelected(TRANS("Size of Room"));
+    box.setSelectedId(cur >= 1 ? jmin(cur, 15) + 1 : 0, dontSendNotification);
     box.setTooltip(TRANS("Room limit for a room you create (you're the first one in it), off (No limit) unless you pick one. SonobusTW connects the first people who join; anyone after that waits in line, in order of arrival, with their sound off until a space opens - kept small to help keep the delay low and the connections steady. Their own SonobusTW tells them their place in line. It works only when everyone in the room uses SonobusTW: if someone joins on regular SonoBus (or an older SonobusTW), the limit is turned off for good in that room and everyone is told why."));
     box.onChange = [this, &box] {
         const int id = box.getSelectedId();
+        if (id == 0) return;   // back to showing "Size of Room"
         processor.setRoomLimitSetting(id >= 2 ? id - 1 : 0);
-        for (auto * other : { mServerRoomLimitBox.get(), mPublicRoomLimitBox.get() })
-            if (other && other != &box) other->setSelectedId(id, dontSendNotification);
+        const int shown = id >= 2 ? id : 0;   // No limit -> "Size of Room"
+        for (auto * b : { mServerRoomLimitBox.get(), mPublicRoomLimitBox.get() })
+            if (b && b->getSelectedId() != shown) b->setSelectedId(shown, dontSendNotification);
         updateRoomLimitWarnings();
     };
 }
