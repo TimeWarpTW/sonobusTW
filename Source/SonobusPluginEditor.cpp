@@ -667,6 +667,40 @@ namespace {
     };
 }
 
+// SonobusTW (TW133): a theme's colour flag, shown under the Connect button (Canadian theme only)
+struct TwThemeFlag : public Component
+{
+    TwThemeFlag() { setInterceptsMouseClicks(false, false); }
+    void refresh()
+    {
+        const String svg = TwTheme::flagSvg();
+        if (svg != mSvg) {
+            mSvg = svg;
+            mFlag.reset();
+            if (svg.isNotEmpty()) if (auto xml = XmlDocument::parse(svg)) mFlag = Drawable::createFromSVG(*xml);
+        }
+        setVisible(mFlag != nullptr);
+        repaint();
+    }
+    bool hasFlag() const { return mFlag != nullptr; }
+    void paint (Graphics & g) override
+    {
+        if (!mFlag) return;
+        // 4:3 like the artwork, as tall as the row, centred
+        const float h = (float) getHeight() - 2.0f, w = h * 4.0f / 3.0f;
+        auto r = Rectangle<float>(w, h).withCentre(getLocalBounds().toFloat().getCentre());
+        {
+            Graphics::ScopedSaveState ss(g);
+            g.reduceClipRegion(r.toNearestInt());
+            mFlag->drawWithin(g, r, RectanglePlacement::stretchToFit, 1.0f);
+        }
+        g.setColour(Colour(0x55000000));
+        g.drawRect(r, 1.0f);   // a thin edge, so the white shows on the white theme
+    }
+    String mSvg;
+    std::unique_ptr<Drawable> mFlag;
+};
+
 SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor& p)
     : AudioProcessorEditor (&p), processor (p),  sonoLookAndFeel(p.getUseUniversalFont()), sonoSliderLNF(13), smallLNF(14), teensyLNF(11), panSliderLNF(12)
 {
@@ -1736,6 +1770,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mTopLevelContainer->addAndMakeVisible(mPatchbayButton.get());
     mTopLevelContainer->addAndMakeVisible (mSettingsButton.get());
     mTopLevelContainer->addAndMakeVisible(mConnectButton.get());
+    mThemeFlag = std::make_unique<TwThemeFlag>();
+    mTopLevelContainer->addChildComponent(mThemeFlag.get());
+    static_cast<TwThemeFlag*>(mThemeFlag.get())->refresh();
     mTopLevelContainer->addChildComponent(mAltConnectButton.get());
     mTopLevelContainer->addChildComponent(mVideoButton.get());
     mTopLevelContainer->addAndMakeVisible(mMainStatusLabel.get());
@@ -5770,6 +5807,7 @@ void SonobusAudioProcessorEditor::applyTheme()
     SonoLookAndFeel::applyThemeToAll();
     if (mTitleLabel) mTitleLabel->setColour(Label::textColourId, TwTheme::title());
     TwTheme::applyRegistered();
+    if (mThemeFlag) { static_cast<TwThemeFlag*>(mThemeFlag.get())->refresh(); updateLayout(); resized(); }
     auto & desk = Desktop::getInstance();
     for (int i = 0; i < desk.getNumComponents(); ++i)
         if (auto * c = desk.getComponent(i)) { TwTheme::applyBgTree(c); c->sendLookAndFeelChange(); c->repaint(); }
@@ -6203,6 +6241,12 @@ void SonobusAudioProcessorEditor::updateLayout()
     connectBox.flexDirection = FlexBox::Direction::column;
     connectBox.items.add(FlexItem(4, 2));
     connectBox.items.add(FlexItem(minButtonWidth, minitemheight, titleBox).withMargin(0).withFlex(1));
+    // SonobusTW: the theme's flag row under the Connect button (Canadian theme only)
+    const int flagRowH = (mThemeFlag && static_cast<TwThemeFlag*>(mThemeFlag.get())->hasFlag()) ? 22 : 0;
+    if (flagRowH > 0) {
+        connectBox.items.add(FlexItem(4, 3));
+        connectBox.items.add(FlexItem(minButtonWidth, flagRowH, *mThemeFlag).withMargin(0).withFlex(0));
+    }
     connectBox.items.add(FlexItem(4, 4));
     connectBox.items.add(FlexItem(minButtonWidth, minitemheight, mainGroupLayoutBox).withMargin(0).withFlex(1));
     connectBox.items.add(FlexItem(4, 2));
@@ -6229,12 +6273,12 @@ void SonobusAudioProcessorEditor::updateLayout()
 
     
     middleBox.items.clear();
-    int midboxminheight =  minitemheight * 2 + 8 ; //(knobitemheight + 4);
+    int midboxminheight =  minitemheight * 2 + 8 + (flagRowH > 0 ? flagRowH + 3 : 0); //(knobitemheight + 4);
     int midboxminwidth = 296;
     
     if (isNarrow) {
         middleBox.flexDirection = FlexBox::Direction::column;
-        middleBox.items.add(FlexItem(150, minitemheight*2 + 8, connectBox).withMargin(2).withFlex(0));
+        middleBox.items.add(FlexItem(150, minitemheight*2 + 8 + (flagRowH > 0 ? flagRowH + 3 : 0), connectBox).withMargin(2).withFlex(0));
         middleBox.items.add(FlexItem(5, 2));
         middleBox.items.add(FlexItem(100, minitemheight + minitemheight + 6, paramsBox).withMargin(2).withFlex(0));
         middleBox.items.add(FlexItem(6, 2));
@@ -6249,7 +6293,7 @@ void SonobusAudioProcessorEditor::updateLayout()
 
     } else {
         middleBox.flexDirection = FlexBox::Direction::row;        
-        middleBox.items.add(FlexItem(280, minitemheight*2+8 , connectBox).withMargin(2).withFlex(1.5).withMaxWidth(470));
+        middleBox.items.add(FlexItem(280, minitemheight*2+8 + (flagRowH > 0 ? flagRowH + 3 : 0), connectBox).withMargin(2).withFlex(1.5).withMaxWidth(470));
         middleBox.items.add(FlexItem(1, 1).withMaxWidth(3).withFlex(0.5));
         middleBox.items.add(FlexItem(minKnobWidth*4 + inmeterwidth*2, minitemheight + minitemheight, paramsBox).withMargin(2).withFlex(4));
 

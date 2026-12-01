@@ -290,6 +290,7 @@ private:
     
 
     std::unique_ptr<SonoTextButton> mConnectButton;
+    std::unique_ptr<Component> mThemeFlag;   // SonobusTW: theme flag under Connect (TW133)
     std::unique_ptr<SonoDrawableButton> mAltConnectButton;
     std::unique_ptr<SonoDrawableButton> mVideoButton;
 
