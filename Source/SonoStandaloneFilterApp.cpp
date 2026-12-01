@@ -952,6 +952,8 @@ public:
                         }
                         std::cout << "CHART card at start: " << (sonoproc->getSongCardShown() ? "open" : "closed") << std::endl;
                         if (testSongSites.isNotEmpty()) {
+                            for (auto n : { "lounge", "Lounge", "LOUNGE", "The Lounge", "the lounge", "THE LOUNGE", " The Lounge ", "Lounge 2", "Rick's Lounge", "thelounge", "jam", "" })
+                                std::cout << "SITES name \"" << n << "\": " << (isLoungeSession(n) ? "Lounge Songs works" : "greyed out") << std::endl;
                             auto * proc = sonoproc;
                             const File dir(testSongSites.upToFirstOccurrenceOf("|", false, false));
                             const String theme = testSongSites.fromFirstOccurrenceOf("|", false, false);
@@ -970,13 +972,19 @@ public:
                                     ed->twTestShowSongPanel();
                                 }
                             });
+                            Timer::callAfterDelay(6400, [proc] { std::cout << "SITES session: \"" << proc->getCurrentJoinedGroup() << "\"" << std::endl; });
                             Timer::callAfterDelay(6500, [dir, snap] {
                                 auto & desk = Desktop::getInstance();
                                 for (int i = desk.getNumComponents(); --i >= 0;)
                                     if (auto * cb = dynamic_cast<CallOutBox*>(desk.getComponent(i))) {
                                         snap(cb, dir.getChildFile("song-window.png"));
                                         for (auto * ch : cb->getChildren())
-                                            if (auto * sp = dynamic_cast<SongPanel*>(ch)) { sp->twTestShowSitesMenu(); std::cout << "SITES menu opened" << std::endl; }
+                                            if (auto * sp = dynamic_cast<SongPanel*>(ch)) {
+                                                sp->twTestShowSitesMenu();
+                                                std::cout << "SITES menu opened" << std::endl;
+                                                for (auto & site : songSites())
+                                                    std::cout << "SITES " << site.first << ": " << (sp->siteAllowed(site.first) ? "works" : "greyed out") << std::endl;
+                                            }
                                         break;
                                     }
                             });
@@ -984,7 +992,6 @@ public:
                                 auto & desk = Desktop::getInstance();
                                 snap(desk.getComponent(desk.getNumComponents() - 1), dir.getChildFile("sites-menu.png"));
                                 std::cout << "SITES top window: " << desk.getComponent(desk.getNumComponents() - 1)->getName() << std::endl;
-                                for (auto & site : songSites()) std::cout << "SITES item: " << site.first << " -> " << site.second << std::endl;
                                 PopupMenu::dismissAllActiveMenus();
                             });
                             Timer::callAfterDelay(9500, [] { JUCEApplication::quit(); });

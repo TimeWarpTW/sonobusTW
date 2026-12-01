@@ -170,6 +170,13 @@ public:
 };
 
 // the sites in the arrow's menu (name, web page)
+// Sonobus Lounge Songs only works in a session called "Lounge" or "The Lounge" (any capitals) (TW135)
+inline bool isLoungeSession (const String & group)
+{
+    const String g = group.trim();
+    return g.equalsIgnoreCase("lounge") || g.equalsIgnoreCase("the lounge");
+}
+
 inline const std::vector<std::pair<String, String>> & songSites()
 {
     static const std::vector<std::pair<String, String>> sites {
@@ -341,11 +348,22 @@ public:
     {
         PopupMenu m;
         int id = 1;
-        for (auto & site : songSites()) m.addItem(id++, site.first);
+        for (auto & site : songSites()) {
+            if (siteAllowed(site.first)) m.addItem(id, site.first);
+            else m.addItem(id, site.first + TRANS(" (only in the Lounge)"), false);
+            ++id;
+        }
+        SafePointer<SongPanel> safeThis(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&sitesArrow).withMinimumWidth(180),
-                        [] (int r) {
-                            if (r > 0 && r <= (int) songSites().size()) URL(songSites()[(size_t) r - 1].second).launchInDefaultBrowser();
+                        [safeThis] (int r) {
+                            if (safeThis == nullptr || r <= 0 || r > (int) songSites().size()) return;
+                            const auto & site = songSites()[(size_t) r - 1];
+                            if (safeThis->siteAllowed(site.first)) URL(site.second).launchInDefaultBrowser();
                         });
+    }
+    bool siteAllowed (const String & name) const
+    {
+        return name != "Sonobus Lounge Songs" || isLoungeSession(proc.getCurrentJoinedGroup());
     }
     void twTestShowSitesMenu() { showSitesMenu(); }   // test copies
 
