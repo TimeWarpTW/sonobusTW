@@ -133,14 +133,27 @@ public:
         // SonobusTW: on the very first start (no SonobusTW settings yet), start from the regular
         // SonoBus setup on this computer (audio devices, inputs, name, ...), if there is one.
         // SonoBus's own file is only read, never changed.
-        if (!twTestCopy) {
-            const File mine = appProperties.getStorageParameters().getDefaultFile();
-            auto sbOpts = options;
-            sbOpts.applicationName = "SonoBus";
-            const File regular = sbOpts.getDefaultFile();
-            if (!mine.existsAsFile() && regular.existsAsFile()) {
-                mine.getParentDirectory().createDirectory();
-                regular.copyFileTo(mine);
+        auto copyIfFirstStart = [] (const File & mine, const File & regular) {
+            if (mine.existsAsFile() || !regular.existsAsFile()) return false;
+            mine.getParentDirectory().createDirectory();
+            return regular.copyFileTo(mine);
+        };
+        auto sbOpts = options;
+        sbOpts.applicationName = "SonoBus";
+        if (!twTestCopy) copyIfFirstStart(appProperties.getStorageParameters().getDefaultFile(), sbOpts.getDefaultFile());
+        // test: --test-first-start <folder> runs the same copy on <folder>/SonobusTW.settings from
+        // <folder>/SonoBus.settings, writes <folder>/result.txt and quits
+        {
+            const auto params = getCommandLineParameterArray();
+            const int at = params.indexOf("--test-first-start");
+            if (at >= 0 && at + 1 < params.size()) {
+                const File dir (params[at + 1]);
+                const bool copied = copyIfFirstStart(dir.getChildFile("SonobusTW.settings"), dir.getChildFile("SonoBus.settings"));
+                const bool again = copyIfFirstStart(dir.getChildFile("SonobusTW.settings"), dir.getChildFile("SonoBus.settings"));
+                dir.getChildFile("result.txt").replaceWithText(String("first copy: ") + (copied ? "yes" : "no") + "\nsecond time (already there): " + (again ? "copied again" : "left alone")
+                                                               + "\nregular SonoBus settings normally read from: " + sbOpts.getDefaultFile().getFullPathName()
+                                                               + "\nSonobusTW settings normally: " + options.getDefaultFile().getFullPathName().replace("-test.settings", ".settings") + "\n");
+                twTestFirstStartQuit = true;
             }
         }
         if (twTestCopy) {
@@ -185,6 +198,7 @@ public:
     bool testJamStay = false; // SonobusTW test option --test-jam-stay (Jamulus Mode on after 15 s, stays on)
     String testJamChoose;     // SonobusTW test option --test-jam-choose custom:40 | person:<name> | auto
     float testJamVolunteer = 0.0f; // SonobusTW test option --test-jam-volunteer <ms>
+    bool twTestFirstStartQuit = false;   // --test-first-start: quit right away
     bool twTestCopy = false;  // SonobusTW: started with a test option (own settings file, no crash check)
     String testAudioDevice;   // SonobusTW test option --test-audio <device name> (one device for in + out)
     String testLead;          // SonobusTW test option --test-lead <name> [--test-lead-max <ms>] [--test-lead-cover]
@@ -192,6 +206,16 @@ public:
     bool testEar = false;     // --test-ear: Hear in sync on at 20 s, off at 45 s (log)
     String testLeadAdjust;    // --test-lead-adjust NAME:ms (change NAME's Send Delay by hand while following)
     bool testLeadCover = false;
+    // TW123 leader groups: --test-lead-est <pct> --test-lead-match <pct> --test-lead-both --test-lead-prefer est|match
+    float testLeadEst = -1.0f, testLeadMatch = -1.0f;
+    bool testLeadBoth = false;
+    String testLeadPrefer;
+    float testBufferMs = -1.0f;  // --test-buffer <ms>: this copy keeps a fixed listening buffer for everyone (makes it "slower" to reach)
+    bool testJamLat = false;     // --test-jam-lat: print Jamulus Mode's player latencies in the --test-jamulus dumps
+    int testRoomLimit = -1;      // --test-room-limit <n>: this copy's room limit setting (0 = no limit)
+    bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
+    struct TwRepeat : public Timer { std::function<void()> f; void timerCallback() override { if (f) f(); } };
+    std::unique_ptr<TwRepeat> twTestRepeat;
     String testCountry;       // SonobusTW test option --test-country <CC | none | hide> (not saved by test copies)
     String testInstruments;   // SonobusTW test option --test-inst <first>[,<second>] (not saved by test copies killed with TERM)
     bool doImmediateQuit = false;
@@ -608,6 +632,23 @@ public:
             testLeadMax = v.getFloatValue();
         }
         if (arglist.containsOption("--test-lead-cover")) testLeadCover = true;
+        {
+            auto optValue = [&arglist] (const String & opt) -> String {
+                if (!arglist.containsOption(opt)) return {};
+                const int idx = arglist.indexOfOption(opt);
+                String v = arglist.getValueForOption(opt).trim();
+                if (v.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) v = arglist[idx + 1].text.trim();
+                return v;
+            };
+            if (arglist.containsOption("--test-lead-est"))   testLeadEst = optValue("--test-lead-est").getFloatValue();
+            if (arglist.containsOption("--test-lead-match")) testLeadMatch = optValue("--test-lead-match").getFloatValue();
+            if (arglist.containsOption("--test-lead-both"))  testLeadBoth = true;
+            if (arglist.containsOption("--test-lead-prefer")) testLeadPrefer = optValue("--test-lead-prefer");
+            if (arglist.containsOption("--test-buffer"))     testBufferMs = optValue("--test-buffer").getFloatValue();
+            if (arglist.containsOption("--test-jam-lat"))    testJamLat = true;
+            if (arglist.containsOption("--test-room-limit")) testRoomLimit = optValue("--test-room-limit").getIntValue();
+            if (arglist.containsOption("--test-room-log"))   testRoomLog = true;
+        }
         if (arglist.containsOption("--test-ear")) testEar = true;
         if (arglist.containsOption("--test-lead-adjust")) {
             const int idx = arglist.indexOfOption("--test-lead-adjust");
@@ -677,6 +718,7 @@ public:
     {
 
         handleCommandLine();
+        if (twTestFirstStartQuit) { quit(); return; }
 
         if (doImmediateQuit) {
             quit();
@@ -792,6 +834,53 @@ public:
                             auto * proc = sonoproc;
                             const String lead = testLead;
                             if (testLeadMax >= 0.0f) proc->setLeaderExtraMaxMs(testLeadMax);
+                            proc->setLeaderEstPct(testLeadEst >= 0.0f ? testLeadEst : 0.0f);
+                            proc->setLeaderMatchPct(testLeadMatch >= 0.0f ? testLeadMatch : 0.0f);
+                            proc->setLeaderBothWays(testLeadBoth);
+                            proc->setLeaderPreferMatch(testLeadPrefer != "est");
+                            std::cout << "Leader settings: estimate " << proc->getLeaderEstPct() << "%, match " << proc->getLeaderMatchPct()
+                                      << "%, " << (proc->getLeaderBothWays() ? "faster or slower" : "slower only") << ", both fit -> "
+                                      << (proc->getLeaderPreferMatch() ? "match" : "estimate") << std::endl;
+                            // TW123 self-check: is everyone in the right group, hearing you at the right time?
+                            auto checkLead = [proc] (const char * when) {
+                                const auto st = proc->getLeaderStatus();
+                                if (!st.leaderHere) { std::cout << "CHECK [" << when << "] leader not here" << std::endl; return; }
+                                const float L = st.leaderBaseMs;
+                                int fails = 0;
+                                for (auto & p : st.people) {
+                                    if (p.manual) continue;
+                                    const float pct = L > 0.01f ? 100.0f * (p.youToThemMs - L) / L : 0.0f;
+                                    auto in = [&] (float lim, bool isMatch) {
+                                        if (isMatch && lim >= 99.95f) return true;
+                                        if (pct <= 0.0f) return st.bothWays ? (-pct <= lim + 1.0e-3f) : true;
+                                        return pct <= lim + 1.0e-3f;
+                                    };
+                                    const bool e = in(st.estPct, false), m = in(st.matchPct, true);
+                                    String want = p.isLeader ? "leader" : (e && m) ? (st.preferMatch ? "matched" : "estimated") : e ? "estimated" : m ? "matched" : "left alone";
+                                    const String got = p.isLeader ? "leader" : p.overLimit ? "left alone" : p.estimated ? "estimated" : "matched";
+                                    // an estimated player with no estimate becomes matched
+                                    if (want == "estimated" && got == "matched" && p.leaderToThemMs < 0.0f) want = "matched";
+                                    float wantHear = -1.0f;
+                                    if (got == "leader" || got == "matched") wantHear = st.targetMs;
+                                    else if (got == "estimated") wantHear = p.leaderToThemMs + st.targetMs;
+                                    const bool hearOk = wantHear < 0.0f || p.sendDelayMs <= 0.01f || std::abs(p.hearsYouMs - p.adjustMs - wantHear) <= 5.5f;
+                                    const bool ok = want == got && hearOk;
+                                    if (!ok) ++fails;
+                                    std::cout << "CHECK [" << when << "] " << (ok ? "PASS " : "FAIL ") << p.name << ": " << String(pct, 1) << "% -> " << got
+                                              << (want != got ? " (expected " + want + ")" : String()) << ", hears you " << String(p.hearsYouMs, 1)
+                                              << (wantHear >= 0.0f ? " (expected " + String(wantHear, 1) + ")" : String())
+                                              << ", send delay " << String(p.sendDelayMs, 1) << ", pad " << String(p.padMs, 1) << std::endl;
+                                }
+                                SonoAudio::DelayParams d; proc->getInputMonitorDelayParams(0, d);
+                                const double sr = proc->getSampleRate() > 0 ? proc->getSampleRate() : 48000.0;
+                                const float blk = (float) (1e3 * proc->getCurrSamplesPerBlock() / sr);
+                                const float wantMon = jmax(0.0f, st.selfMs - 2.0f * blk);
+                                const bool monOk = d.enabled && std::abs(d.delayTimeMs - wantMon) <= 5.5f;
+                                if (!monOk) ++fails;
+                                std::cout << "CHECK [" << when << "] " << (monOk ? "PASS " : "FAIL ") << "monitor delay " << String(d.delayTimeMs, 1)
+                                          << " (expected " << String(wantMon, 1) << "), leader hears you " << String(st.targetMs, 1) << ", you hear yourself " << String(st.selfMs, 1) << std::endl;
+                                std::cout << "CHECK [" << when << "] " << (fails == 0 ? "ALL PASS" : String(fails) + " FAILED") << std::endl;
+                            };
                             auto dumpLead = [proc](const char * when) {
                                 const auto st = proc->getLeaderStatus();
                                 SonoAudio::DelayParams d; proc->getInputMonitorDelayParams(0, d);
@@ -829,14 +918,48 @@ public:
                                 });
                                 Timer::callAfterDelay(45000, [proc, dumpLead] { proc->clearLeaderAdjustments(); dumpLead("after Clear my adjustments"); });
                             }
-                            Timer::callAfterDelay(32000, [dumpLead] { dumpLead("12 s later"); });
-                            Timer::callAfterDelay(42000, [dumpLead] { dumpLead("22 s later"); });
+                            Timer::callAfterDelay(32000, [dumpLead, checkLead] { dumpLead("12 s later"); checkLead("12 s later"); });
+                            Timer::callAfterDelay(42000, [dumpLead, checkLead] { dumpLead("22 s later"); checkLead("22 s later"); });
                             Timer::callAfterDelay(50000, [proc, dumpLead] { proc->stopLeaderMode(); dumpLead("off again"); });
+                        }
+
+                        if (testRoomLimit >= 0) {
+                            sonoproc->setRoomLimitSetting(testRoomLimit);
+                            std::cout << "Room limit setting: " << sonoproc->getRoomLimitSetting() << std::endl;
+                        }
+                        if (testRoomLog) {
+                            auto * proc = sonoproc;
+                            for (int t : { 20, 30, 40 })
+                                Timer::callAfterDelay(t * 1000, [proc, t] {
+                                    std::cout << "[room " << t << " s] limit in use " << proc->getRoomLimitInUse() << ", held: " << proc->getRoomLimitHeld().joinIntoString(", ")
+                                              << ", me held " << (int) proc->isRoomLimitSelfHeld() << " (place " << proc->getRoomLimitSelfPos() << ")";
+                                    for (int i = 0; i < proc->getNumberRemotePeers(); ++i) {
+                                        const String n = proc->getRemotePeerUserName(i);
+                                        std::cout << "; " << n << " place " << proc->getRoomLimitWaitPos(n);
+                                    }
+                                    std::cout << std::endl;
+                                });
+                        }
+                        if (testBufferMs >= 0.0f) {
+                            // keep a fixed listening buffer for everyone (others reach this copy later)
+                            auto * proc = sonoproc;
+                            const float ms = testBufferMs;
+                            twTestRepeat = std::make_unique<TwRepeat>();
+                            twTestRepeat->f = [proc, ms] {
+                                for (int i = 0; i < proc->getNumberRemotePeers(); ++i) {
+                                    bool init = false;
+                                    if (proc->getRemotePeerAutoresizeBufferMode(i, init) != SonobusAudioProcessor::AutoNetBufferModeOff)
+                                        proc->setRemotePeerAutoresizeBufferMode(i, SonobusAudioProcessor::AutoNetBufferModeOff);
+                                    if (std::abs(proc->getRemotePeerBufferTime(i) - ms) > 0.5f) proc->setRemotePeerBufferTime(i, ms);
+                                }
+                            };
+                            twTestRepeat->startTimer(2000);
                         }
 
                         if (testJamulus) {
                             auto * proc = sonoproc;
-                            auto dump = [proc](const char * when) {
+                            const bool jamLat = testJamLat;
+                            auto dump = [proc, jamLat](const char * when) {
                                 auto selText = [](const SonobusAudioProcessor::JamSelection & sel) {
                                     return sel.mode == 0 ? String("default") : sel.mode == 1 ? sel.who : sel.mode == 3 ? "hub " + sel.who
                                          : sel.mode == 4 ? String("equal") : sel.mode == 5 ? String("virtual") : String("custom ") + String(sel.ms); };
@@ -849,6 +972,14 @@ public:
                                 std::cout << ", I joined " << proc->getTwJoinMs();
                                 SonoAudio::DelayParams d; proc->getInputMonitorDelayParams(0, d);
                                 std::cout << ", monitor delay " << (d.enabled ? String(d.delayTimeMs, 1) + " ms" : String("off")) << std::endl;
+                                if (jamLat) {
+                                    for (auto & r : proc->getJamulusLatencies())
+                                        std::cout << "   LAT " << (r.isMe ? String("You") : r.name) << (r.isHub ? " #" : "") << (r.inJam ? "" : " *")
+                                                  << ": them->you " << String(r.themToYouMs, 1) << ", you->them " << String(r.youToThemMs, 1)
+                                                  << ", to server " << String(r.serverMs, 1) << (r.serverEstimated ? "e" : "")
+                                                  << ", you hear " << String(r.youHearMs, 1) << ", hears you " << String(r.hearYouMs, 1)
+                                                  << ", send delay " << String(r.sendDelayMs, 1) << ", pad " << String(r.padMs, 1) << std::endl;
+                                }
                                 for (int i = 0; i < proc->getNumberRemotePeers(); ++i) {
                                     bool init = false;
                                     SonobusAudioProcessor::LatencyInfo li; proc->getRemotePeerLatencyInfo(i, li);
@@ -916,7 +1047,15 @@ public:
                             }
                             if (setupfile.exists()) {
                                 Thread::sleep(200); // just in case
-                                sonoeditor->loadSettingsFromFile(setupfile);
+                                const String nameBefore = sonoproc->getCurrentUsername();
+                                const bool loadedOk = sonoeditor->loadSettingsFromFile(setupfile);
+                                // test output: what the load changed (same code as Settings > "Copy setup from SonoBus...")
+                                auto * dm = mainWindow->pluginHolder != nullptr ? &mainWindow->pluginHolder->deviceManager : nullptr;
+                                std::cout << "Loaded setup " << setupfile.getFileName() << ": " << (loadedOk ? "ok" : "FAILED")
+                                          << ", name " << nameBefore << " -> " << sonoproc->getCurrentUsername()
+                                          << ", input groups " << sonoproc->getInputGroupCount()
+                                          << ", audio device " << (dm && dm->getCurrentAudioDevice() ? dm->getCurrentAudioDevice()->getName() : String("none"))
+                                          << ", buffer " << (dm && dm->getCurrentAudioDevice() ? dm->getCurrentAudioDevice()->getCurrentBufferSizeSamples() : 0) << std::endl;
                             }
                             else {
                                 std::cerr << "Settings file does not exist: " << loadSetupFilename << std::endl;

@@ -511,11 +511,17 @@ void SonobusAudioProcessor::applyJamulusMode (bool force, String * summary)
             r.isHub = hubMode && hub == p.name;
             r.themToYouMs = p.inBase;
             r.youToThemMs = p.outBase;
+            // someone in Jamulus Mode pads their buffer for you, and your measured "out" includes that
+            // padding: use what they report (their way in from you, padding taken out) instead
+            if (r.inJam && pi >= 0) {
+                const float rep = (float) (double) people.getReference(pi).paths.getProperty(Identifier(myName), -1.0);
+                if (rep >= 0.0f) r.youToThemMs = rep;
+            }
             r.sendDelayMs = getRemotePeerSendDelay(p.index);
             r.padMs = jmax(0.0f, getRemotePeerBufferTime(p.index) - jmax(o.bufferMs, blockMs));
             r.youHearMs = p.inBase + r.padMs;
             // someone in Jamulus Mode pads on their side up to the pair's delay
-            r.hearYouMs = r.inJam ? jmax(p.outBase, pairT) : p.outBase + r.sendDelayMs;
+            r.hearYouMs = r.inJam ? jmax(r.youToThemMs, pairT) : p.outBase + r.sendDelayMs;
             if (pi >= 0 && (hubMode || virtualMode)) {
                 r.serverMs = r.isHub ? 0.0f : shareByName[p.name];
                 if (hubMode && !r.isHub) r.serverEstimated = pathBetween(pi, h) < 0.0f;
