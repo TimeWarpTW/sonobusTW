@@ -218,6 +218,7 @@ public:
     int testRoomLimit = -1;      // --test-room-limit <n>: this copy's room limit setting (0 = no limit)
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
     StringArray testSongSearch;       // --test-song-search "list:title;list:title;...": looks each up like the Song window (list 0-4), then calls it (picks the first if several)
+    String testCopyPeople;            // --test-copy-people <settings file>: Copy setup's per-person part, then reports a few people
     bool testKeepers = false;         // --test-keepers: opens the 305Keepers window, previews a song, then presses SHARE (its sharing to 305Keepers blocked)
     bool testLounge = false;          // --test-lounge: opens the Lounge Songs window and clicks a chart (with --test-lounge-any: any room is the Lounge)
     String testSongSites;             // --test-song-sites <folder> [theme]: pictures of the Song window and its song-sites menu, then quits
@@ -663,6 +664,7 @@ public:
             if (arglist.containsOption("--test-met")) testMet = true;
             if (arglist.containsOption("--test-lounge")) testLounge = true;
             if (arglist.containsOption("--test-keepers")) testKeepers = true;
+            if (arglist.containsOption("--test-copy-people")) testCopyPeople = arglist[arglist.indexOfOption("--test-copy-people") + 1].text;
             if (arglist.containsOption("--test-song-search")) {
                 const int idx = arglist.indexOfOption("--test-song-search");
                 testSongSearch = StringArray::fromTokens(arglist[idx + 1].text, ";", "");
@@ -998,6 +1000,18 @@ public:
                                 at += 9000;
                             }
                             Timer::callAfterDelay(at, [panel] { panel->reset(); });
+                        }
+                        if (testCopyPeople.isNotEmpty()) {
+                            auto * proc = sonoproc;
+                            const File f(testCopyPeople);
+                            Timer::callAfterDelay(3000, [proc, f] {
+                                auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor());
+                                if (!ed) return;
+                                const StringArray who { "JB", "DavidG", "RoxC", "Fat Cat", "zygue", "Angelos" };
+                                for (auto & n : who) std::cout << "PEOPLE before " << n << ": " << proc->twPeerCacheSummary(n) << std::endl;
+                                std::cout << "PEOPLE copied: " << ed->copyPeopleFromSettingsFile(f) << std::endl;
+                                for (auto & n : who) std::cout << "PEOPLE after  " << n << ": " << proc->twPeerCacheSummary(n) << std::endl;
+                            });
                         }
                         if (testKeepers) {
                             auto * proc = sonoproc;

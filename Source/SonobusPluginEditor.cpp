@@ -3283,17 +3283,28 @@ void SonobusAudioProcessorEditor::copySetupFromSonoBus()
     }
     SafePointer<SonobusAudioProcessorEditor> safeThis (this);
     AlertWindow::showOkCancelBox(AlertWindow::QuestionIcon, TRANS("Copy setup from SonoBus?"),
-                                 TRANS("SonobusTW will use the setup from the regular SonoBus on this computer: audio devices, inputs and effects, your name, recent groups and default settings.\n\n"
+                                 TRANS("SonobusTW will use the setup from the regular SonoBus on this computer: audio devices, inputs and effects, your name, recent groups and default settings - and how you have each person set up (their level, buffer, stereo / mono, their effects). Your Send Delay for each person is kept.\n\n"
                                        "This replaces your current SonobusTW setup, and SonobusTW's own extras (Follow the Leader, Room limit and so on) go back to their defaults. Regular SonoBus isn't changed."),
                                  TRANS("Copy"), TRANS("Cancel"), nullptr,
                                  ModalCallbackFunction::create([safeThis, regular] (int result) {
         if (result == 0 || safeThis == nullptr) return;
         if (safeThis->loadSettingsFromFile(regular)) {
+            const int people = safeThis->copyPeopleFromSettingsFile(regular);
             if (safeThis->saveSettingsIfNeeded) safeThis->saveSettingsIfNeeded();
             AlertWindow::showMessageBoxAsync(AlertWindow::InfoIcon, TRANS("Setup copied"),
-                                             TRANS("SonobusTW now uses your SonoBus setup. If you still hear nothing, check Settings > Audio, and that SonobusTW is allowed in System Settings > Privacy & Security > Microphone."));
+                                             TRANS("SonobusTW now uses your SonoBus setup, including how you have ") + String(people)
+                                             + TRANS(" people set up (people connected right now get it the next time they join). If you still hear nothing, check Settings > Audio, and that SonobusTW is allowed in System Settings > Privacy & Security > Microphone."));
         }
     }));
+}
+
+// TW147: the per-person settings from a SonoBus settings file (see copyPeopleFromState)
+int SonobusAudioProcessorEditor::copyPeopleFromSettingsFile (const File & file)
+{
+    PropertiesFile::Options opts;
+    PropertiesFile propfile (file, opts);
+    if (!propfile.isValidFile() || !propfile.containsKey("filterStateXML")) return 0;
+    return processor.copyPeopleFromState(propfile.getValue("filterStateXML"));
 }
 
 bool SonobusAudioProcessorEditor::loadSettingsFromFile(const File & file)

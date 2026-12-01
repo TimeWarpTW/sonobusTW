@@ -9428,6 +9428,40 @@ void SonobusAudioProcessor::loadPeerCacheFromState()
     
 }
 
+int SonobusAudioProcessor::copyPeopleFromState (const String & stateXml)
+{
+    auto xml = parseXML(stateXml);
+    if (!xml) return 0;
+    const ValueTree tree = ValueTree::fromXml(*xml);
+    const ValueTree peers = tree.getChildWithName(peerStateCacheMapKey);
+    if (!peers.isValid()) return 0;
+    int copied = 0;
+    for (auto child : peers) {
+        PeerStateCache info;
+        info.setFromValueTree(child);
+        if (info.name.isEmpty()) continue;
+        auto found = mPeerStateCacheMap.find(info.name);
+        if (found != mPeerStateCacheMap.end()) info.sendDelayMs = found->second.sendDelayMs;   // keep your Send Delay
+        else info.sendDelayMs = 0.0f;
+        if (info.sendFormat == 4) info.sendFormat = 8;   // 96 kbps -> PCM 16 bit (TW132)
+        mPeerStateCacheMap[info.name] = info;
+        ++copied;
+    }
+    storePeerCacheToState();
+    return copied;
+}
+
+String SonobusAudioProcessor::twPeerCacheSummary (const String & name) const
+{
+    auto f = mPeerStateCacheMap.find(name);
+    if (f == mPeerStateCacheMap.end()) return "not remembered";
+    const auto & c = f->second;
+    String chans;
+    for (int i = 0; i < c.numChanGroups && i < MAX_CHANGROUPS; ++i) chans << (i ? "," : "") << c.channelGroupParams[i].numChannels;
+    return "level " + String(c.mainGain > 0 ? Decibels::gainToDecibels(c.mainGain) : -99.0f, 1) + " dB, buffer " + String(c.netbuf, 0)
+           + " ms (auto " + String(c.netbufauto) + "), send format " + String(c.sendFormat) + ", channel groups [" + chans + "], send delay " + String(c.sendDelayMs, 0) + " ms";
+}
+
 void SonobusAudioProcessor::storePeerCacheToState()
 {
     ValueTree peerCacheTree = mState.state.getOrCreateChildWithName(peerStateCacheMapKey, nullptr);

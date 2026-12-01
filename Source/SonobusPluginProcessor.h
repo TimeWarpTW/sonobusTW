@@ -1275,6 +1275,14 @@ private:
     bool findAndLoadCacheForPeer(RemotePeer * peer);
     
     void loadPeerCacheFromState();
+public:
+    // TW147: "Copy setup from SonoBus" also copies the regular SonoBus's remembered per-person
+    // settings (level, buffer, stereo/mono layout, their EQ / compressor...). Your SonobusTW
+    // Send Delay for each person is kept, and 96 kbps sending becomes PCM as in TW132.
+    // Returns how many people were copied.
+    int copyPeopleFromState (const String & stateXml);
+    String twPeerCacheSummary (const String & name) const;   // test copies
+private:
     void storePeerCacheToState();
 
     void loadGlobalState();
