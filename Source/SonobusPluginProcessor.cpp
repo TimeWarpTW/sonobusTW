@@ -8903,7 +8903,7 @@ void SonobusAudioProcessor::getStateInformation (MemoryBlock& destData)
 void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, int sizeInBytes, bool includecache, bool includeInputGroups, bool xmlformat)
 {
     // SonobusTW: whichever way this returns, refresh the copy of your country/instrument
-    struct TwCacheOnExit { SonobusAudioProcessor & p; ~TwCacheOnExit() { p.updateTwIdentityCache(); p.restoreJamulusLeftoversFromState(); p.twMovePcmDefault(); } } twCacheOnExit { *this };
+    struct TwCacheOnExit { SonobusAudioProcessor & p; bool cache; ~TwCacheOnExit() { p.updateTwIdentityCache(); p.restoreJamulusLeftoversFromState(); p.twMovePcmDefault(cache); } } twCacheOnExit { *this, includecache };
 
     // You should use this method to restore your parameters from this memory block,
     // whose contents will have been created by the getStateInformation() call.
@@ -9100,8 +9100,19 @@ void SonobusAudioProcessor::setStateInformation (const void* data, int sizeInByt
 // TW129: SonobusTW's default send quality is PCM 16 bit (uncompressed), like most SonoBus users
 // end up choosing. Once per settings: if the default is still the old one (96 kbps/ch Opus), it
 // becomes PCM 16 bit, and so do people remembered at 96 kbps. Other choices are left alone.
-void SonobusAudioProcessor::twMovePcmDefault()
+void SonobusAudioProcessor::twMovePcmDefault(bool withCache)
 {
+    // TW132: once more, every person remembered at 96 kbps moves to PCM 16 bit - even when your
+    // default was already PCM (the TW129 switch below skipped them in that case)
+    if (withCache && !(bool) mState.state.getProperty("twPcmPeers", false)) {
+        mState.state.setProperty("twPcmPeers", true, nullptr);
+        int moved = 0;
+        for (auto & kv : mPeerStateCacheMap)
+            if (kv.second.sendFormat == 4) { kv.second.sendFormat = 8; ++moved; }
+        for (int i = 0; i < getNumberRemotePeers(); ++i)
+            if (getRemotePeerAudioCodecFormat(i) == 4) setRemotePeerAudioCodecFormat(i, 8);
+        DBG("TW132: moved " << moved << " remembered people from 96 kbps to PCM");
+    }
     if ((bool) mState.state.getProperty("twPcmDefault", false)) return;
     mState.state.setProperty("twPcmDefault", true, nullptr);
     if (mDefaultAudioFormatIndex != 4) return;

@@ -1213,7 +1213,7 @@ private:
     void applyJamulusMode (bool force, String * summary);
     void saveJamulusMarker();                // remembers the originals in the saved settings
     void restoreJamulusLeftoversFromState(); // at startup: undo a Jamulus Mode left on at quit
-    void twMovePcmDefault();   // TW129: once, the old 96 kbps default (and people saved at it) -> PCM 16 bit
+    void twMovePcmDefault(bool withCache);   // TW129: once, the old 96 kbps default (and people saved at it) -> PCM 16 bit
 
 
     void handlePingEvent(EndpointState * endpoint, uint64_t tt1, uint64_t tt2, uint64_t tt3);
