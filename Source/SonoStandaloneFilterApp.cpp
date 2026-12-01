@@ -215,6 +215,7 @@ public:
     bool testJamLat = false;     // --test-jam-lat: print Jamulus Mode's player latencies in the --test-jamulus dumps
     int testRoomLimit = -1;      // --test-room-limit <n>: this copy's room limit setting (0 = no limit)
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
+    bool testChartOpenQuit = false;   // --test-chart-open-quit: opens the Chart card, saves and quits (the next start should have it closed)
     String testThemes;           // --test-themes <folder>: shows every theme in turn and saves a picture of each (theme-<id>.png)
     struct TwRepeat : public Timer { std::function<void()> f; void timerCallback() override { if (f) f(); } };
     std::unique_ptr<TwRepeat> twTestRepeat;
@@ -650,6 +651,7 @@ public:
             if (arglist.containsOption("--test-jam-lat"))    testJamLat = true;
             if (arglist.containsOption("--test-room-limit")) testRoomLimit = optValue("--test-room-limit").getIntValue();
             if (arglist.containsOption("--test-room-log"))   testRoomLog = true;
+            if (arglist.containsOption("--test-chart-open-quit")) testChartOpenQuit = true;
             if (arglist.containsOption("--test-themes"))     testThemes = optValue("--test-themes");
         }
         if (arglist.containsOption("--test-ear")) testEar = true;
@@ -926,6 +928,16 @@ public:
                             Timer::callAfterDelay(50000, [proc, dumpLead] { proc->stopLeaderMode(); dumpLead("off again"); });
                         }
 
+                        std::cout << "CHART card at start: " << (sonoproc->getSongCardShown() ? "open" : "closed") << std::endl;
+                        if (testChartOpenQuit) {
+                            auto * proc = sonoproc;
+                            Timer::callAfterDelay(5000, [this, proc] {
+                                proc->setSongCardShown(true);
+                                std::cout << "CHART card opened: " << (proc->getSongCardShown() ? "open" : "closed") << ", saving and quitting" << std::endl;
+                                if (mainWindow && mainWindow->pluginHolder) mainWindow->pluginHolder->savePluginState();
+                                Timer::callAfterDelay(500, [] { JUCEApplication::quit(); });
+                            });
+                        }
                         if (testThemes.isNotEmpty()) {
                             // switch through every theme (as Options > Theme does) and save a picture of the window
                             auto * proc = sonoproc;

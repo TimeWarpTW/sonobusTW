@@ -883,6 +883,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mLeaderButton->setTooltip(TRANS("Leader: pick someone to follow - you hear yourself as late as their sound reaches you (so you play ahead), and everyone else hears you right with them."));
     mLeaderButton->onClick = [this]() { showLeaderPanel(); };
 
+    // the Chart card always starts closed (even if it was open when SonobusTW was last closed)
+    processor.setSongCardShown(false);
+
     mSongButton = std::make_unique<TextButton>("song");
     mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Chart"));
     mSongButton->setTitle(TRANS("Now Playing"));
