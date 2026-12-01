@@ -2,6 +2,7 @@
 // Copyright (C) 2021 Jesse Chappell
 
 #include "OptionsView.h"
+#include "TWTheme.h"
 #include "TWVersion.h"  // SonobusTW build version
 
 #if JUCE_ANDROID
@@ -175,6 +176,18 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     if (langsel >= 0) {
         mOptionsLanguageChoice->setSelectedId(langsel);
     }
+
+    // SonobusTW: Theme (colours of your own screen only)
+    mOptionsThemeChoice = std::make_unique<SonoChoiceButton>();
+    mOptionsThemeChoice->setTitle(TRANS("Theme"));
+    mOptionsThemeChoice->setTooltip(TRANS("Colours for SonobusTW on your screen. Other players don't see your theme. Level meters keep green / yellow / red in every theme."));
+    mOptionsThemeChoice->addChoiceListener(this);
+    for (int i = 0; i < TwTheme::count(); ++i)
+        mOptionsThemeChoice->addItem(TRANS(TwTheme::themes()[i].name), i + 1);
+    mOptionsThemeChoice->setSelectedId(TwTheme::indexOf(processor.getThemeId()) + 1);
+    mOptionsThemeLabel = std::make_unique<Label>("", TRANS("Theme:"));
+    configLabel(mOptionsThemeLabel.get(), false);
+    mOptionsThemeLabel->setJustificationType(Justification::centredRight);
 
     mOptionsLanguageLabel = std::make_unique<Label>("", TRANS("Language:"));
     configLabel(mOptionsLanguageLabel.get(), false);
@@ -385,6 +398,8 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsComponent->addAndMakeVisible(mVersionLabel.get());
     if (JUCEApplicationBase::isStandaloneApp()) mOptionsComponent->addAndMakeVisible(mCopySonoBusSetupButton.get());
     mOptionsComponent->addAndMakeVisible(mOptionsLanguageChoice.get());
+    mOptionsComponent->addAndMakeVisible(mOptionsThemeChoice.get());
+    mOptionsComponent->addAndMakeVisible(mOptionsThemeLabel.get());
     mOptionsComponent->addAndMakeVisible(mOptionsUnivFontButton.get());
     mOptionsComponent->addAndMakeVisible(mOptionsLanguageLabel.get());
     mOptionsComponent->addAndMakeVisible(mOptionsAutoDropThreshSlider.get());
@@ -836,6 +851,13 @@ void OptionsView::updateLayout()
     }
     optionsBox.items.add(FlexItem(100, minitemheight, optionsLanguageBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(4, 4));
+    optionsThemeBox.items.clear();
+    optionsThemeBox.flexDirection = FlexBox::Direction::row;
+    optionsThemeBox.items.add(FlexItem(minButtonWidth-10, minitemheight, *mOptionsThemeLabel).withMargin(0).withFlex(0.5f));
+    optionsThemeBox.items.add(FlexItem(minButtonWidth, minitemheight, *mOptionsThemeChoice).withMargin(0).withFlex(3));
+    optionsThemeBox.items.add(FlexItem(minButtonWidth-10, minitemheight).withMargin(0).withFlex(1.0));
+    optionsBox.items.add(FlexItem(100, minitemheight, optionsThemeBox).withMargin(2).withFlex(0));
+    optionsBox.items.add(FlexItem(4, 4));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsSendQualBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(100, minitemheight - 10, optionsChangeAllQualBox).withMargin(1).withFlex(0));
     optionsBox.items.add(FlexItem(4, 4));
@@ -1242,6 +1264,13 @@ void OptionsView::buttonClicked (Button* buttonThatWasClicked)
 
 void OptionsView::choiceButtonSelected(SonoChoiceButton *comp, int index, int ident)
 {
+    if (comp == mOptionsThemeChoice.get()) {
+        const int idx = jlimit(0, TwTheme::count() - 1, ident - 1);
+        processor.setThemeId(TwTheme::themes()[idx].id);
+        if (themeChanged) themeChanged();
+        if (saveSettingsIfNeeded) saveSettingsIfNeeded();
+        return;
+    }
     if (comp == mOptionsFormatChoiceDefaultChoice.get()) {
         processor.setDefaultAudioCodecFormat(index);
     }
@@ -1404,7 +1433,7 @@ void OptionsView::paint(Graphics & g)
     bounds.reduce(1, 1);
     bounds.removeFromLeft(3);
     
-    g.setColour(bgColor);
+    g.setColour(TwTheme::tint(bgColor));
     g.fillRoundedRectangle(bounds.toFloat(), 6.0f);
     g.setColour(outlineColor);
     g.drawRoundedRectangle(bounds.toFloat(), 6.0f, 0.5f);

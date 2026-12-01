@@ -349,6 +349,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/SonoDrawableButton.h
         Source/SonoLookAndFeel.cpp
         Source/SonoLookAndFeel.h
+        Source/TWTheme.h
         Source/SonoMultiStateDrawableButton.cpp
         Source/SonoMultiStateDrawableButton.h
         Source/SonoPlaybackProgressButton.cpp

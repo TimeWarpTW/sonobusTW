@@ -4,6 +4,7 @@
 #include "ConnectView.h"
 
 #include "RandomSentenceGenerator.h"
+#include "TWTheme.h"
 
 using namespace SonoAudio;
 
@@ -1691,7 +1692,7 @@ void ConnectView::paint(Graphics & g)
     bounds.reduce(1, 1);
     bounds.removeFromLeft(3);
     
-    g.setColour(bgColor);
+    g.setColour(TwTheme::tint(bgColor));
     g.fillRoundedRectangle(bounds.toFloat(), 6.0f);
     g.setColour(outlineColor);
     g.drawRoundedRectangle(bounds.toFloat(), 6.0f, 0.5f);

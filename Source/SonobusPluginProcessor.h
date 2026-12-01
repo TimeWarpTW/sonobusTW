@@ -547,6 +547,8 @@ public:
     int getSongChangeCount() const { return mSongChanges.load(); }
     void setSongCardShown (bool yes) { mState.state.setProperty("twSongCard", yes, nullptr); }   // the Song button: card on / off
     bool getSongCardShown() const { return (bool) mState.state.getProperty("twSongCard", false); }   // closed until you open it
+    void setThemeId (const String & id) { mState.state.setProperty("twTheme", id, nullptr); }   // Options > Theme (TWTheme.h)
+    String getThemeId() const { return mState.state.getProperty("twTheme", "classic").toString(); }
     // Jazz (Real Book): charts from realbook.site, in your key (0 = C, 1 = Bb, 2 = Eb, 3 = bass clef)
     void setSongJazz (bool yes) { mState.state.setProperty("twJazz", yes, nullptr); }
     bool getSongJazz() const { return (bool) mState.state.getProperty("twJazz", false); }

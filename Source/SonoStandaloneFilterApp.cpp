@@ -59,6 +59,7 @@ extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
 #include "SonoStandaloneFilterWindow.h"
 #include "SonoLookAndFeel.h"
+#include "TWTheme.h"
 
 #include "SonobusPluginEditor.h"
 
@@ -214,6 +215,7 @@ public:
     bool testJamLat = false;     // --test-jam-lat: print Jamulus Mode's player latencies in the --test-jamulus dumps
     int testRoomLimit = -1;      // --test-room-limit <n>: this copy's room limit setting (0 = no limit)
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
+    String testThemes;           // --test-themes <folder>: shows every theme in turn and saves a picture of each (theme-<id>.png)
     struct TwRepeat : public Timer { std::function<void()> f; void timerCallback() override { if (f) f(); } };
     std::unique_ptr<TwRepeat> twTestRepeat;
     String testCountry;       // SonobusTW test option --test-country <CC | none | hide> (not saved by test copies)
@@ -648,6 +650,7 @@ public:
             if (arglist.containsOption("--test-jam-lat"))    testJamLat = true;
             if (arglist.containsOption("--test-room-limit")) testRoomLimit = optValue("--test-room-limit").getIntValue();
             if (arglist.containsOption("--test-room-log"))   testRoomLog = true;
+            if (arglist.containsOption("--test-themes"))     testThemes = optValue("--test-themes");
         }
         if (arglist.containsOption("--test-ear")) testEar = true;
         if (arglist.containsOption("--test-lead-adjust")) {
@@ -923,6 +926,40 @@ public:
                             Timer::callAfterDelay(50000, [proc, dumpLead] { proc->stopLeaderMode(); dumpLead("off again"); });
                         }
 
+                        if (testThemes.isNotEmpty()) {
+                            // switch through every theme (as Options > Theme does) and save a picture of the window
+                            auto * proc = sonoproc;
+                            const File dir(testThemes);
+                            dir.createDirectory();
+                            const String startId = proc->getThemeId();
+                            for (int i = 0; i <= TwTheme::count(); ++i)
+                                Timer::callAfterDelay(6000 + i * 1500, [proc, dir, i, startId] {
+                                    auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor());
+                                    if (ed == nullptr) { std::cout << "THEME no window" << std::endl; return; }
+                                    if (i == TwTheme::count()) {   // back to how it was
+                                        proc->setThemeId(startId); ed->applyTheme();
+                                        std::cout << "THEME back to " << startId << std::endl;
+                                        return;
+                                    }
+                                    const auto & th = TwTheme::themes()[i];
+                                    proc->setThemeId(th.id);
+                                    ed->applyTheme();
+                                    auto & lnf = LookAndFeel::getDefaultLookAndFeel();
+                                    const File png = dir.getChildFile(String("theme-") + th.id + ".png");
+                                    Timer::callAfterDelay(700, [ed = Component::SafePointer<SonobusAudioProcessorEditor>(ed), png, id = String(th.id), &lnf] {
+                                        if (ed == nullptr) return;
+                                        Image img = ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+                                        png.deleteFile();
+                                        FileOutputStream out(png);
+                                        PNGImageFormat fmt;
+                                        const bool ok = out.openedOk() && fmt.writeImageToStream(img, out);
+                                        std::cout << "THEME " << id << " current=" << TwTheme::current().id
+                                                  << " buttonOn=" << lnf.findColour(TextButton::buttonOnColourId).toDisplayString(true)
+                                                  << " thumb=" << lnf.findColour(Slider::thumbColourId).toDisplayString(true)
+                                                  << " picture " << (ok ? "saved " : "FAILED ") << img.getWidth() << "x" << img.getHeight() << std::endl;
+                                    });
+                                });
+                        }
                         if (testRoomLimit >= 0) {
                             sonoproc->setRoomLimitSetting(testRoomLimit);
                             std::cout << "Room limit setting: " << sonoproc->getRoomLimitSetting() << std::endl;

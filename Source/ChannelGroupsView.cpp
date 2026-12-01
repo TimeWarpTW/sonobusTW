@@ -2,6 +2,7 @@
 // Copyright (C) 2020 Jesse Chappell
 
 #include "ChannelGroupsView.h"
+#include "TWTheme.h"
 
 
 using namespace SonoAudio;
@@ -877,7 +878,7 @@ void ChannelGroupView::paint(Graphics& g)
     //g.fillAll (Colour(0xff202020));
 
     if (useBgColor) {
-        g.fillAll (bgColor);
+        g.fillAll (TwTheme::tint(bgColor));
         //g.setColour(bgColor);
         //g.fillRoundedRectangle(getLocalBounds().toFloat(), 6.0f);
     }
@@ -1205,7 +1206,7 @@ void ChannelGroupsView::paint(Graphics & g)
         bounds.reduce(1, 1);
         bounds.removeFromLeft(3);
 
-        g.setColour(bgColor);
+        g.setColour(TwTheme::tint(bgColor));
         g.fillRoundedRectangle(bounds.toFloat(), 6.0f);
         g.setColour(outlineColor);
         g.drawRoundedRectangle(bounds.toFloat(), 6.0f, 0.5f);

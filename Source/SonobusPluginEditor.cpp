@@ -5,6 +5,7 @@
 
 #include "SonobusPluginProcessor.h"
 #include "SonobusPluginEditor.h"
+#include "TWTheme.h"
 
 #include "BeatToggleGrid.h"
 
@@ -683,6 +684,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     }
 
     LookAndFeel::setDefaultLookAndFeel(&sonoLookAndFeel);
+    // SonobusTW: your theme (Options > Theme)
+    TwTheme::setCurrent(processor.getThemeId());
+    SonoLookAndFeel::applyThemeToAll();
     
     sonoLookAndFeel.setUsingNativeAlertWindows(true);
 
@@ -743,7 +747,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mTitleLabel = std::make_unique<Label>("title", TRANS("SonobusTW"));
     mTitleLabel->setFont(20);
     mTitleLabel->setAccessible(false);
-    mTitleLabel->setColour(Label::textColourId, Colour(0xff48f773)); // green, matches the SonobusTW icon
+    mTitleLabel->setColour(Label::textColourId, TwTheme::title()); // Classic: green, matches the SonobusTW icon
     mTitleLabel->setInterceptsMouseClicks(true, false);
     mTitleLabel->addMouseListener(this, false);
 
@@ -3906,7 +3910,7 @@ void SonobusAudioProcessorEditor::showJamulusLatencies()
     DialogWindow::LaunchOptions o;
     o.content.setOwned(new JamLatencyPanel(processor));
     o.dialogTitle = TRANS("Jamulus Mode - player latencies");
-    o.dialogBackgroundColour = Colour(0xff1e1e1e);
+    o.dialogBackgroundColour = TwTheme::tint(Colour(0xff1e1e1e));
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
     o.resizable = true;
@@ -4730,6 +4734,7 @@ void SonobusAudioProcessorEditor::showSettings(bool flag)
             mOptionsView->saveSettingsIfNeeded = [this]() {  if (saveSettingsIfNeeded) saveSettingsIfNeeded();  };
             mOptionsView->updateKeybindings = [this]() {  updateUseKeybindings();  };
             mOptionsView->copySetupFromSonoBus = [this]() {  copySetupFromSonoBus();  };
+            mOptionsView->themeChanged = [this]() {  applyTheme();  };
 
             mOptionsView->addComponentListener(this);
             firsttime = true;
@@ -5737,8 +5742,20 @@ void SonobusAudioProcessorEditor::parentHierarchyChanged()
 void SonobusAudioProcessorEditor::paint (Graphics& g)
 {
     // (Our component is opaque, so we must completely fill the background with a solid colour)
-    g.fillAll (getLookAndFeel().findColour (ResizableWindow::backgroundColourId));
+    TwTheme::fillBackground(g, getLocalBounds(), getLookAndFeel().findColour (ResizableWindow::backgroundColourId));
+}
 
+// SonobusTW: Options > Theme changed - new colours everywhere, right away
+void SonobusAudioProcessorEditor::applyTheme()
+{
+    TwTheme::setCurrent(processor.getThemeId());
+    SonoLookAndFeel::applyThemeToAll();
+    if (mTitleLabel) mTitleLabel->setColour(Label::textColourId, TwTheme::title());
+    auto & desk = Desktop::getInstance();
+    for (int i = 0; i < desk.getNumComponents(); ++i)
+        if (auto * c = desk.getComponent(i)) { c->sendLookAndFeelChange(); c->repaint(); }
+    sendLookAndFeelChange();
+    repaint();
 }
 
 void SonobusAudioProcessorEditor::resized()

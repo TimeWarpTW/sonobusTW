@@ -78,6 +78,7 @@ public:
     std::function<bool(const String &)> setupLocalisation; // = []() { return 0; };
     std::function<void()> saveSettingsIfNeeded; // = []() { return 0; };
     std::function<void()> copySetupFromSonoBus;   // SonobusTW: "Copy setup from SonoBus..." button
+    std::function<void()> themeChanged;            // SonobusTW: Options > Theme was changed
 
 
 protected:
@@ -128,6 +129,9 @@ protected:
     std::unique_ptr<Label> mVersionLabel;
     std::unique_ptr<TextButton> mCopySonoBusSetupButton;   // SonobusTW
     FlexBox optionsCopySetupBox;
+    std::unique_ptr<SonoChoiceButton> mOptionsThemeChoice;   // SonobusTW: Theme
+    std::unique_ptr<Label> mOptionsThemeLabel;
+    FlexBox optionsThemeBox;
     std::unique_ptr<ToggleButton> mOptionsChangeAllFormatButton;
 
     std::unique_ptr<ToggleButton> mOptionsHearLatencyButton;

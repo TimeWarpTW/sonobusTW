@@ -11,6 +11,12 @@ class SonoLookAndFeel   : public LookAndFeel_V4, public foleys::LevelMeter::Look
 {
 public:
     SonoLookAndFeel(bool useUniversalFont=false);
+    ~SonoLookAndFeel() override;
+
+    // SonobusTW themes: sets the colours a theme changes (Classic = the original colours)
+    void applyThemeColours();
+    // after the theme changes: every SonoLookAndFeel gets the new colours
+    static void applyThemeToAll();
 
     void setLanguageCode(const String & lang, bool useUniversalFont=false);
 

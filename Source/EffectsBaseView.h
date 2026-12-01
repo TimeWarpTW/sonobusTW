@@ -9,6 +9,7 @@
 #include "SonobusPluginProcessor.h"
 #include "SonoLookAndFeel.h"
 #include "SonoDrawableButton.h"
+#include "TWTheme.h"
 
 //==============================================================================
 /*
@@ -55,7 +56,7 @@ public:
         Path rrpath;
         rrpath.addRoundedRectangle(bounds.getX() , bounds.getY(), bounds.getWidth(), bounds.getHeight(), cornrad, cornrad, false, false, true, true);
 
-        g.setColour(bgColor);
+        g.setColour(TwTheme::tint(bgColor));
         g.fillPath(rrpath);
     }
 

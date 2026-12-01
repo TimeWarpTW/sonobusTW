@@ -6,6 +6,7 @@
 #include "ChatView.h"
 #include "GenericItemChooser.h"
 #include "SonoLookAndFeel.h"
+#include "TWTheme.h"
 
 void FocusTextEditor::focusGained (FocusChangeType gtype)
 {
@@ -207,7 +208,7 @@ ChatView::~ChatView()
 
 void ChatView::paint (Graphics& g)
 {
-    g.fillAll (Colour(0xff272727));
+    g.fillAll (TwTheme::tint(Colour(0xff272727)));
 }
 
 void ChatView::resized()

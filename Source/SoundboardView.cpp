@@ -8,6 +8,7 @@
 #include "SoundboardView.h"
 #include "SoundboardEditView.h"
 #include "SampleEditView.h"
+#include "TWTheme.h"
 
 SoundboardView::SoundboardView(SonobusAudioProcessor& audioproc, SoundboardChannelProcessor* channelProcessor, File supportDir)
         : audioProcessor(audioproc), processor(std::make_unique<SoundboardProcessor>(channelProcessor, supportDir))
@@ -904,7 +905,7 @@ void SoundboardView::applyOptionsToAll(SoundSample & fromsample)
 
 void SoundboardView::paint(Graphics& g)
 {
-    g.fillAll(Colour(0xff272727));
+    g.fillAll(TwTheme::tint(Colour(0xff272727)));
 }
 
 void SoundboardView::componentVisibilityChanged (Component& component)

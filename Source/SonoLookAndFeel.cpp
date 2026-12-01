@@ -3,6 +3,7 @@
 
 
 #include "SonoLookAndFeel.h"
+#include "TWTheme.h"
 #include "SonoDrawableButton.h"
 //#include "ConfigurationRowView.h"
 #include "SonoTextButton.h"
@@ -41,6 +42,94 @@ static TextLayout sonoLayoutTooltipText (const String& text, Colour colour) noex
     TextLayout tl;
     tl.createLayoutWithBalancedLineLengths (s, (float) maxToolTipWidth);
     return tl;
+}
+
+// SonobusTW themes ------------------------------------------------------------
+static Array<SonoLookAndFeel*> & themedLnfs() { static Array<SonoLookAndFeel*> all; return all; }
+
+SonoLookAndFeel::~SonoLookAndFeel()
+{
+    themedLnfs().removeFirstMatchingValue(this);
+}
+
+void SonoLookAndFeel::applyThemeToAll()
+{
+    for (auto * lnf : themedLnfs()) lnf->applyThemeColours();
+}
+
+void SonoLookAndFeel::applyThemeColours()
+{
+    if (TwTheme::isClassic()) {
+        // the original SonoBus / SonobusTW colours
+        setColour (Label::textColourId, Colour (0xffcccccc));
+        setColour (ResizableWindow::backgroundColourId, Colour(0xff111111));
+        setColour (TextButton::buttonColourId, Colour::fromFloatRGBA(0.15, 0.15, 0.15, 0.7));
+        setColour (TextButton::buttonOnColourId, Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.8));
+        setColour (TextButton::textColourOnId, Colour (0xddcccccc));
+        setColour (TextButton::textColourOffId, Colour (0xdde9e9e9));
+        setColour (ToggleButton::textColourId, Colour (0xddcccccc));
+        setColour (SonoTextButton::outlineColourId, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
+        setColour (ScrollBar::ColourIds::thumbColourId, Colour::fromFloatRGBA(0.4, 0.4, 0.4, 0.6));
+        setColour (ComboBox::backgroundColourId, Colour::fromFloatRGBA(0.15, 0.15, 0.15, 0.7));
+        setColour (ComboBox::outlineColourId, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
+        setColour (TextEditor::backgroundColourId, Colour (0xff050505));
+        setColour (TextEditor::highlightColourId, Colour (0xff5959f9));
+        setColour (TextEditor::outlineColourId, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
+        setColour (TextEditor::focusedOutlineColourId, Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.7));
+        setColour (Slider::backgroundColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 1.0));
+        setColour (Slider::rotarySliderOutlineColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 1.0));
+        setColour (Slider::trackColourId, Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.8));
+        setColour (Slider::thumbColourId, Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.9));
+        setColour (Slider::rotarySliderFillColourId, Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.9));
+        setColour (TabbedButtonBar::tabOutlineColourId, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
+        setColour (ListBox::backgroundColourId, Colour::fromFloatRGBA(0.15, 0.15, 0.15, 0.7));
+        setColour (ListBox::outlineColourId, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
+        setColour (BubbleComponent::backgroundColourId, Colour::fromFloatRGBA(0.25, 0.25, 0.25, 1.0));
+        setColour (PopupMenu::backgroundColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 1.0));
+        setColour (PopupMenu::highlightedBackgroundColourId, Colour::fromFloatRGBA(0.35, 0.35, 0.4, 1.0));
+        setColour (SidePanel::backgroundColour, Colour::fromFloatRGBA(0.17, 0.17, 0.17, 1.0));
+        setColour (DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.8));
+        setColour (ToggleButton::tickColourId, Colour::fromFloatRGBA(0.4, 0.8, 1.0, 1.0));
+        setColour (DirectoryContentsDisplayComponent::highlightColourId, Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.9));
+        return;
+    }
+
+    const auto & t = TwTheme::current();
+    const Colour panel(t.panel), text(t.text), accent(t.accent), accent2(t.accent2), button(t.button);
+    // text on a button that's on: dark when the theme's "on" colour is bright (yellow, gold...)
+    const Colour onText = accent.getPerceivedBrightness() > 0.62f ? Colour(0xff151515) : Colour(0xeeffffff);
+    const Colour outline = accent2.withAlpha(0.45f);
+
+    setColour (Label::textColourId, text.withAlpha(0.85f));
+    setColour (ResizableWindow::backgroundColourId, Colour(t.bgBottom));
+    setColour (TextButton::buttonColourId, button.withAlpha(0.8f));
+    setColour (TextButton::buttonOnColourId, accent.withAlpha(0.9f));
+    setColour (TextButton::textColourOnId, onText);
+    setColour (TextButton::textColourOffId, text.withAlpha(0.92f));
+    setColour (ToggleButton::textColourId, text.withAlpha(0.85f));
+    setColour (SonoTextButton::outlineColourId, outline);
+    setColour (ScrollBar::ColourIds::thumbColourId, accent2.withAlpha(0.5f));
+    setColour (ComboBox::backgroundColourId, button.withAlpha(0.8f));
+    setColour (ComboBox::outlineColourId, outline);
+    setColour (TextEditor::backgroundColourId, Colour(0xff050505).interpolatedWith(panel, 0.35f));
+    setColour (TextEditor::highlightColourId, accent2.withAlpha(0.6f));
+    setColour (TextEditor::outlineColourId, outline);
+    setColour (TextEditor::focusedOutlineColourId, accent.withAlpha(0.8f));
+    setColour (Slider::backgroundColourId, panel.brighter(0.25f));
+    setColour (Slider::rotarySliderOutlineColourId, panel.brighter(0.25f));
+    setColour (Slider::trackColourId, accent2.withAlpha(0.85f));
+    setColour (Slider::thumbColourId, accent.withAlpha(0.95f));
+    setColour (Slider::rotarySliderFillColourId, accent.withAlpha(0.95f));
+    setColour (TabbedButtonBar::tabOutlineColourId, outline);
+    setColour (ListBox::backgroundColourId, panel.withAlpha(0.8f));
+    setColour (ListBox::outlineColourId, outline);
+    setColour (BubbleComponent::backgroundColourId, panel.brighter(0.3f));
+    setColour (PopupMenu::backgroundColourId, panel.interpolatedWith(Colour(0xff202020), 0.3f));
+    setColour (PopupMenu::highlightedBackgroundColourId, accent.withAlpha(0.55f));
+    setColour (SidePanel::backgroundColour, panel.interpolatedWith(Colour(0xff2b2b2b), 0.35f));
+    setColour (DrawableButton::backgroundOnColourId, accent.withAlpha(0.85f));
+    setColour (ToggleButton::tickColourId, accent2);
+    setColour (DirectoryContentsDisplayComponent::highlightColourId, accent2.withAlpha(0.8f));
 }
 
 SonoLookAndFeel::SonoLookAndFeel(bool useUniversalFont) : mUseUniversalFont(useUniversalFont)
@@ -150,6 +239,9 @@ SonoLookAndFeel::SonoLookAndFeel(bool useUniversalFont) : mUseUniversalFont(useU
     myFont = Font(16 * fontScale);
     
     setupDefaultMeterColours();
+
+    themedLnfs().add(this);
+    applyThemeColours();
 
     if (auto * deflnf = dynamic_cast<SonoLookAndFeel*>(&LookAndFeel::getDefaultLookAndFeel())) {
         setLanguageCode(deflnf->languageCode, mUseUniversalFont);

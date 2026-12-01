@@ -4,6 +4,7 @@
 #include "SessionsView.h"
 #include "IdentityPicker.h"
 #include "Instruments.h"
+#include "TWTheme.h"
 
 namespace {
     const Colour panelBgColour   (0xff141614);
@@ -277,7 +278,7 @@ SessionsView::~SessionsView()
 
 void SessionsView::paint (Graphics & g)
 {
-    g.fillAll(panelBgColour);
+    g.fillAll(TwTheme::tint(panelBgColour));
     g.setColour(edgeColour);
     g.drawLine(0.5f, 0.0f, 0.5f, (float) getHeight()); // divider on the left edge
 }
