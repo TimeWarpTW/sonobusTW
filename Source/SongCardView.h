@@ -560,18 +560,38 @@ private:
             return;
         }
         if (r.clear()) { callMatch(list, c, r.matches.getReference(0)); return; }
-        // several songs match: you pick
+        // close names / several artists: you pick - in a pop-up (and the list below)
         matchList = list;
         matchCard = c;
         matches = r.matches;
         showingMatches = true;
-        setStatus(TRANS("Several songs match in ") + SongSearch::listName(list) + TRANS(" - click the one to call:"));
+        setStatus((r.exact > 1 ? TRANS("Several songs called that in ") : TRANS("Songs like that in ")) + SongSearch::listName(list) + TRANS(" - pick the one to call:"));
         recentList.updateContent();
         recentList.repaint();
+        showMatchesPopup(r);
+    }
+
+    // TW142: a pop-up offering the similar songs (the closest first); picking one calls it
+    void showMatchesPopup (const SongSearch::Result & r)
+    {
+        PopupMenu m;
+        m.addSectionHeader(r.exact > 1 ? TRANS("Which one?") : TRANS("Did you mean:"));
+        for (int i = 0; i < matches.size() && i < 10; ++i)
+            m.addItem(i + 1, matches.getReference(i).title + ((i == 0 && r.closest) ? TRANS("   (closest)") : String()));
+        std::cout << "SONGSEARCH pop-up offers:";
+        for (int i = 0; i < matches.size() && i < 10; ++i) std::cout << (i ? " | " : " ") << matches.getReference(i).title << ((i == 0 && r.closest) ? " (closest)" : "");
+        std::cout << std::endl;
+        if (!isShowing()) return;   // (test copies: a Song window that isn't on screen)
+        SafePointer<SongPanel> safeThis(this);
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&callButton).withMinimumWidth(260),
+                        [safeThis] (int picked) {
+                            if (safeThis && picked > 0) safeThis->twTestPickMatch(picked - 1);
+                        });
     }
 
     void callMatch (int list, const SonobusAudioProcessor::SongCard & c, const SongSearch::Match & m)
     {
+        PopupMenu::dismissAllActiveMenus();
         std::cout << "SONGSEARCH calling \"" << m.title << "\" " << m.url << std::endl;
         SongSearch::callFound(proc, list, m, c);
         if (onCalled) onCalled();

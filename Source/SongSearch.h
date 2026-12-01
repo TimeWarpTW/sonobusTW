@@ -39,8 +39,9 @@ namespace SongSearch
         int exact = 0;          // how many of them have exactly the title asked for
         bool failed = false;    // couldn't reach the list
         bool closest = false;   // nothing had that exact name: matches[0] is the closest one (TW141)
-        // one clear answer: call it right away; otherwise let the caller pick
-        bool clear() const { return exact == 1 || matches.size() == 1; }
+        // one song with exactly that name: call it right away; otherwise (close names, several
+        // artists) a pop-up offers the similar songs, the closest first (TW142)
+        bool clear() const { return exact == 1; }
     };
 
     // letters and digits only, lower case ("Rock & Roll" -> "rockroll")
@@ -132,26 +133,26 @@ namespace SongSearch
             const String t = norm(titlePartOf(m.title));
             const String whole = simplify(m.title);
             if (t == q || norm(m.title) == q) { exact.add(m); continue; }
-            if (whole.contains(q)) partial.add(m);
-            scored.add({ m, likeness(q, t) });
-        }
-        if (exact.isEmpty()) {
-            std::stable_sort(scored.begin(), scored.end(), [] (const Scored & a, const Scored & b) { return a.score > b.score; });
-            if (!scored.isEmpty() && scored.getReference(0).score >= closeEnough) {
-                // the closest name: use its chart
-                r.closest = true;
-                exact.add(scored.getReference(0).m);
-                for (int i = 1; i < scored.size() && i < 6; ++i)
-                    if (scored.getReference(i).score >= closeEnough) partial.add(scored.getReference(i).m);
+            float score = likeness(q, t);
+            if (whole.contains(q)) {
+                partial.add(m);
+                // a name with the words you typed in it ranks above one that's only spelled alike
+                score = jmax(score, 0.7f + 0.3f * (float) q.length() / (float) jmax(1, whole.length()));
             }
-            else if (partial.isEmpty())
-                // nothing close enough: offer the nearest few to pick from
-                for (int i = 0; i < scored.size() && i < 6; ++i)
-                    if (scored.getReference(i).score >= 0.55f) partial.add(scored.getReference(i).m);
+            scored.add({ m, score });
         }
-        r.exact = r.closest ? 1 : exact.size();
+        r.exact = exact.size();
         r.matches.addArray(exact);
-        for (auto & m : partial) if (!r.matches.contains(m)) r.matches.add(m);
+        if (exact.isEmpty()) {
+            // no song with that name: the similar ones (close names, or names containing it),
+            // the closest first - offered in a pop-up (TW142)
+            std::stable_sort(scored.begin(), scored.end(), [] (const Scored & a, const Scored & b) { return a.score > b.score; });
+            r.closest = !scored.isEmpty() && likeness(q, norm(titlePartOf(scored.getReference(0).m.title))) >= closeEnough;
+            for (auto & sc : scored)
+                if (sc.score >= 0.6f || partial.contains(sc.m)) r.matches.add(sc.m);
+        }
+        else
+            for (auto & m : partial) if (!r.matches.contains(m)) r.matches.add(m);
         if (r.matches.size() > 12) r.matches.removeRange(12, r.matches.size() - 12);
         return r;
     }
@@ -310,14 +311,11 @@ namespace SongSearch
                 const float sc = likeness(q, norm(other.getReference(i).song));
                 if (sc > bestScore + 0.001f) { bestScore = sc; bestIdx = i; }
             }
-            if (bestIdx >= 0 && bestScore >= closeEnough) {
-                // that song's most-voted version (other artists' versions with the same name stay as choices)
-                const String closeName = norm(other.getReference(bestIdx).song);
-                for (int i = 0; i < other.size();)
-                    if (norm(other.getReference(i).song) == closeName) { exact.add(other.getReference(i)); other.remove(i); }
-                    else ++i;
-                r.closest = true;
-            }
+            r.closest = bestIdx >= 0 && bestScore >= closeEnough;
+            // offered in a pop-up, the closest names first (TW142)
+            std::stable_sort(other.begin(), other.end(), [&q] (const Best & x, const Best & y) {
+                return likeness(q, norm(x.song)) > likeness(q, norm(y.song)) + 0.001f;
+            });
         }
         for (auto & b : exact) r.matches.add(b.m);
         for (auto & b : other) r.matches.add(b.m);
