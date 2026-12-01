@@ -352,7 +352,7 @@ public:
         int id = 1;
         for (auto & site : songSites()) {
             if (siteAllowed(site.first)) m.addItem(id, site.first);
-            else m.addItem(id, site.first + TRANS(" (only in the Lounge)"), false);
+            else m.addItem(id, site.first + (site.first == "305Keepers" ? TRANS(" (only with John M in the room)") : TRANS(" (only in the Lounge)")), false);
             ++id;
         }
         SafePointer<SongPanel> safeThis(this);
@@ -366,12 +366,19 @@ public:
                                 LoungeSongs::open(safeThis->proc, safeThis->onCalled);
                                 safeThis->close();
                             }
+                            else if (site.first == "305Keepers") {
+                                // TW137: also in its own window, so a song you SHARE there is called for everyone
+                                LoungeSongs::open(safeThis->proc, safeThis->onCalled, LoungeSongs::keepers);
+                                safeThis->close();
+                            }
                             else LoungeSongs::openInBrowser(site.second);
                         });
     }
     bool siteAllowed (const String & name) const
     {
-        return name != "Sonobus Lounge Songs" || isLoungeSession(proc.getCurrentJoinedGroup());
+        if (name == "Sonobus Lounge Songs") return isLoungeSession(proc.getCurrentJoinedGroup());
+        if (name == "305Keepers") return LoungeSongs::johnMHere(proc);   // TW137: only with John M in the room
+        return true;
     }
     void twTestShowSitesMenu() { showSitesMenu(); }   // test copies
 

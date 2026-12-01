@@ -217,6 +217,7 @@ public:
     bool testJamLat = false;     // --test-jam-lat: print Jamulus Mode's player latencies in the --test-jamulus dumps
     int testRoomLimit = -1;      // --test-room-limit <n>: this copy's room limit setting (0 = no limit)
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
+    bool testKeepers = false;         // --test-keepers: opens the 305Keepers window, previews a song, then presses SHARE (its sharing to 305Keepers blocked)
     bool testLounge = false;          // --test-lounge: opens the Lounge Songs window and clicks a chart (with --test-lounge-any: any room is the Lounge)
     String testSongSites;             // --test-song-sites <folder> [theme]: pictures of the Song window and its song-sites menu, then quits
     bool testMet = false;             // --test-met: metronome on at 100 BPM, synced to host (there is none), checks the tempo stays put
@@ -660,6 +661,7 @@ public:
             if (arglist.containsOption("--test-chart-open-quit")) testChartOpenQuit = true;
             if (arglist.containsOption("--test-met")) testMet = true;
             if (arglist.containsOption("--test-lounge")) testLounge = true;
+            if (arglist.containsOption("--test-keepers")) testKeepers = true;
             if (arglist.containsOption("--test-lounge-any")) LoungeSongs::anyRoomIsLounge() = true;
             if (arglist.containsOption("--test-song-sites")) {
                 const int idx = arglist.indexOfOption("--test-song-sites");
@@ -955,6 +957,34 @@ public:
                             });
                         }
                         std::cout << "CHART card at start: " << (sonoproc->getSongCardShown() ? "open" : "closed") << std::endl;
+                        if (testKeepers) {
+                            auto * proc = sonoproc;
+                            for (auto n : { "John M", "john m", "JohnM", "John M.", "JOHN M (keys)", " John  M ", "John Martin", "John", "Johnny M", "Jon M", "M John", "" })
+                                std::cout << "KEEPERS name \"" << n << "\": " << (LoungeSongs::isJohnM(n) ? "counts as John M" : "no") << std::endl;
+                            Timer::callAfterDelay(15000, [proc] { std::cout << "KEEPERS John M in the room: " << (LoungeSongs::johnMHere(*proc) ? "yes" : "no") << std::endl; });
+                            Timer::callAfterDelay(7000, [proc] {
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
+                                    LoungeSongs::open(*proc, ed->songCalledHere(), LoungeSongs::keepers);
+                                std::cout << "KEEPERS window " << (LoungeSongs::window(LoungeSongs::keepers) ? "open" : "MISSING") << std::endl;
+                            });
+                            auto run = [] (const char * js, const char * what) {
+                                if (auto & w = LoungeSongs::window(LoungeSongs::keepers)) if (auto * c = w->content())
+                                    std::cout << "KEEPERS test: " << what << (c->getBrowser().runJavascript(js) ? "" : " (FAILED)") << std::endl;
+                            };
+                            Timer::callAfterDelay(18000, [run] {
+                                // never really share into 305Keepers' own room from a test
+                                run("(function(){const of=window.fetch;window.fetch=function(u,o){if(String(u).includes('broadcast.php'))return Promise.resolve(new Response('{}'));return of.apply(this,arguments);};})();", "blocked 305Keepers' own sharing");
+                                // preview a song (click it in the list): should NOT call anything
+                                run("renderSongs('AIR SUPPLY');document.querySelector('#list .row').click();", "previewed the first AIR SUPPLY song");
+                            });
+                            Timer::callAfterDelay(21000, [run] {
+                                run("document.getElementById('pushBtn').click();", "pressed SHARE");
+                            });
+                            Timer::callAfterDelay(25000, [proc] {
+                                const auto c = proc->getNowPlaying();
+                                std::cout << "KEEPERS card now: \"" << c.title << "\" by " << c.by << ", for everyone: " << (c.openAll ? "yes" : "no") << ", link " << c.link << std::endl;
+                            });
+                        }
                         if (testLounge) {
                             auto * proc = sonoproc;
                             Timer::callAfterDelay(7000, [proc] {

@@ -12,6 +12,15 @@
 //#import <Foundation/Foundation.h>
 
 #import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
+
+bool twRunJavascript (void * nsview, const char * js)
+{
+    id v = (__bridge id) nsview;
+    if (v == nil || ! [v isKindOfClass: [WKWebView class]]) return false;
+    [(WKWebView *) v evaluateJavaScript: [NSString stringWithUTF8String: js] completionHandler: nil];
+    return true;
+}
 
 
 void getSafeAreaInsets(void * component, float & top, float & bottom, float & left, float & right)

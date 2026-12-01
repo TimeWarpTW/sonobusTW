@@ -11,6 +11,10 @@ void getSafeAreaInsets(void * component, float & top, float & bottom, float & le
 
 void disableAppNap();
 
+// SonobusTW (TW137): run a script in a web page shown by WebBrowserComponent
+// (nsview = its NSViewComponent's getView()); false if it isn't a web view
+bool twRunJavascript (void * nsview, const char * js);
+
 #endif
 
 #if JUCE_IOS

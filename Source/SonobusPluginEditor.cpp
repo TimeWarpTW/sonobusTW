@@ -3604,7 +3604,7 @@ void SonobusAudioProcessorEditor::updateSongBanner()
     if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty() && (processor.getSongAutoCharts() || c.openAll)
         && c.by != processor.getCurrentUsername() && c.at != mSongAutoOpenedAt) {
         mSongAutoOpenedAt = c.at;
-        std::cout << "CHART opening for \"" << c.title << "\" called by " << c.by << (c.openAll ? " (Lounge Songs: for everyone)" : " (Open charts automatically)") << std::endl;
+        std::cout << "CHART opening for \"" << c.title << "\" called by " << c.by << (c.openAll ? " (Lounge Songs / 305Keepers: for everyone)" : " (Open charts automatically)") << std::endl;
         openSongChart(c, processor.getSongJazzKey());
     }
     if (show || c.isEmpty()) mSongUnseen = false;
