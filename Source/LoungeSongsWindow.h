@@ -68,13 +68,19 @@ namespace LoungeSongs
         URL(url).launchInDefaultBrowser();
     }
 
-    // 305Keepers only works with "John M" in the room (TW137): a name that starts with "johnm"
-    // once capitals, spaces and punctuation are left out ("John M", "JohnM", "john m. (keys)")
+    // 305Keepers only works with "John M" in the room (TW138: only John M himself): the name is
+    // "John M" once capitals, spaces, punctuation and anything in brackets are left out
+    // ("John M", "JohnM", "john m.", "John M (keys)" - not "John Martin")
     inline bool isJohnM (const String & name)
     {
         String letters;
-        for (auto ch : name.toLowerCase()) if (CharacterFunctions::isLetterOrDigit(ch)) letters << ch;
-        return letters.startsWith("johnm");
+        int depth = 0;
+        for (auto ch : name.toLowerCase()) {
+            if (ch == '(' || ch == '[') { ++depth; continue; }
+            if (ch == ')' || ch == ']') { depth = jmax(0, depth - 1); continue; }
+            if (depth == 0 && CharacterFunctions::isLetterOrDigit(ch)) letters << ch;
+        }
+        return letters == "johnm";
     }
     inline bool johnMHere (const SonobusAudioProcessor & proc)
     {

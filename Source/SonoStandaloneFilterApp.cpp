@@ -959,7 +959,7 @@ public:
                         std::cout << "CHART card at start: " << (sonoproc->getSongCardShown() ? "open" : "closed") << std::endl;
                         if (testKeepers) {
                             auto * proc = sonoproc;
-                            for (auto n : { "John M", "john m", "JohnM", "John M.", "JOHN M (keys)", " John  M ", "John Martin", "John", "Johnny M", "Jon M", "M John", "" })
+                            for (auto n : { "John M", "john m", "JohnM", "John M.", "JOHN M (keys)", " John  M ", "John M [guitar]", "John Martin", "John Mc", "John M2", "John", "Johnny M", "Jon M", "M John", "" })
                                 std::cout << "KEEPERS name \"" << n << "\": " << (LoungeSongs::isJohnM(n) ? "counts as John M" : "no") << std::endl;
                             Timer::callAfterDelay(15000, [proc] { std::cout << "KEEPERS John M in the room: " << (LoungeSongs::johnMHere(*proc) ? "yes" : "no") << std::endl; });
                             Timer::callAfterDelay(7000, [proc] {
