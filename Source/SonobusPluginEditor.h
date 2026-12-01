@@ -188,6 +188,10 @@ public:
     bool loadSettingsFromFile(const File & file);
     void copySetupFromSonoBus();   // SonobusTW: Settings > Options button
     void applyTheme();   // SonobusTW: Options > Theme
+    void twTestShowSettings(bool show = true) { showSettings(show); }   // test copies (--test-theme-screens)
+    void twTestShowLeader() { showLeaderPanel(); }
+    void twTestShowConnect(bool show = true) { showConnectPopup(show); }
+    void twTestShowPanels(bool show);   // Open Sessions panel + Chart card
     bool saveSettingsToFile(const File & file);
 
     bool setupLocalisation(const String & overrideLang = {});

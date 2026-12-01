@@ -7,6 +7,7 @@
 #include <JuceHeader.h>
 #include "SonobusPluginProcessor.h"
 #include "RealBook.h"
+#include "TWTheme.h"
 
 // Ultimate Guitar's search page for a song title
 inline URL songSearchUrl (const String & title)
@@ -101,7 +102,7 @@ public:
     void paint (Graphics & g) override
     {
         auto r = getLocalBounds().toFloat().reduced(1.0f);
-        g.setColour(Colour(0xff22344a));
+        g.setColour(TwTheme::tint(Colour(0xff22344a)));   // SonobusTW: follows the theme
         g.fillRoundedRectangle(r, 6.0f);
         g.setColour(Colour(0xffe8a33d));
         g.drawRoundedRectangle(r, 6.0f, 1.5f);
@@ -113,7 +114,7 @@ public:
 
         if (card.isEmpty()) {
             g.setFont(Font(15.0f));
-            g.setColour(Colours::lightgrey);
+            g.setColour (TwTheme::fixText(Colours::lightgrey));
             g.drawFittedText(String(CharPointer_UTF8("\xe2\x99\xab  ")) + TRANS("No song called yet - click here to call one"),
                              area, Justification::centredLeft, 1);
             return;
@@ -124,17 +125,17 @@ public:
         who << TRANS("called by ") << card.by;
         if (card.at > 0) who << "  " << Time(card.at).toString(false, true, false, false);
         g.setFont(Font(12.0f));
-        g.setColour(Colours::lightgrey);
+        g.setColour (TwTheme::fixText(Colours::lightgrey));
         const int whoW = jmin(area.getWidth() / 3, g.getCurrentFont().getStringWidth(who) + 6);
         g.drawFittedText(who, area.removeFromRight(whoW), Justification::centredRight, 2);
 
         AttributedString as;
         as.setWordWrap(AttributedString::none);
         as.append(String(CharPointer_UTF8("\xe2\x99\xab  ")), Font(19.0f), Colour(0xffe8a33d));
-        as.append(card.title, Font(19.0f, Font::bold), Colours::white);
+        as.append(card.title, Font(19.0f, Font::bold), TwTheme::fixText(Colours::white));
         const String kt = card.keyTempoText();
         if (kt.isNotEmpty()) as.append("   " + kt, Font(17.0f, Font::bold), Colour(0xffe8a33d));
-        if (card.notes.isNotEmpty()) as.append("   " + card.notes, Font(14.0f), Colours::lightgrey);
+        if (card.notes.isNotEmpty()) as.append("   " + card.notes, Font(14.0f), TwTheme::fixText(Colours::lightgrey));
         as.setJustification(Justification::centredLeft);
         as.draw(g, area.toFloat());
     }
@@ -399,16 +400,16 @@ private:
             if (selected) g.fillAll(Colour(0x44e8a33d));
             const String when = Time(s.at > 0 ? s.at : Time::currentTimeMillis()).toString(false, true, false, false);
             g.setFont(Font(12.0f));
-            g.setColour(Colours::lightgrey);
+            g.setColour (TwTheme::fixText(Colours::lightgrey));
             g.drawFittedText(when, 6, 0, 62, h, Justification::centredLeft, 1);
             const String kt = s.keyTempoText();
             String right = kt;
             if (s.by.isNotEmpty()) right << (right.isEmpty() ? "" : "   ") << s.by;
             g.setFont(Font(13.0f));
             const int rightW = right.isEmpty() ? 0 : jmin(w / 2, g.getCurrentFont().getStringWidth(right) + 10);
-            g.setColour(Colour(0xffe8a33d));
+            g.setColour (TwTheme::fixText(Colour(0xffe8a33d)));
             g.drawFittedText(right, w - rightW - 6, 0, rightW, h, Justification::centredRight, 1);
-            g.setColour(Colours::white);
+            g.setColour (TwTheme::fixText(Colours::white));
             g.setFont(Font(14.0f, Font::bold));
             g.drawFittedText(s.title, 72, 0, w - rightW - 84, h, Justification::centredLeft, 1);
         }

@@ -4,6 +4,7 @@
 
 
 #include "JitterBufferMeter.h"
+#include "TWTheme.h"
 
 JitterBufferMeter::JitterBufferMeter()
 {
@@ -43,7 +44,7 @@ void JitterBufferMeter::paint (Graphics& g)
     
     int radius = 2;
     
-    g.setColour(Colours::black);
+    g.setColour(TwTheme::isLight() ? Colour(0xffe2e2e2) : Colours::black);   // SonobusTW: light on the white themes
     g.fillRoundedRectangle(0, 0, width, height, radius);
     
     //g.fillAll(Colours::black);
@@ -66,11 +67,12 @@ void JitterBufferMeter::paint (Graphics& g)
     
     //Colour fillColor = fixedColor; //  Colour::fromHSV(0.33f*goodness, 1.0f, 0.5f, 1.0f);
     
-    g.setColour(barColor);
+    // SonobusTW white themes: a lighter bar so the dark text on it stays readable
+    g.setColour(TwTheme::isLight() ? Colour::fromHSV(0.9f, 0.15f, 0.8f, 0.8f) : barColor);
     g.fillRoundedRectangle(fillbox, radius);
     //g.fillRect(fillbox);
 
-    g.setColour(jitterColor);
+    g.setColour(TwTheme::isLight() ? Colour::fromHSV(0.9f, 0.2f, 0.65f, 1.0f) : jitterColor);
     g.fillRoundedRectangle(edgebox, radius);
     //g.fillRect(edgebox);
     

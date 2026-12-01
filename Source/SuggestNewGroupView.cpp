@@ -5,6 +5,7 @@
 
 #include "SuggestNewGroupView.h"
 #include "GenericItemChooser.h"
+#include "TWTheme.h"
 
 SuggestNewGroupView::SuggestNewGroupView(SonobusAudioProcessor& proc) :  smallLNF(14), processor(proc)
 {
@@ -125,6 +126,7 @@ SuggestNewGroupView::SuggestNewGroupView(SonobusAudioProcessor& proc) :  smallLN
     mPeerRect = std::make_unique<DrawableRectangle>();
     mPeerRect->setFill(Colour::fromFloatRGBA(0.0, 0.0, 0.0, 1.0));
     mPeerRect->setCornerSize(Point<float>(8,8));
+    TwTheme::registerBg(*mPeerRect);   // SonobusTW: follows the theme
 
     addAndMakeVisible(mRequestButton.get());
     addAndMakeVisible(mGroupEditor.get());

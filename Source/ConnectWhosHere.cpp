@@ -4,6 +4,7 @@
 #include "ConnectWhosHere.h"
 #include "IdentityPicker.h"
 #include "Instruments.h"
+#include "TWTheme.h"
 
 namespace {
     const Colour edgeColour   (0xff3a3a3a);
@@ -46,7 +47,7 @@ public:
         String total = r.roundTripMs < 0.0f ? TRANS("no reply")
                                             : String(CharPointer_UTF8("\xe2\x89\x88 ")) + String((int) std::lround(r.roundTripMs)) + " ms";
         g.setFont(Font(14.0f, Font::bold));
-        g.setColour(Colours::whitesmoke.withAlpha(0.85f));
+        g.setColour (TwTheme::fixText(Colours::whitesmoke.withAlpha(0.85f)));
         const int pingW = 70;
         g.drawText(total, width - pingW - pad, 0, pingW, line1, Justification::centredRight, false);
 
@@ -58,14 +59,14 @@ public:
         const int maxTextW = width - textX - pingW - pad - 4 - iconsW;
         const int textW = jmin(maxTextW, (int) std::ceil(nameFont.getStringWidthFloat(p.name)));
         g.setFont(nameFont);
-        g.setColour(Colours::whitesmoke);
+        g.setColour (TwTheme::fixText(Colours::whitesmoke));
         g.drawFittedText(p.name, textX, 0, maxTextW, line1, Justification::centredLeft, 1, 0.85f);
         if (iconsW > 0) IdentityBadge::paintIcons(g, Rectangle<int>(textX + textW + 3, 0, iconsW, line1), p.instrument);
 
         String line2 = p.pingMs >= 0.0f ? TRANS("ping ") + (p.pingMs < 1.0f ? String("<1") : String((int) std::lround(p.pingMs))) + " ms"
                                         : TRANS("no ping reply");
         g.setFont(Font(12.0f));
-        g.setColour(Colours::whitesmoke.withAlpha(0.55f));
+        g.setColour (TwTheme::fixText(Colours::whitesmoke.withAlpha(0.55f)));
         g.drawFittedText(line2, textX, line1 - 2, width - textX - pad, height - line1, Justification::centredLeft, 1, 0.85f);
     }
 
@@ -140,7 +141,7 @@ ConnectWhosHere::ConnectWhosHere (SonobusAudioProcessor & proc,
     rowsModel = std::make_unique<RowsModel>(*this);
     rowsList = std::make_unique<ListBox>("whosherelist", rowsModel.get());
     rowsList->setRowHeight(38);
-    rowsList->setColour(ListBox::backgroundColourId, Colour(0xff141614));
+    TwTheme::themeListBg(*rowsList, Colour(0xff141614));   // SonobusTW: follows the theme
     rowsList->setColour(ListBox::outlineColourId, edgeColour);
     rowsList->setOutlineThickness(1);
     addAndMakeVisible(rowsList.get());

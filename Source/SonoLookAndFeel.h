@@ -17,6 +17,9 @@ public:
     void applyThemeColours();
     // after the theme changes: every SonoLookAndFeel gets the new colours
     static void applyThemeToAll();
+    // SonobusTW: icon buttons drawn on a button background also get dark icons on the white themes
+    void drawButtonBackground (Graphics&, Button&, const Colour& backgroundColour, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
+    std::map<int, Colour> mThemeBaseText;   // normal text colours, put back after a white theme
 
     void setLanguageCode(const String & lang, bool useUniversalFont=false);
 

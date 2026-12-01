@@ -710,12 +710,14 @@ PeerViewInfo * PeersContainerView::createPeerViewInfo()
     pvf->sendStatsBg->setFill (statsbgcol);
     pvf->sendStatsBg->setStrokeFill (statsbordcol);
     pvf->sendStatsBg->setStrokeThickness(0.5);
+    TwTheme::registerBg(*pvf->sendStatsBg);   // SonobusTW: follows the theme
 
     pvf->recvStatsBg = std::make_unique<DrawableRectangle>();
     pvf->recvStatsBg->setCornerSize(Point<float>(6,6));
     pvf->recvStatsBg->setFill (statsbgcol);
     pvf->recvStatsBg->setStrokeFill (statsbordcol);
     pvf->recvStatsBg->setStrokeThickness(0.5);
+    TwTheme::registerBg(*pvf->recvStatsBg);   // SonobusTW: follows the theme
 
     
     pvf->pingBg = std::make_unique<DrawableRectangle>();
@@ -723,6 +725,7 @@ PeerViewInfo * PeersContainerView::createPeerViewInfo()
     pvf->pingBg->setFill (statsbgcol);
     pvf->pingBg->setStrokeFill (statsbordcol);
     pvf->pingBg->setStrokeThickness(0.5);
+    TwTheme::registerBg(*pvf->pingBg);   // SonobusTW: follows the theme
 
     pvf->fullMode = peerModeFull;
 

@@ -61,8 +61,8 @@ void SessionsView::GroupsListModel::paintListBoxItem (int rowNumber, Graphics & 
     const int pad = 6;
 
     // top line: group name
-    g.drawImageWithin(groupImage, pad, 3, iconsize, iconsize, RectanglePlacement::centred);
-    g.setColour(iscurr ? accentColour : Colours::whitesmoke);
+    g.drawImageWithin(groupImage, pad, 3, iconsize, iconsize, RectanglePlacement::centred, TwTheme::isLight());
+    g.setColour (TwTheme::fixText(iscurr ? accentColour : Colours::whitesmoke));
     g.setFont(Font(15.0f));
     g.drawFittedText(info.groupName, pad + iconsize + 6, 2, width - iconsize - 2*pad - 6, height / 2,
                      Justification::centredLeft, 1);
@@ -73,8 +73,8 @@ void SessionsView::GroupsListModel::paintListBoxItem (int rowNumber, Graphics & 
     if (iscurr) {
         usertext << "  " << TRANS("(you're here)");
     }
-    g.drawImageWithin(personImage, pad, height / 2, iconsize, iconsize - 3, RectanglePlacement::centred);
-    g.setColour(Colours::whitesmoke.withAlpha(0.6f));
+    g.drawImageWithin(personImage, pad, height / 2, iconsize, iconsize - 3, RectanglePlacement::centred, TwTheme::isLight());
+    g.setColour (TwTheme::fixText(Colours::whitesmoke.withAlpha(0.6f)));
     g.setFont(Font(13.0f));
     g.drawFittedText(usertext, pad + iconsize + 6, height / 2, width - iconsize - 2*pad - 6, height / 2 - 2,
                      Justification::centredLeft, 1);
@@ -99,7 +99,7 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
     if (rtt < 0.0f) total = TRANS("no reply");
     else            total = String(CharPointer_UTF8("\xe2\x89\x88 ")) + String((int) std::lround(rtt)) + " ms";
     g.setFont(Font(14.0f, Font::bold));
-    g.setColour(Colours::whitesmoke.withAlpha(0.85f));
+    g.setColour (TwTheme::fixText(Colours::whitesmoke.withAlpha(0.85f)));
     const int pingW = 70;
     g.drawText(total, width - pingW - pad, 0, pingW, line1, Justification::centredRight, false);
 
@@ -111,7 +111,7 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
     const int maxTextW = width - textX - pingW - pad - 4 - iconsW;
     const int textW = jmin(maxTextW, (int) std::ceil(nameFont.getStringWidthFloat(p.name)));
     g.setFont(nameFont);
-    g.setColour(Colours::whitesmoke);
+    g.setColour (TwTheme::fixText(Colours::whitesmoke));
     g.drawFittedText(p.name, textX, 0, maxTextW, line1, Justification::centredLeft, 1, 0.85f);
     if (iconsW > 0) IdentityBadge::paintIcons(g, Rectangle<int>(textX + textW + 3, 0, iconsW, line1), p.instrument);
 
@@ -123,7 +123,7 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
         line2 = TRANS("no ping reply");
     }
     g.setFont(Font(12.0f));
-    g.setColour(Colours::whitesmoke.withAlpha(0.55f));
+    g.setColour (TwTheme::fixText(Colours::whitesmoke.withAlpha(0.55f)));
     g.drawFittedText(line2, textX, line1 - 2, width - textX - pad, height - line1, Justification::centredLeft, 1, 0.85f);
 }
 
@@ -252,7 +252,7 @@ SessionsView::SessionsView(SonobusAudioProcessor & proc, AooServerConnectionInfo
     peopleListBox = std::make_unique<ListBox>("peoplelist", &peopleModel);
     peopleListBox->setTitle(TRANS("People in this room"));
     peopleListBox->setRowHeight(36);
-    peopleListBox->setColour(ListBox::backgroundColourId, Colour(0xff101210));
+    TwTheme::themeListBg(*peopleListBox, Colour(0xff101210));   // SonobusTW: follows the theme
     peopleListBox->setColour(ListBox::outlineColourId, edgeColour);
     peopleListBox->setOutlineThickness(1);
     addChildComponent(peopleListBox.get());

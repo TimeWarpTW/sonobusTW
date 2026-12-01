@@ -59,6 +59,31 @@ void SonoLookAndFeel::applyThemeToAll()
 
 void SonoLookAndFeel::applyThemeColours()
 {
+    // text colours the white themes change: remember the normal ones the first time,
+    // so the dark themes and Classic can put them back
+    static const int textIds[] = { ComboBox::textColourId, ComboBox::arrowColourId, TextEditor::textColourId,
+                                   PopupMenu::textColourId, PopupMenu::highlightedTextColourId, ListBox::textColourId,
+                                   Label::textWhenEditingColourId, Slider::textBoxTextColourId,
+                                   DrawableButton::textColourId, DrawableButton::textColourOnId,
+                                   DirectoryContentsDisplayComponent::textColourId, ToggleButton::tickDisabledColourId };
+    if (TwTheme::isLight()) {
+        // (remembered the first time a white theme is used, after this look-and-feel is fully set up)
+        if (mThemeBaseText.empty()) {
+            for (int id : textIds) mThemeBaseText[id] = findColour(id);
+            mThemeBaseText[Slider::textBoxBackgroundColourId] = findColour(Slider::textBoxBackgroundColourId);
+        }
+        const Colour dark(TwTheme::current().text);
+        for (int id : textIds) setColour(id, dark);
+        // value boxes on sliders (e.g. a player's jitter buffer): light, unless see-through
+        if (! mThemeBaseText[Slider::textBoxBackgroundColourId].isTransparent())
+            setColour(Slider::textBoxBackgroundColourId, Colour(0xffececec));
+        setColour(PopupMenu::highlightedTextColourId, Colour(0xff000000));
+        setColour(ComboBox::arrowColourId, dark.withAlpha(0.7f));
+        setColour(ToggleButton::tickDisabledColourId, Colour(0x55000000));
+    } else {
+        for (auto & kv : mThemeBaseText) setColour(kv.first, kv.second);
+    }
+
     if (TwTheme::isClassic()) {
         // the original SonoBus / SonobusTW colours
         setColour (Label::textColourId, Colour (0xffcccccc));
@@ -96,6 +121,43 @@ void SonoLookAndFeel::applyThemeColours()
 
     const auto & t = TwTheme::current();
     const Colour panel(t.panel), text(t.text), accent(t.accent), accent2(t.accent2), button(t.button);
+
+    if (t.light) {
+        // white themes: light panels, dark text, the theme's colours on buttons and sliders
+        const Colour onText = accent.getPerceivedBrightness() > 0.62f ? Colour(0xff151515) : Colour(0xffffffff);
+        const Colour line(0x40000000);
+        setColour (Label::textColourId, text.withAlpha(0.88f));
+        setColour (ResizableWindow::backgroundColourId, Colour(t.bgBottom));
+        setColour (TextButton::buttonColourId, button);
+        setColour (TextButton::buttonOnColourId, accent.withAlpha(0.92f));
+        setColour (TextButton::textColourOnId, onText);
+        setColour (TextButton::textColourOffId, text);
+        setColour (ToggleButton::textColourId, text.withAlpha(0.88f));
+        setColour (SonoTextButton::outlineColourId, line);
+        setColour (ScrollBar::ColourIds::thumbColourId, Colour(0x55000000));
+        setColour (ComboBox::backgroundColourId, Colours::white);
+        setColour (ComboBox::outlineColourId, line);
+        setColour (TextEditor::backgroundColourId, Colours::white);
+        setColour (TextEditor::highlightColourId, accent2.withAlpha(0.3f));
+        setColour (TextEditor::outlineColourId, line);
+        setColour (TextEditor::focusedOutlineColourId, accent.withAlpha(0.8f));
+        setColour (Slider::backgroundColourId, Colour(0xffd4d4d4));
+        setColour (Slider::rotarySliderOutlineColourId, Colour(0xffd4d4d4));
+        setColour (Slider::trackColourId, accent2.withAlpha(0.9f));
+        setColour (Slider::thumbColourId, accent);
+        setColour (Slider::rotarySliderFillColourId, accent);
+        setColour (TabbedButtonBar::tabOutlineColourId, line);
+        setColour (ListBox::backgroundColourId, Colours::white);
+        setColour (ListBox::outlineColourId, line);
+        setColour (BubbleComponent::backgroundColourId, Colour(0xfff4f4f4));
+        setColour (PopupMenu::backgroundColourId, Colour(0xfffcfcfc));
+        setColour (PopupMenu::highlightedBackgroundColourId, accent.withAlpha(0.22f));
+        setColour (SidePanel::backgroundColour, Colour(0xfff3f3f3));
+        setColour (DrawableButton::backgroundOnColourId, accent.withAlpha(0.85f));
+        setColour (ToggleButton::tickColourId, accent2);
+        setColour (DirectoryContentsDisplayComponent::highlightColourId, accent2.withAlpha(0.3f));
+        return;
+    }
     // text on a button that's on: dark when the theme's "on" colour is bright (yellow, gold...)
     const Colour onText = accent.getPerceivedBrightness() > 0.62f ? Colour(0xff151515) : Colour(0xeeffffff);
     const Colour outline = accent2.withAlpha(0.45f);
@@ -385,7 +447,7 @@ void SonoLookAndFeel::drawCallOutBoxBackground (CallOutBox& box, Graphics& g,
     g.drawImageAt (cachedImage, 0, 0);
     
     //g.setColour (getCurrentColourScheme().getUIColour (ColourScheme::UIColour::widgetBackground).withAlpha (0.8f));
-    g.setColour (getCurrentColourScheme().getUIColour (ColourScheme::UIColour::widgetBackground));
+    g.setColour (TwTheme::tint(getCurrentColourScheme().getUIColour (ColourScheme::UIColour::widgetBackground)));   // SonobusTW: pop-outs follow the theme
     g.fillPath (path);
     
     g.setColour (getCurrentColourScheme().getUIColour (ColourScheme::UIColour::outline).withAlpha (0.8f));
@@ -488,8 +550,23 @@ void SonoLookAndFeel::createTabTextLayout (const TabBarButton& button, float len
     textLayout.createLayout (s, length);
 }
 
+// SonobusTW: tab pages (Settings, Connect, Chat) take their colour from their tab; follow the theme
+static void twThemeTabs (TabbedButtonBar & bar)
+{
+    auto & p = bar.getProperties();
+    const String want = String(TwTheme::currentIndex()) + "/" + String(bar.getNumTabs());
+    if (p["twTabTheme"].toString() == want) return;
+    p.set("twTabTheme", want);
+    for (int i = 0; i < bar.getNumTabs(); ++i) {
+        const Identifier key("twTabOrig" + String(i));
+        if (!p.contains(key)) p.set(key, (int64) bar.getTabBackgroundColour(i).getARGB());
+        bar.setTabBackgroundColour(i, TwTheme::tint(Colour((uint32) (int64) p[key])));
+    }
+}
+
 void SonoLookAndFeel::drawTabButton (TabBarButton& button, Graphics& g, bool isMouseOver, bool isMouseDown)
 {
+    twThemeTabs(button.getTabbedButtonBar());
     const Rectangle<int> activeArea (button.getActiveArea());
     
     const TabbedButtonBar::Orientation o = button.getTabbedButtonBar().getOrientation();
@@ -568,6 +645,12 @@ void SonoLookAndFeel::drawTabButton (TabBarButton& button, Graphics& g, bool isM
     if (button.getTabbedButtonBar().isVertical())
         std::swap (length, depth);
     
+    // SonobusTW: the selected tab is drawn dark blue - its text stays light; others follow the theme
+    if (button.getToggleState() && bkg != Colours::black) {
+        if (col.getPerceivedBrightness() < 0.5f) col = Colours::white.withMultipliedAlpha (alpha);
+    }
+    else col = TwTheme::fixText(col);
+
     TextLayout textLayout;
     createTabTextLayout (button, length, depth, col, textLayout);
     
@@ -590,6 +673,7 @@ void SonoLookAndFeel::drawTabButton (TabBarButton& button, Graphics& g, bool isM
 /*
 void SonoLookAndFeel::drawTabButton (TabBarButton& button, Graphics& g, bool isMouseOver, bool isMouseDown)
 {
+    twThemeTabs(button.getTabbedButtonBar());
     const Rectangle<int> activeArea (button.getActiveArea());
 
     const Colour bkg (getTabBackgroundColour (button));
@@ -698,7 +782,10 @@ void SonoLookAndFeel::drawTabButtonText (TabBarButton& button, Graphics& g, bool
     
     const float alpha = button.isEnabled() ? ((isMouseOver || isMouseDown) ? 1.0f : 0.8f) : 0.3f;
     
-    g.setColour (col.withMultipliedAlpha (alpha));
+    // SonobusTW: the selected tab is drawn dark blue - keep its text light; other tabs follow the theme
+    const bool selectedTab = button.isFrontTab() || button.getToggleState();
+    if (selectedTab && col.getPerceivedBrightness() < 0.5f) col = Colours::white;
+    g.setColour ((selectedTab ? col : TwTheme::fixText(col)).withMultipliedAlpha (alpha));
     g.setFont (font);
     g.addTransform (t);
     
@@ -757,7 +844,11 @@ void SonoLookAndFeel::drawLabel (Graphics& g, Label& label)
         auto alpha = label.isEnabled() ? 1.0f : 0.5f;
         const Font font (getLabelFont (label));
         
-        g.setColour (label.findColour (Label::textColourId).withMultipliedAlpha (alpha));
+        // text inside a pull-down sits on the pull-down's colour
+        Colour behind = label.findColour (Label::backgroundColourId);
+        if (behind.isTransparent())
+            if (auto * cb = dynamic_cast<ComboBox*>(label.getParentComponent())) behind = cb->findColour (ComboBox::backgroundColourId);
+        g.setColour (TwTheme::textOver(behind, label.findColour (Label::textColourId)).withMultipliedAlpha (alpha));
         g.setFont (font);
         
         auto textArea = getLabelBorderSize (label).subtractedFrom (label.getLocalBounds());
@@ -828,8 +919,9 @@ void SonoLookAndFeel::drawButtonTextWithAlignment (Graphics& g, TextButton& butt
 {
     Font font (getTextButtonFont (button, button.getHeight()));
     g.setFont (font);
-    g.setColour (button.findColour (button.getToggleState() ? TextButton::textColourOnId
-                                    : TextButton::textColourOffId)
+    g.setColour (TwTheme::textOver(button.findColour (button.getToggleState() ? TextButton::buttonOnColourId : TextButton::buttonColourId),
+                                   button.findColour (button.getToggleState() ? TextButton::textColourOnId
+                                    : TextButton::textColourOffId))
                  .withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.5f));
     
     float textRatio = 0.7f;
@@ -1057,7 +1149,7 @@ void SonoLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& button,
                  isMouseOverButton,
                  isButtonDown);
 
-    g.setColour (button.findColour (ToggleButton::textColourId));
+    g.setColour (TwTheme::fixText(button.findColour (ToggleButton::textColourId)));
     g.setFont (myFont.withHeight(fontSize));
 
     if (! button.isEnabled())
@@ -1389,9 +1481,51 @@ void SonoLookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int width, in
 }
 
 
+// SonobusTW white themes: light icon parts drawn dark (and back again for the other themes)
+static void twRecolourDrawable (Component * c, bool dark)
+{
+    if (auto * s = dynamic_cast<DrawableShape*>(c)) {
+        auto & p = s->getProperties();
+        auto swap = [&] (const FillType & f, const Identifier & key, bool stroke) {
+            if (dark) {
+                if (f.isColour() && !f.colour.isTransparent() && !p.contains(key) && f.colour.getSaturation() < 0.15f) {
+                    // grey parts swap light <-> dark (light lines dark, black details white);
+                    // coloured parts (e.g. the red record dot) stay as they are
+                    p.set(key, (int64) f.colour.getARGB());
+                    const Colour c0 = f.colour;
+                    const FillType nf(Colour((uint8) (255 - c0.getRed()), (uint8) (255 - c0.getGreen()), (uint8) (255 - c0.getBlue()), c0.getAlpha()));
+                    if (stroke) s->setStrokeFill(nf); else s->setFill(nf);
+                }
+            } else if (p.contains(key)) {
+                const FillType nf(Colour((uint32) (int64) p[key]));
+                p.remove(key);
+                if (stroke) s->setStrokeFill(nf); else s->setFill(nf);
+            }
+        };
+        swap(s->getFill(), "twOrigFill", false);
+        swap(s->getStrokeFill(), "twOrigStroke", true);
+    }
+    for (auto * ch : c->getChildren()) twRecolourDrawable(ch, dark);
+}
+
+static void twThemeIcons (DrawableButton & b)
+{
+    // only the image being shown; each part remembers its own colour, so this is cheap to repeat
+    if (auto * d = b.getCurrentImage()) twRecolourDrawable(d, TwTheme::isLight());
+}
+
+void SonoLookAndFeel::drawButtonBackground (Graphics& g, Button& button, const Colour& backgroundColour,
+                                            bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown)
+{
+    if (auto * db = dynamic_cast<DrawableButton*>(&button)) twThemeIcons(*db);
+    LookAndFeel_V4::drawButtonBackground(g, button, backgroundColour, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
+}
+
 void SonoLookAndFeel::drawDrawableButton (Graphics& g, DrawableButton& button,
                                          bool isMouseOverButton, bool isButtonDown)
 {
+    twThemeIcons(button);
+
     const auto cornerSize = 6.0f;
     bool toggleState = button.getToggleState();
     

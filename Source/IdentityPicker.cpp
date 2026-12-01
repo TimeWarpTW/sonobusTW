@@ -7,6 +7,7 @@
 #include "Instruments.h"
 
 #include <map>
+#include "TWTheme.h"
 
 // A button that shows an optional picture (flag or icon) and a short text,
 // with a small down arrow, and opens a menu when clicked.
@@ -26,7 +27,7 @@ public:
     void paintButton (Graphics & g, bool highlighted, bool down) override
     {
         auto r = getLocalBounds().toFloat().reduced(0.5f);
-        g.setColour(Colour(0xff050505));
+        g.setColour(TwTheme::tint(Colour(0xff050505)));   // SonobusTW: follows the theme
         g.fillRoundedRectangle(r, 4.0f);
         g.setColour(highlighted || down ? Colour(0xff48f773).withAlpha(0.7f) : Colours::grey.withAlpha(0.5f));
         g.drawRoundedRectangle(r, 4.0f, 1.0f);
@@ -37,7 +38,7 @@ public:
         Path p;
         const float cx = arrow.getCentreX(), cy = arrow.getCentreY();
         p.addTriangle(cx - 4.0f, cy - 2.0f, cx + 4.0f, cy - 2.0f, cx, cy + 3.0f);
-        g.setColour(Colours::whitesmoke.withAlpha(0.6f));
+        g.setColour(TwTheme::fixText(Colours::whitesmoke.withAlpha(0.6f)));
         g.fillPath(p);
         area.removeFromRight(4);
 
@@ -55,7 +56,7 @@ public:
             area.removeFromLeft(ih + 6);
         }
 
-        g.setColour(Colours::whitesmoke);
+        g.setColour (TwTheme::fixText(Colours::whitesmoke));
         g.setFont(Font(15.0f));
         g.drawFittedText(text, area, Justification::centredLeft, 1, 0.8f);
     }

@@ -286,7 +286,7 @@ namespace {
         void place() { if (auto * p = getParentComponent()) setBounds(p->getWidth() - 13, 0, 13, 13); }
         void paint (Graphics & g) override
         {
-            g.setColour(Colour(0xffff3b30));
+            g.setColour (TwTheme::fixText(Colour(0xffff3b30)));
             g.setFont(Font(17.0f, Font::bold));
             g.drawText("*", getLocalBounds().translated(0, 2), Justification::centred, false);
         }
@@ -975,15 +975,18 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mMetButtonBg->setFill (Colour::fromFloatRGBA(0.0, 0.0, 0.0, 1.0));
     mMetButtonBg->setStrokeFill (Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.25));
     mMetButtonBg->setStrokeThickness(0.5);
+    TwTheme::registerBg(*mMetButtonBg);   // SonobusTW: follows the theme
 
     mDragDropBg = std::make_unique<DrawableRectangle>();
     mDragDropBg->setFill (Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.2));
+    TwTheme::registerBg(*mDragDropBg);   // SonobusTW: follows the theme
 
     mFileAreaBg = std::make_unique<DrawableRectangle>();
     mFileAreaBg->setCornerSize(Point<float>(8,8));
     mFileAreaBg->setFill (Colour::fromFloatRGBA(0.04, 0.04, 0.04, 1.0));
     mFileAreaBg->setStrokeFill (Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.25));
     mFileAreaBg->setStrokeThickness(0.5);
+    TwTheme::registerBg(*mFileAreaBg);   // SonobusTW: follows the theme
     
     
     mMetEnableButton = std::make_unique<SonoDrawableButton>("metenable", DrawableButton::ButtonStyle::ImageFitted);
@@ -1471,6 +1474,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mReverbHeaderBg->setFill (Colour::fromFloatRGBA(0.07, 0.07, 0.07, 1.0));
     mReverbHeaderBg->setStrokeFill (Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.25));
     mReverbHeaderBg->setStrokeThickness(0.5);
+    TwTheme::registerBg(*mReverbHeaderBg);   // SonobusTW: follows the theme
 
     
     mReverbLevelLabel = std::make_unique<Label>(SonobusAudioProcessor::paramMainReverbLevel, TRANS("Level"));
@@ -1937,6 +1941,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         processor.getTransportSource().sendChangeMessage();
     }
 
+    // SonobusTW: fixed-colour lists and boxes made above follow the theme from the start
+    TwTheme::applyBgTree(this);
 }
 
 SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
@@ -5748,15 +5754,25 @@ void SonobusAudioProcessorEditor::paint (Graphics& g)
     TwTheme::fillBackground(g, getLocalBounds(), getLookAndFeel().findColour (ResizableWindow::backgroundColourId));
 }
 
+// test copies (--test-theme-screens): show or hide the Open Sessions panel and the Chart card
+void SonobusAudioProcessorEditor::twTestShowPanels(bool show)
+{
+    showSessionsPanel(show);
+    processor.setSongCardShown(show);
+    mSongShownChange = -1;
+    updateSongBanner();
+}
+
 // SonobusTW: Options > Theme changed - new colours everywhere, right away
 void SonobusAudioProcessorEditor::applyTheme()
 {
     TwTheme::setCurrent(processor.getThemeId());
     SonoLookAndFeel::applyThemeToAll();
     if (mTitleLabel) mTitleLabel->setColour(Label::textColourId, TwTheme::title());
+    TwTheme::applyRegistered();
     auto & desk = Desktop::getInstance();
     for (int i = 0; i < desk.getNumComponents(); ++i)
-        if (auto * c = desk.getComponent(i)) { c->sendLookAndFeelChange(); c->repaint(); }
+        if (auto * c = desk.getComponent(i)) { TwTheme::applyBgTree(c); c->sendLookAndFeelChange(); c->repaint(); }
     sendLookAndFeelChange();
     repaint();
 }

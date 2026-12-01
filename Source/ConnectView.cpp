@@ -104,6 +104,7 @@ publicGroupsListModel(this)
 
     mConnectComponentBg = std::make_unique<DrawableRectangle>();
     mConnectComponentBg->setFill (Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0));
+    TwTheme::registerBg(*mConnectComponentBg);   // SonobusTW: follows the theme
 
     mConnectCloseButton = std::make_unique<SonoDrawableButton>("x", DrawableButton::ButtonStyle::ImageFitted);
     std::unique_ptr<Drawable> ximg(Drawable::createFromImageData(BinaryData::x_icon_svg, BinaryData::x_icon_svgSize));
@@ -1744,7 +1745,7 @@ void ConnectView::RecentsListModel::paintListBoxItem (int rowNumber, Graphics &g
     g.drawLine(0, height-1, width, height);
 
 
-    g.setColour (parent->findColour(nameTextColourId));
+    g.setColour (TwTheme::fixText(parent->findColour(nameTextColourId)));
     g.setFont (parent->recentsGroupFont);
 
     AooServerConnectionInfo & info = recents.getReference(rowNumber);
@@ -1757,14 +1758,14 @@ void ConnectView::RecentsListModel::paintListBoxItem (int rowNumber, Graphics &g
     // DebugLogC("Paint %s", text.toRawUTF8());
     float iconsize = height*yratio;
     float groupheight = height*yratio;
-    g.drawImageWithin(groupImage, 0, 0, iconsize, iconsize, RectanglePlacement::fillDestination);
+    g.drawImageWithin(groupImage, 0, 0, iconsize, iconsize, RectanglePlacement::fillDestination, TwTheme::isLight());
     String grouptext;
     grouptext << (info.groupIsPublic ? TRANS("[P] ") : "") << info.groupName;
     g.drawFittedText (grouptext, iconsize + 4, 0, adjwidth*xratio - 8 - iconsize, groupheight, Justification::centredLeft, true);
 
     g.setFont (parent->recentsNameFont);
-    g.setColour (parent->findColour(nameTextColourId).withAlpha(0.8f));
-    g.drawImageWithin(personImage, adjwidth*xratio, 0, iconsize, iconsize, RectanglePlacement::fillDestination);
+    g.setColour (TwTheme::fixText(parent->findColour(nameTextColourId).withAlpha(0.8f)));
+    g.drawImageWithin(personImage, adjwidth*xratio, 0, iconsize, iconsize, RectanglePlacement::fillDestination, TwTheme::isLight());
     g.drawFittedText (info.userName, adjwidth*xratio + iconsize, 0, adjwidth*(1.0f - xratio) - 4 - iconsize, groupheight, Justification::centredLeft, true);
 
     String infostr;
@@ -1783,7 +1784,7 @@ void ConnectView::RecentsListModel::paintListBoxItem (int rowNumber, Graphics &g
         infostr += TRANS("to") + " " +  info.serverHost;
     }
 
-    g.setColour (parent->findColour(nameTextColourId).withAlpha(0.5f));
+    g.setColour (TwTheme::fixText(parent->findColour(nameTextColourId).withAlpha(0.5f)));
     g.setFont (parent->recentsInfoFont);
 
     g.drawFittedText (infostr, 14, height * yratio, adjwidth - 24, height * (1.0f - yratio), Justification::centredTop, true);
@@ -1868,7 +1869,7 @@ void ConnectView::PublicGroupsListModel::paintListBoxItem (int rowNumber, Graphi
     g.drawLine(0, height-1, width, height);
 
 
-    g.setColour (parent->findColour(nameTextColourId));
+    g.setColour (TwTheme::fixText(parent->findColour(nameTextColourId)));
     g.setFont (parent->recentsGroupFont);
 
 
@@ -1880,12 +1881,12 @@ void ConnectView::PublicGroupsListModel::paintListBoxItem (int rowNumber, Graphi
     // DebugLogC("Paint %s", text.toRawUTF8());
     float iconsize = height*yratio;
     float groupheight = height*yratio;
-    g.drawImageWithin(groupImage, 0, 0, iconsize, iconsize, RectanglePlacement::fillDestination);
+    g.drawImageWithin(groupImage, 0, 0, iconsize, iconsize, RectanglePlacement::fillDestination, TwTheme::isLight());
     g.drawFittedText (info.groupName, iconsize + 4, 0, adjwidth*xratio - 8 - iconsize, groupheight, Justification::centredLeft, true);
 
     g.setFont (parent->recentsNameFont);
-    g.setColour (parent->findColour(nameTextColourId).withAlpha(0.8f));
-    g.drawImageWithin(personImage, adjwidth*xratio, 0, iconsize, iconsize, RectanglePlacement::fillDestination);
+    g.setColour (TwTheme::fixText(parent->findColour(nameTextColourId).withAlpha(0.8f)));
+    g.drawImageWithin(personImage, adjwidth*xratio, 0, iconsize, iconsize, RectanglePlacement::fillDestination, TwTheme::isLight());
     String usertext;
     usertext << info.activeCount << (info.activeCount > 1 ? TRANS(" users") : TRANS(" user"));   // SonobusTW: shorter, the list is half as wide now
     // SonobusTW room limit (known once the room was checked), e.g. "3/6" or "6/6 + 2 waiting"
@@ -1902,7 +1903,7 @@ void ConnectView::PublicGroupsListModel::paintListBoxItem (int rowNumber, Graphi
         g.fillRoundedRectangle(pill, 6.0f);
         g.setColour(Colour(0xff48f773).withAlpha(0.6f));
         g.drawRoundedRectangle(pill, 6.0f, 1.0f);
-        g.setColour(Colours::whitesmoke);
+        g.setColour (Colours::whitesmoke);   // on the dark green pill in every theme
         g.setFont(Font(13.0f));
         g.drawText(TRANS("Who?"), pill, Justification::centred, false);
     }
@@ -1918,13 +1919,13 @@ void ConnectView::PublicGroupsListModel::paintListBoxItem (int rowNumber, Graphi
         else if (parent->mConnectWhosHere && parent->mConnectWhosHere->isCheckingAll() && info.activeCount > 0) line = TRANS("checking...");
         if (line.isNotEmpty()) {
             g.setFont(Font(13.0f));
-            g.setColour(Colours::whitesmoke.withAlpha(0.6f));
+            g.setColour (TwTheme::fixText(Colours::whitesmoke.withAlpha(0.6f)));
             g.drawFittedText(line, (int) iconsize + 4, (int) groupheight - 2, width - (int) iconsize - 8, height - (int) groupheight, Justification::centredLeft, 1, 0.85f);
         }
     }
 
 
-    //g.setColour (parent->findColour(nameTextColourId).withAlpha(0.5f));
+    //g.setColour (TwTheme::fixText(parent->findColour(nameTextColourId).withAlpha(0.5f)));
     //g.setFont (parent->recentsInfoFont);
     //g.drawFittedText (infostr, 14, height * yratio, adjwidth - 24, height * (1.0f - yratio), Justification::centredTop, true);
 

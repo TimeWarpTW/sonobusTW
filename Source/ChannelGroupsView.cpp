@@ -992,6 +992,7 @@ ChannelGroupsView::ChannelGroupsView(SonobusAudioProcessor& proc, bool peerMode,
     mMetFileBg->setStrokeFill (Colours::transparentBlack);
     //mMetFileBg->setStrokeThickness(0.75f);
     mMetFileBg->setCornerSize(Point<float>(8.0f, 8.0f));
+    TwTheme::registerBg(*mMetFileBg);   // SonobusTW: follows the theme
     addChildComponent(mMetFileBg.get());
 
 

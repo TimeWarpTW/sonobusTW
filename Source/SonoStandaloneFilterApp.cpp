@@ -216,6 +216,7 @@ public:
     int testRoomLimit = -1;      // --test-room-limit <n>: this copy's room limit setting (0 = no limit)
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
     bool testChartOpenQuit = false;   // --test-chart-open-quit: opens the Chart card, saves and quits (the next start should have it closed)
+    String testThemeScreens;     // --test-theme-screens <folder> <id,id,...>: pictures of the main window, Settings and Leader in those themes
     String testThemes;           // --test-themes <folder>: shows every theme in turn and saves a picture of each (theme-<id>.png)
     struct TwRepeat : public Timer { std::function<void()> f; void timerCallback() override { if (f) f(); } };
     std::unique_ptr<TwRepeat> twTestRepeat;
@@ -652,6 +653,10 @@ public:
             if (arglist.containsOption("--test-room-limit")) testRoomLimit = optValue("--test-room-limit").getIntValue();
             if (arglist.containsOption("--test-room-log"))   testRoomLog = true;
             if (arglist.containsOption("--test-chart-open-quit")) testChartOpenQuit = true;
+            if (arglist.containsOption("--test-theme-screens")) {
+                const int idx = arglist.indexOfOption("--test-theme-screens");
+                if (idx >= 0 && idx + 2 < arglist.size()) testThemeScreens = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
+            }
             if (arglist.containsOption("--test-themes"))     testThemes = optValue("--test-themes");
         }
         if (arglist.containsOption("--test-ear")) testEar = true;
@@ -945,6 +950,89 @@ public:
                                 if (mainWindow && mainWindow->pluginHolder) mainWindow->pluginHolder->savePluginState();
                                 Timer::callAfterDelay(500, [] { JUCEApplication::quit(); });
                             });
+                        }
+                        if (testThemeScreens.isNotEmpty()) {
+                            auto * proc = sonoproc;
+                            const File dir(testThemeScreens.upToFirstOccurrenceOf("|", false, false));
+                            dir.createDirectory();
+                            const StringArray ids = StringArray::fromTokens(testThemeScreens.fromFirstOccurrenceOf("|", false, false), ",", "");
+                            auto savePic = [] (Component * c, const File & png) {
+                                if (c == nullptr) { std::cout << "SCREEN missing " << png.getFileName() << std::endl; return; }
+                                Image img = c->createComponentSnapshot(c->getLocalBounds(), true, 1.0f);
+                                png.deleteFile();
+                                FileOutputStream out(png);
+                                PNGImageFormat fmt;
+                                const bool ok = out.openedOk() && fmt.writeImageToStream(img, out);
+                                std::cout << "SCREEN " << png.getFileName() << (ok ? " saved " : " FAILED ") << img.getWidth() << "x" << img.getHeight() << std::endl;
+                            };
+                            auto topCallout = [] () -> Component * {
+                                auto & desk = Desktop::getInstance();
+                                for (int i = desk.getNumComponents(); --i >= 0;)
+                                    if (auto * cb = dynamic_cast<CallOutBox*>(desk.getComponent(i))) return cb;
+                                return nullptr;
+                            };
+                            for (int k = 0; k < ids.size(); ++k) {
+                                const String id = ids[k];
+                                const int t0 = 6000 + k * 13000;
+                                Timer::callAfterDelay(t0, [proc, id] {
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) { proc->setThemeId(id); ed->applyTheme(); }
+                                });
+                                Timer::callAfterDelay(t0 + 800, [proc, dir, id, savePic] {
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) {
+                                        savePic(ed, dir.getChildFile("main-" + id + ".png"));
+                                        ed->twTestShowSettings();
+                                    }
+                                });
+                                Timer::callAfterDelay(t0 + 3000, [proc, dir, id, savePic] {
+                                    // Settings opens inside the main window
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) {
+                                        savePic(ed, dir.getChildFile("settings-" + id + ".png"));
+                                        ed->twTestShowSettings(false);
+                                    }
+                                });
+                                Timer::callAfterDelay(t0 + 3600, [proc] {
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestShowConnect(true);
+                                });
+                                Timer::callAfterDelay(t0 + 4300, [proc, dir, id, savePic] {
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) {
+                                        savePic(ed, dir.getChildFile("connect-" + id + ".png"));
+                                        ed->twTestShowConnect(false);
+                                    }
+                                });
+                                Timer::callAfterDelay(t0 + 4500, [proc] {
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestShowLeader();
+                                });
+                                Timer::callAfterDelay(t0 + 6500, [dir, id, savePic, topCallout] {
+                                    auto * cb = topCallout();
+                                    savePic(cb, dir.getChildFile("leader-" + id + ".png"));
+                                    if (auto * box = dynamic_cast<CallOutBox*>(cb)) box->dismiss();
+                                });
+                                // Settings > OPTIONS tab
+                                Timer::callAfterDelay(t0 + 7500, [proc] {
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) {
+                                        ed->twTestShowSettings(true);
+                                        std::function<void(Component*)> find = [&find] (Component * c) {
+                                            if (auto * tc = dynamic_cast<TabbedComponent*>(c))
+                                                if (tc->getTabNames().contains(TRANS("OPTIONS"))) tc->setCurrentTabIndex(tc->getTabNames().indexOf(TRANS("OPTIONS")));
+                                            for (auto * ch : c->getChildren()) find(ch);
+                                        };
+                                        find(ed);
+                                    }
+                                });
+                                Timer::callAfterDelay(t0 + 9000, [proc, dir, id, savePic] {
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) {
+                                        savePic(ed, dir.getChildFile("options-" + id + ".png"));
+                                        ed->twTestShowSettings(false);
+                                        ed->twTestShowPanels(true);
+                                    }
+                                });
+                                Timer::callAfterDelay(t0 + 11000, [proc, dir, id, savePic] {
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) {
+                                        savePic(ed, dir.getChildFile("panels-" + id + ".png"));
+                                        ed->twTestShowPanels(false);
+                                    }
+                                });
+                            }
                         }
                         if (testThemes.isNotEmpty()) {
                             // switch through every theme (as Options > Theme does) and save a picture of the window
