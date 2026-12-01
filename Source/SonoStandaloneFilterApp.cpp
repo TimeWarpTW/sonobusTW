@@ -215,6 +215,7 @@ public:
     bool testJamLat = false;     // --test-jam-lat: print Jamulus Mode's player latencies in the --test-jamulus dumps
     int testRoomLimit = -1;      // --test-room-limit <n>: this copy's room limit setting (0 = no limit)
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
+    bool testMet = false;             // --test-met: metronome on at 100 BPM, synced to host (there is none), checks the tempo stays put
     bool testChartOpenQuit = false;   // --test-chart-open-quit: opens the Chart card, saves and quits (the next start should have it closed)
     String testThemeScreens;     // --test-theme-screens <folder> <id,id,...>: pictures of the main window, Settings and Leader in those themes
     String testThemes;           // --test-themes <folder>: shows every theme in turn and saves a picture of each (theme-<id>.png)
@@ -653,6 +654,7 @@ public:
             if (arglist.containsOption("--test-room-limit")) testRoomLimit = optValue("--test-room-limit").getIntValue();
             if (arglist.containsOption("--test-room-log"))   testRoomLog = true;
             if (arglist.containsOption("--test-chart-open-quit")) testChartOpenQuit = true;
+            if (arglist.containsOption("--test-met")) testMet = true;
             if (arglist.containsOption("--test-theme-screens")) {
                 const int idx = arglist.indexOfOption("--test-theme-screens");
                 if (idx >= 0 && idx + 2 < arglist.size()) testThemeScreens = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
@@ -942,6 +944,23 @@ public:
                             });
                         }
                         std::cout << "CHART card at start: " << (sonoproc->getSongCardShown() ? "open" : "closed") << std::endl;
+                        if (testMet) {
+                            auto * proc = sonoproc;
+                            auto setP = [proc] (const String & id, float v) {
+                                if (auto * prm = proc->getValueTreeState().getParameter(id)) prm->setValueNotifyingHost(prm->convertTo0to1(v));
+                            };
+                            setP(SonobusAudioProcessor::paramMetTempo, 100.0f);
+                            setP(SonobusAudioProcessor::paramSyncMetToHost, 1.0f);
+                            setP(SonobusAudioProcessor::paramMetEnabled, 1.0f);
+                            auto report = [proc] (const char * when) {
+                                auto * t = proc->getValueTreeState().getRawParameterValue(SonobusAudioProcessor::paramMetTempo);
+                                auto * e = proc->getValueTreeState().getRawParameterValue(SonobusAudioProcessor::paramMetEnabled);
+                                std::cout << "MET " << when << ": tempo " << (t ? t->load() : -1.0f) << " BPM, metronome " << ((e && e->load() > 0.5f) ? "on" : "off")
+                                          << ", sync to host " << (proc->getSyncMetToHost() ? "on" : "off") << std::endl;
+                            };
+                            Timer::callAfterDelay(2000, [report] { report("after 2 s"); });
+                            Timer::callAfterDelay(12000, [report] { report("after 12 s"); });
+                        }
                         if (testChartOpenQuit) {
                             auto * proc = sonoproc;
                             Timer::callAfterDelay(5000, [this, proc] {

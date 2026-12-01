@@ -7705,9 +7705,12 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     }
 
     bool hostPlaying = rposInfo && rposInfo->getIsPlaying();
-    auto hostBpm = rposInfo->getBpm();
-    if (hostBpm && *hostBpm > 0.0) {
-        useBpm = *hostBpm;
+    // only read the host's tempo when there is a host (the standalone app has none) - from upstream SonoBus
+    if (rposInfo) {
+        auto hostBpm = rposInfo->getBpm();
+        if (hostBpm && *hostBpm > 0.0) {
+            useBpm = *hostBpm;
+        }
     }
 
     if (syncmethost) {
