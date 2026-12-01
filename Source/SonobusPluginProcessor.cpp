@@ -709,7 +709,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
 
     std::make_unique<AudioParameterChoice>(ParameterID(paramDefaultAutoNetbuf, 1), TRANS ("Def Auto Net Buffer Mode"), StringArray({ "Off", "Auto-Increase", "Auto-Full", "Initial-Auto"}), defaultAutoNetbufMode),
 
-    std::make_unique<AudioParameterInt>(ParameterID(paramDefaultSendQual, 1), TRANS ("Def Send Format"), 0, 14, mDefaultAudioFormatIndex),
+    std::make_unique<AudioParameterInt>(ParameterID(paramDefaultSendQual, 1), TRANS ("Def Send Format"), 0, 14, 8),   // SonobusTW: PCM 16 bit
     std::make_unique<AudioParameterBool>(ParameterID(paramDynamicResampling, 1), TRANS ("Dynamic Resampling"), mDynamicResampling.get()),
     std::make_unique<AudioParameterBool>(ParameterID(paramAutoReconnectLast, 1), TRANS ("Reconnect Last"), mAutoReconnectLast.get()),
     std::make_unique<AudioParameterFloat>(ParameterID(paramDefaultPeerLevel, 1),     TRANS ("Default User Level"),    NormalisableRange<float>(0.0,    1.0, 0.0, 0.5), mDefUserLevel.get(), "", AudioProcessorParameter::genericParameter,
@@ -1390,7 +1390,7 @@ void SonobusAudioProcessor::initFormats()
     mAudioFormats.add(AudioCodecFormatInfo(4));
     //mAudioFormats.add(AudioCodecFormatInfo(CodecPCM, 8)); // insanity!
 
-    mDefaultAudioFormatIndex = 4; // 96kpbs/ch Opus
+    mDefaultAudioFormatIndex = 8; // SonobusTW: PCM 16 bit (SonoBus: 4 = 96kpbs/ch Opus)
 }
 
 int SonobusAudioProcessor::findFormatIndex(SonobusAudioProcessor::AudioCodecFormatCodec codec, int bitrate, int bitdepth)
@@ -8900,7 +8900,7 @@ void SonobusAudioProcessor::getStateInformation (MemoryBlock& destData)
 void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, int sizeInBytes, bool includecache, bool includeInputGroups, bool xmlformat)
 {
     // SonobusTW: whichever way this returns, refresh the copy of your country/instrument
-    struct TwCacheOnExit { SonobusAudioProcessor & p; ~TwCacheOnExit() { p.updateTwIdentityCache(); p.restoreJamulusLeftoversFromState(); } } twCacheOnExit { *this };
+    struct TwCacheOnExit { SonobusAudioProcessor & p; ~TwCacheOnExit() { p.updateTwIdentityCache(); p.restoreJamulusLeftoversFromState(); p.twMovePcmDefault(); } } twCacheOnExit { *this };
 
     // You should use this method to restore your parameters from this memory block,
     // whose contents will have been created by the getStateInformation() call.
@@ -9092,6 +9092,22 @@ void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, in
 void SonobusAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     setStateInformationWithOptions(data, sizeInBytes, true, true);
+}
+
+// TW129: SonobusTW's default send quality is PCM 16 bit (uncompressed), like most SonoBus users
+// end up choosing. Once per settings: if the default is still the old one (96 kbps/ch Opus), it
+// becomes PCM 16 bit, and so do people remembered at 96 kbps. Other choices are left alone.
+void SonobusAudioProcessor::twMovePcmDefault()
+{
+    if ((bool) mState.state.getProperty("twPcmDefault", false)) return;
+    mState.state.setProperty("twPcmDefault", true, nullptr);
+    if (mDefaultAudioFormatIndex != 4) return;
+    setDefaultAudioCodecFormat(8);
+    mDefaultAudioFormatIndex = 8;
+    for (auto & kv : mPeerStateCacheMap)
+        if (kv.second.sendFormat == 4) kv.second.sendFormat = 8;
+    for (int i = 0; i < getNumberRemotePeers(); ++i)   // anyone connected right now (normally nobody at startup)
+        if (getRemotePeerAudioCodecFormat(i) == 4) setRemotePeerAudioCodecFormat(i, 8);
 }
 
 void SonobusAudioProcessor::updateTwIdentityCache()

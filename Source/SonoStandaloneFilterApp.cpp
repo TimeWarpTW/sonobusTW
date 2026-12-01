@@ -928,6 +928,14 @@ public:
                             Timer::callAfterDelay(50000, [proc, dumpLead] { proc->stopLeaderMode(); dumpLead("off again"); });
                         }
 
+                        std::cout << "SENDQ default at start: " << sonoproc->getAudioCodeFormatName(sonoproc->getDefaultAudioCodecFormat()) << std::endl;
+                        {
+                            auto * proc = sonoproc;
+                            Timer::callAfterDelay(15000, [proc] {
+                                for (int i = 0; i < proc->getNumberRemotePeers(); ++i)
+                                    std::cout << "SENDQ to " << proc->getRemotePeerUserName(i) << ": " << proc->getAudioCodeFormatName(proc->getRemotePeerAudioCodecFormat(i)) << std::endl;
+                            });
+                        }
                         std::cout << "CHART card at start: " << (sonoproc->getSongCardShown() ? "open" : "closed") << std::endl;
                         if (testChartOpenQuit) {
                             auto * proc = sonoproc;
