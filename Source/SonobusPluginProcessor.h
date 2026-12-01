@@ -529,6 +529,7 @@ public:
         String title, key, tempo, notes, by, room;
         String link;           // optional web link (e.g. an Ultimate Guitar chart)
         bool jazz = false;     // called with "Jazz (Real Book)" ticked: charts come from realbook.site
+        bool openAll = false;  // TW136: called from the Lounge Songs window: the chart opens for everyone
         String chartUrl;       // (caller only) the Real Book page put in the chat line
         int64 at = 0;          // when it was called (ms since 1970, the caller's clock)
         int count = 0;         // (history only) how many times it's been called

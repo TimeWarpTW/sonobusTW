@@ -8,6 +8,7 @@
 #include "SonobusPluginProcessor.h"
 #include "RealBook.h"
 #include "TWTheme.h"
+#include "LoungeSongsWindow.h"
 
 // Ultimate Guitar's search page for a song title
 inline URL songSearchUrl (const String & title)
@@ -19,9 +20,9 @@ inline URL songSearchUrl (const String & title)
 // otherwise a search on Ultimate Guitar.
 inline void openSongChart (const SonobusAudioProcessor::SongCard & card, int key)
 {
-    if (card.link.isNotEmpty()) URL(card.link).launchInDefaultBrowser();
-    else if (card.jazz) RealBook::resolve(card.title, key, [] (const String & url) { URL(url).launchInDefaultBrowser(); });
-    else if (card.title.isNotEmpty()) songSearchUrl(card.title).launchInDefaultBrowser();
+    if (card.link.isNotEmpty()) LoungeSongs::openInBrowser(card.link);
+    else if (card.jazz) RealBook::resolve(card.title, key, [] (const String & url) { LoungeSongs::openInBrowser(url); });
+    else if (card.title.isNotEmpty()) LoungeSongs::openInBrowser(songSearchUrl(card.title).toString(true));
 }
 
 // The card shown at the top of the window.
@@ -174,6 +175,7 @@ public:
 inline bool isLoungeSession (const String & group)
 {
     const String g = group.trim();
+    if (LoungeSongs::anyRoomIsLounge() && g.isNotEmpty()) return true;   // test copies
     return g.equalsIgnoreCase("lounge") || g.equalsIgnoreCase("the lounge");
 }
 
@@ -358,7 +360,13 @@ public:
                         [safeThis] (int r) {
                             if (safeThis == nullptr || r <= 0 || r > (int) songSites().size()) return;
                             const auto & site = songSites()[(size_t) r - 1];
-                            if (safeThis->siteAllowed(site.first)) URL(site.second).launchInDefaultBrowser();
+                            if (!safeThis->siteAllowed(site.first)) return;
+                            if (site.first == "Sonobus Lounge Songs") {
+                                // TW136: in its own SonobusTW window, so a song clicked there is called for everyone
+                                LoungeSongs::open(safeThis->proc, safeThis->onCalled);
+                                safeThis->close();
+                            }
+                            else LoungeSongs::openInBrowser(site.second);
                         });
     }
     bool siteAllowed (const String & name) const

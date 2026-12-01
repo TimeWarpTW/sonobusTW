@@ -89,6 +89,7 @@ static String songToBase64 (const SonobusAudioProcessor::SongCard & c)
     obj->setProperty("n", c.notes.substring(0, 200));
     if (c.link.isNotEmpty()) obj->setProperty("u", c.link.substring(0, 300));
     if (c.jazz) obj->setProperty("jz", true);
+    if (c.openAll) obj->setProperty("oa", true);
     obj->setProperty("at", c.at);
     const String json = JSON::toString(var(obj), true);
     return Base64::toBase64(json.toRawUTF8(), json.getNumBytesAsUTF8());
@@ -141,6 +142,7 @@ bool SonobusAudioProcessor::handleSongChat (const String & group, const String &
         card.notes = v.getProperty("n", "").toString().trim().substring(0, 200);
         card.link = SongCard::cleanLink(v.getProperty("u", "").toString());
         card.jazz = (bool) v.getProperty("jz", false);
+        card.openAll = (bool) v.getProperty("oa", false);
         card.at = (int64) v.getProperty("at", 0);
         found = true;
     }

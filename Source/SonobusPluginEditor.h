@@ -191,6 +191,7 @@ public:
     void twTestShowSettings(bool show = true) { showSettings(show); }   // test copies (--test-theme-screens)
     void twTestShowLeader() { showLeaderPanel(); }
     void twTestShowSongPanel() { showSongPanel(); }
+    std::function<void()> songCalledHere();   // after you call a song: your chat line + the card
     void twTestShowConnect(bool show = true) { showConnectPopup(show); }
     void twTestShowPanels(bool show);   // Open Sessions panel + Chart card
     bool saveSettingsToFile(const File & file);

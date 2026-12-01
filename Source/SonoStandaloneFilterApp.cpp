@@ -123,6 +123,7 @@ public:
         for (auto & a : getCommandLineParameterArray())
             if (a.startsWith("--test-") || a.startsWith("--peek")) twTestCopy = true;
         if (twTestCopy) options.applicationName = getApplicationName() + "-test";
+        if (twTestCopy) LoungeSongs::noBrowser() = true;   // test copies never open your web browser
         options.filenameSuffix      = ".settings";
         options.osxLibrarySubFolder = "Application Support/SonoBus";
        #if JUCE_LINUX
@@ -216,6 +217,7 @@ public:
     bool testJamLat = false;     // --test-jam-lat: print Jamulus Mode's player latencies in the --test-jamulus dumps
     int testRoomLimit = -1;      // --test-room-limit <n>: this copy's room limit setting (0 = no limit)
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
+    bool testLounge = false;          // --test-lounge: opens the Lounge Songs window and clicks a chart (with --test-lounge-any: any room is the Lounge)
     String testSongSites;             // --test-song-sites <folder> [theme]: pictures of the Song window and its song-sites menu, then quits
     bool testMet = false;             // --test-met: metronome on at 100 BPM, synced to host (there is none), checks the tempo stays put
     bool testChartOpenQuit = false;   // --test-chart-open-quit: opens the Chart card, saves and quits (the next start should have it closed)
@@ -657,6 +659,8 @@ public:
             if (arglist.containsOption("--test-room-log"))   testRoomLog = true;
             if (arglist.containsOption("--test-chart-open-quit")) testChartOpenQuit = true;
             if (arglist.containsOption("--test-met")) testMet = true;
+            if (arglist.containsOption("--test-lounge")) testLounge = true;
+            if (arglist.containsOption("--test-lounge-any")) LoungeSongs::anyRoomIsLounge() = true;
             if (arglist.containsOption("--test-song-sites")) {
                 const int idx = arglist.indexOfOption("--test-song-sites");
                 testSongSites = arglist[idx + 1].text;
@@ -951,6 +955,34 @@ public:
                             });
                         }
                         std::cout << "CHART card at start: " << (sonoproc->getSongCardShown() ? "open" : "closed") << std::endl;
+                        if (testLounge) {
+                            auto * proc = sonoproc;
+                            Timer::callAfterDelay(7000, [proc] {
+                                std::cout << "LOUNGE room: \"" << proc->getCurrentJoinedGroup() << "\"" << std::endl;
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
+                                    LoungeSongs::open(*proc, ed->songCalledHere());
+                                std::cout << "LOUNGE window " << (LoungeSongs::window() ? "open" : "MISSING") << std::endl;
+                            });
+                            Timer::callAfterDelay(17000, [] {
+                                // like clicking "867-5309 - Tommy tutone" on the page (a new-tab link)
+                                if (auto & w = LoungeSongs::window()) if (auto * c = w->content())
+                                    c->getBrowser().newWindowAttemptingToLoad("https://ricksepulveda.com/sonobus/Frankie/pdfview.html?v=3&file=%2Fsonobus%2FFrankie%2FSongs%2F867-5309%2520-%2520Tommy%2520tutone.pdf");
+                            });
+                            Timer::callAfterDelay(18500, [] {
+                                // a tricky name: "Rock & roll high school"
+                                if (auto & w = LoungeSongs::window()) if (auto * c = w->content())
+                                    c->getBrowser().newWindowAttemptingToLoad("https://ricksepulveda.com/sonobus/Frankie/pdfview.html?v=3&file=%2Fsonobus%2FFrankie%2FSongs%2FRock%2520%26%2520roll%2520high%2520school.pdf");
+                            });
+                            Timer::callAfterDelay(19000, [] {
+                                // like clicking a YouTube link: opens in the web browser, calls nothing
+                                if (auto & w = LoungeSongs::window()) if (auto * c = w->content())
+                                    c->getBrowser().newWindowAttemptingToLoad("https://www.youtube.com/results?search_query=1979");
+                            });
+                            Timer::callAfterDelay(24000, [proc] {
+                                const auto c = proc->getNowPlaying();
+                                std::cout << "LOUNGE card now: \"" << c.title << "\" by " << c.by << ", for everyone: " << (c.openAll ? "yes" : "no") << ", link " << c.link << std::endl;
+                            });
+                        }
                         if (testSongSites.isNotEmpty()) {
                             for (auto n : { "lounge", "Lounge", "LOUNGE", "The Lounge", "the lounge", "THE LOUNGE", " The Lounge ", "Lounge 2", "Rick's Lounge", "thelounge", "jam", "" })
                                 std::cout << "SITES name \"" << n << "\": " << (isLoungeSession(n) ? "Lounge Songs works" : "greyed out") << std::endl;

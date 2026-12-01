@@ -1984,6 +1984,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
 SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
 {
+    LoungeSongs::close();   // SonobusTW: the Lounge Songs window goes with it
     if (menuBarModel) {
         menuBarModel->setApplicationCommandManagerToWatch(nullptr);
 #if JUCE_MAC
@@ -3570,17 +3571,22 @@ void SonobusAudioProcessorEditor::toggleJamulusMode()
     showPopTip(summary, 9000, mJamulusButton.get(), 320);
 }
 
-void SonobusAudioProcessorEditor::showSongPanel()
+std::function<void()> SonobusAudioProcessorEditor::songCalledHere()
 {
     Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
-    auto panel = std::make_unique<SongPanel>(processor, [safeThis] {
+    return [safeThis] {
         if (!safeThis) return;
         // your own "Now playing" line in the chat, like the one everyone else gets
         const auto c = safeThis->processor.getNowPlaying();
         safeThis->mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SelfType, safeThis->processor.getCurrentJoinedGroup(),
                                                            safeThis->processor.getCurrentUsername(), "", "", c.chatText()));
         safeThis->updateSongBanner();
-    });
+    };
+}
+
+void SonobusAudioProcessorEditor::showSongPanel()
+{
+    auto panel = std::make_unique<SongPanel>(processor, songCalledHere());
     CallOutBox::launchAsynchronously(std::move(panel), mSongBanner->isVisible() ? mSongBanner->getScreenBounds().withWidth(200) : mSongButton->getScreenBounds(), nullptr);
 }
 
@@ -3594,9 +3600,11 @@ void SonobusAudioProcessorEditor::updateSongBanner()
     // a new song called while the card is hidden: a dot on the Song button
     if (ch != mSongShownChange && mSongShownChange >= 0 && !show && !c.isEmpty()) mSongUnseen = true;
     // "Open charts automatically": a song someone else called opens its chart (once)
-    if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty() && processor.getSongAutoCharts()
+    // (a song called from the Lounge Songs window opens for everyone, TW136)
+    if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty() && (processor.getSongAutoCharts() || c.openAll)
         && c.by != processor.getCurrentUsername() && c.at != mSongAutoOpenedAt) {
         mSongAutoOpenedAt = c.at;
+        std::cout << "CHART opening for \"" << c.title << "\" called by " << c.by << (c.openAll ? " (Lounge Songs: for everyone)" : " (Open charts automatically)") << std::endl;
         openSongChart(c, processor.getSongJazzKey());
     }
     if (show || c.isEmpty()) mSongUnseen = false;
