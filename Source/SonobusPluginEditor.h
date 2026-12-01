@@ -190,6 +190,7 @@ public:
     void applyTheme();   // SonobusTW: Options > Theme
     void twTestShowSettings(bool show = true) { showSettings(show); }   // test copies (--test-theme-screens)
     void twTestShowLeader() { showLeaderPanel(); }
+    void twTestShowSongPanel() { showSongPanel(); }
     void twTestShowConnect(bool show = true) { showConnectPopup(show); }
     void twTestShowPanels(bool show);   // Open Sessions panel + Chart card
     bool saveSettingsToFile(const File & file);

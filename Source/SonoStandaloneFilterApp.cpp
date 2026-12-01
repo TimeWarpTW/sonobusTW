@@ -62,6 +62,7 @@ extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 #include "TWTheme.h"
 
 #include "SonobusPluginEditor.h"
+#include "SongCardView.h"
 
 #if JUCE_ANDROID
 #include "android/SonoBusActivity.h"
@@ -215,6 +216,7 @@ public:
     bool testJamLat = false;     // --test-jam-lat: print Jamulus Mode's player latencies in the --test-jamulus dumps
     int testRoomLimit = -1;      // --test-room-limit <n>: this copy's room limit setting (0 = no limit)
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
+    String testSongSites;             // --test-song-sites <folder> [theme]: pictures of the Song window and its song-sites menu, then quits
     bool testMet = false;             // --test-met: metronome on at 100 BPM, synced to host (there is none), checks the tempo stays put
     bool testChartOpenQuit = false;   // --test-chart-open-quit: opens the Chart card, saves and quits (the next start should have it closed)
     String testThemeScreens;     // --test-theme-screens <folder> <id,id,...>: pictures of the main window, Settings and Leader in those themes
@@ -655,6 +657,11 @@ public:
             if (arglist.containsOption("--test-room-log"))   testRoomLog = true;
             if (arglist.containsOption("--test-chart-open-quit")) testChartOpenQuit = true;
             if (arglist.containsOption("--test-met")) testMet = true;
+            if (arglist.containsOption("--test-song-sites")) {
+                const int idx = arglist.indexOfOption("--test-song-sites");
+                testSongSites = arglist[idx + 1].text;
+                if (idx + 2 < arglist.size() && !arglist[idx + 2].text.startsWith("-")) testSongSites << "|" << arglist[idx + 2].text;
+            }
             if (arglist.containsOption("--test-theme-screens")) {
                 const int idx = arglist.indexOfOption("--test-theme-screens");
                 if (idx >= 0 && idx + 2 < arglist.size()) testThemeScreens = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
@@ -944,6 +951,44 @@ public:
                             });
                         }
                         std::cout << "CHART card at start: " << (sonoproc->getSongCardShown() ? "open" : "closed") << std::endl;
+                        if (testSongSites.isNotEmpty()) {
+                            auto * proc = sonoproc;
+                            const File dir(testSongSites.upToFirstOccurrenceOf("|", false, false));
+                            const String theme = testSongSites.fromFirstOccurrenceOf("|", false, false);
+                            dir.createDirectory();
+                            auto snap = [] (Component * c, const File & png) {
+                                if (c == nullptr) { std::cout << "SITES missing " << png.getFileName() << std::endl; return; }
+                                Image img = c->createComponentSnapshot(c->getLocalBounds(), true, 1.0f);
+                                png.deleteFile();
+                                FileOutputStream out(png);
+                                PNGImageFormat fmt;
+                                std::cout << "SITES " << png.getFileName() << ((out.openedOk() && fmt.writeImageToStream(img, out)) ? " saved" : " FAILED") << std::endl;
+                            };
+                            Timer::callAfterDelay(4000, [proc, theme] {
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) {
+                                    if (theme.isNotEmpty()) { proc->setThemeId(theme); ed->applyTheme(); }
+                                    ed->twTestShowSongPanel();
+                                }
+                            });
+                            Timer::callAfterDelay(6500, [dir, snap] {
+                                auto & desk = Desktop::getInstance();
+                                for (int i = desk.getNumComponents(); --i >= 0;)
+                                    if (auto * cb = dynamic_cast<CallOutBox*>(desk.getComponent(i))) {
+                                        snap(cb, dir.getChildFile("song-window.png"));
+                                        for (auto * ch : cb->getChildren())
+                                            if (auto * sp = dynamic_cast<SongPanel*>(ch)) { sp->twTestShowSitesMenu(); std::cout << "SITES menu opened" << std::endl; }
+                                        break;
+                                    }
+                            });
+                            Timer::callAfterDelay(8000, [dir, snap] {
+                                auto & desk = Desktop::getInstance();
+                                snap(desk.getComponent(desk.getNumComponents() - 1), dir.getChildFile("sites-menu.png"));
+                                std::cout << "SITES top window: " << desk.getComponent(desk.getNumComponents() - 1)->getName() << std::endl;
+                                for (auto & site : songSites()) std::cout << "SITES item: " << site.first << " -> " << site.second << std::endl;
+                                PopupMenu::dismissAllActiveMenus();
+                            });
+                            Timer::callAfterDelay(9500, [] { JUCEApplication::quit(); });
+                        }
                         if (testMet) {
                             auto * proc = sonoproc;
                             auto setP = [proc] (const String & id, float v) {

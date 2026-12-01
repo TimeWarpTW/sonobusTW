@@ -153,6 +153,32 @@ private:
 
 
 // The window that opens from the Song button.
+// SonobusTW (TW134): the small arrow next to "Find on Ultimate Guitar": a menu of other song sites
+class SongSitesArrow : public TextButton
+{
+public:
+    SongSitesArrow() { setTooltip(TRANS("More song sites")); }
+    void paintButton (Graphics & g, bool over, bool down) override
+    {
+        getLookAndFeel().drawButtonBackground(g, *this, findColour(getToggleState() ? buttonOnColourId : buttonColourId), over, down);
+        auto c = getLocalBounds().toFloat().getCentre();
+        Path tri;
+        tri.addTriangle(c.x - 5.0f, c.y - 2.5f, c.x + 5.0f, c.y - 2.5f, c.x, c.y + 3.5f);
+        g.setColour(TwTheme::textOver(findColour(buttonColourId), findColour(textColourOffId)));
+        g.fillPath(tri);
+    }
+};
+
+// the sites in the arrow's menu (name, web page)
+inline const std::vector<std::pair<String, String>> & songSites()
+{
+    static const std::vector<std::pair<String, String>> sites {
+        { "Sonobus Lounge Songs", "https://ricksepulveda.com/sonobus/Frankie/loungesongs.html" },
+        { "305Keepers",           "https://305keepers.com/" },
+    };
+    return sites;
+}
+
 class SongPanel : public Component, private TextEditor::Listener
 {
 public:
@@ -189,6 +215,10 @@ public:
             else songSearchUrl(t).launchInDefaultBrowser();
         };
         addAndMakeVisible(findButton);
+        findButton.setConnectedEdges(Button::ConnectedOnRight);
+        sitesArrow.setConnectedEdges(Button::ConnectedOnLeft);
+        sitesArrow.onClick = [this] { showSitesMenu(); };
+        addAndMakeVisible(sitesArrow);
 
         // Jazz (Real Book): charts from realbook.site in your key
         jazzToggle.setButtonText(TRANS("Jazz (Real Book)"));
@@ -277,6 +307,7 @@ public:
         r.removeFromTop(6);
         {
             auto lrow = r.removeFromTop(28);
+            sitesArrow.setBounds(lrow.removeFromRight(26));
             findButton.setBounds(lrow.removeFromRight(160));
             lrow.removeFromRight(6);
             linkEdit.setBounds(lrow);
@@ -304,6 +335,19 @@ public:
         recentLabel.setBounds(r.removeFromTop(18));
         recentList.setBounds(r.reduced(0, 2));
     }
+
+    // the arrow's menu: each site opens in your web browser
+    void showSitesMenu()
+    {
+        PopupMenu m;
+        int id = 1;
+        for (auto & site : songSites()) m.addItem(id++, site.first);
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&sitesArrow).withMinimumWidth(180),
+                        [] (int r) {
+                            if (r > 0 && r <= (int) songSites().size()) URL(songSites()[(size_t) r - 1].second).launchInDefaultBrowser();
+                        });
+    }
+    void twTestShowSitesMenu() { showSitesMenu(); }   // test copies
 
 private:
     void setupEditor (TextEditor & e, const String & hint)
@@ -424,6 +468,7 @@ private:
     TextEditor titleEdit, keyEdit, tempoEdit, notesEdit, linkEdit;
     ListBox recentList;
     TextButton callButton, clearButton, logButton, findButton;
+    SongSitesArrow sitesArrow;
     ToggleButton jazzToggle, autoToggle;
     OwnedArray<TextButton> keyButtons;
 };
