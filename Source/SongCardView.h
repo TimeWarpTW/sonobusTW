@@ -221,7 +221,12 @@ public:
         findButton.onClick = [this] {
             const String t = titleEdit.getText().trim();
             const int list = selectedList();
-            // the list's own page: Lounge Songs and 305Keepers in their SonobusTW window
+            // TW146: a title typed - look it up in the list and show that song's chart (just to you)
+            if (t.isNotEmpty() && (list == SongSearch::loungeSongs || list == SongSearch::keepers305 || list == SongSearch::njamp)) {
+                findOnly(list, t);
+                return;
+            }
+            // no title: the list's own page (Lounge Songs and 305Keepers in their SonobusTW window)
             if (list == SongSearch::loungeSongs) { LoungeSongs::open(proc, onCalled, LoungeSongs::lounge); close(); return; }
             if (list == SongSearch::keepers305) { LoungeSongs::open(proc, onCalled, LoungeSongs::keepers); close(); return; }
             if (list == SongSearch::njamp) { LoungeSongs::openInBrowser("https://njamp.us/"); return; }
@@ -472,10 +477,10 @@ private:
         const int list = selectedList();
         findButton.setButtonText(list == SongSearch::realBook ? TRANS("Find on Real Book")
                                  : list == SongSearch::ultimateGuitar ? TRANS("Find on Ultimate Guitar")
-                                 : TRANS("Open ") + (list == SongSearch::loungeSongs ? String("Lounge Songs") : SongSearch::listName(list)));
+                                 : TRANS("Find on ") + (list == SongSearch::loungeSongs ? String("Lounge Songs") : SongSearch::listName(list)));
         findButton.setTooltip(jazz ? TRANS("Opens the song's Real Book chart (in your key) in your web browser.")
                               : list == SongSearch::ultimateGuitar ? TRANS("Searches Ultimate Guitar for the song title in your web browser. Copy the chart's link from there and paste it in the link box.")
-                              : TRANS("Opens the song list's own page."));
+                              : TRANS("Finds the song title in this list and shows its chart (just to you). With no title, opens the list's own page."));
     }
 
     void pickRecent (int row)
@@ -553,19 +558,25 @@ private:
         std::cout << "SONGSEARCH \"" << c.title << "\" in " << SongSearch::listName(list) << ": " << r.matches.size() << " found, "
                   << r.exact << " exact" << (r.closest ? " (the closest name)" : "") << (r.failed ? ", couldn't reach it" : "") << std::endl;
         for (auto & m : r.matches) std::cout << "SONGSEARCH   " << m.title << "  " << m.url << std::endl;
+        if (r.matches.isEmpty() && onlyFinding) {
+            onlyFinding = false;
+            setStatus(TRANS("Not found in ") + SongSearch::listName(list) + ".");
+            return;
+        }
         if (r.matches.isEmpty()) {
             pendingNoChart = c.title + "|" + String(list);
             setStatus((r.failed ? TRANS("Couldn't reach ") + SongSearch::listName(list) : TRANS("Not found in ") + SongSearch::listName(list))
                       + TRANS(". Pick another list, or press Show everyone again to call it without a chart."));
             return;
         }
-        if (r.clear()) { callMatch(list, c, r.matches.getReference(0)); return; }
+        if (r.clear()) { pickMatch(list, c, r.matches.getReference(0)); return; }
         // close names / several artists: you pick - in a pop-up (and the list below)
         matchList = list;
         matchCard = c;
         matches = r.matches;
         showingMatches = true;
-        setStatus((r.exact > 1 ? TRANS("Several songs called that in ") : TRANS("Songs like that in ")) + SongSearch::listName(list) + TRANS(" - pick the one to call:"));
+        setStatus((r.exact > 1 ? TRANS("Several songs called that in ") : TRANS("Songs like that in ")) + SongSearch::listName(list)
+                  + (onlyFinding ? TRANS(" - pick the one to see:") : TRANS(" - pick the one to call:")));
         recentList.updateContent();
         recentList.repaint();
         showMatchesPopup(r);
@@ -589,13 +600,59 @@ private:
                         });
     }
 
+    // a found song picked: called for everyone - or, from the Find button, just shown to you
+    void pickMatch (int list, const SonobusAudioProcessor::SongCard & c, const SongSearch::Match & m)
+    {
+        if (onlyFinding) {
+            PopupMenu::dismissAllActiveMenus();
+            onlyFinding = false;
+            std::cout << "SONGSEARCH showing \"" << m.title << "\" (just to you) " << m.url << std::endl;
+            showChart(list, m);
+            linkEdit.setText(m.url, false);   // so Show everyone calls this one
+            titleEdit.setText(m.title, false);
+            showingMatches = false;
+            setStatus(TRANS("Showing \"") + m.title + TRANS("\" - press Show everyone to call it."));
+            recentList.updateContent();
+            return;
+        }
+        callMatch(list, c, m);
+    }
+
     void callMatch (int list, const SonobusAudioProcessor::SongCard & c, const SongSearch::Match & m)
     {
         PopupMenu::dismissAllActiveMenus();
         std::cout << "SONGSEARCH calling \"" << m.title << "\" " << m.url << std::endl;
         SongSearch::callFound(proc, list, m, c);
         if (onCalled) onCalled();
+        // TW146: the chart pops up for you too (everyone else gets it from the call)
+        showChart(list, m);
         close();
+    }
+
+    // the chart in your web browser (Real Book in your key)
+    void showChart (int list, const SongSearch::Match & m)
+    {
+        if (list == SongSearch::realBook) RealBook::resolve(m.title, proc.getSongJazzKey(), [] (const String & url) { LoungeSongs::openInBrowser(url); });
+        else LoungeSongs::openInBrowser(m.url);
+    }
+
+    // the Find button with a title typed: look it up, show it just to you
+    void findOnly (int list, const String & title)
+    {
+        if (searching) return;
+        if (!listAllowed(list)) {
+            setStatus(SongSearch::listName(list) + (list == SongSearch::keepers305 ? TRANS(" only works with John M in the room.") : TRANS(" only works in the Lounge.")));
+            return;
+        }
+        searching = true;
+        onlyFinding = true;
+        setStatus(TRANS("Looking up \"") + title + TRANS("\" in ") + SongSearch::listName(list) + "...");
+        SonobusAudioProcessor::SongCard c;
+        c.title = title;
+        SafePointer<SongPanel> safeThis(this);
+        SongSearch::find(list, title, [safeThis, list, c] (const SongSearch::Result & r) {
+            if (safeThis) safeThis->searchDone(list, c, r);
+        });
     }
 
 public:
@@ -606,7 +663,13 @@ public:
         titleEdit.setText(title, true);   // as if typed
         callNow();
     }
-    void twTestPickMatch (int row) { if (showingMatches && isPositiveAndBelow(row, matches.size())) callMatch(matchList, matchCard, matches.getReference(row)); }
+    void twTestPickMatch (int row) { if (showingMatches && isPositiveAndBelow(row, matches.size())) pickMatch(matchList, matchCard, matches.getReference(row)); }
+    void twTestFind (int list, const String & title)
+    {
+        listChoice.setSelectedId(list + 1, sendNotification);
+        titleEdit.setText(title, true);
+        findButton.triggerClick();
+    }
 private:
     void close()
     {
@@ -665,6 +728,7 @@ private:
     Label listLabel;
     ComboBox listChoice;
     bool searching = false;
+    bool onlyFinding = false;               // the Find button's lookup: show the chart to you, don't call it
     String prefillTitle, prefillLink;       // the song showing when the window opened
     String pendingNoChart;                  // "title|list" not found: pressing again calls it without a chart
     bool showingMatches = false;            // the list shows songs found (to pick from), not recent picks

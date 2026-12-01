@@ -974,7 +974,9 @@ public:
                                     std::cout << "SONGSEARCH test: \"" << title << "\" in " << SongSearch::listName(list) << std::endl;
                                     if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
                                         *panel = std::make_unique<SongPanel>(*proc, ed->songCalledHere());
-                                    if (*panel) (*panel)->twTestSearch(list, title);
+                                    // "find:" = the Find button (show it just to you), otherwise Show everyone
+                                    if (*panel && title.startsWith("find:")) (*panel)->twTestFind(list, title.substring(5));
+                                    else if (*panel) (*panel)->twTestSearch(list, title);
                                 });
                                 Timer::callAfterDelay(at + 5500, [panel, at] {
                                     // a picture of the Song window (when SONGSEARCH_PICS is set to a folder)
