@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
+// SonobusTW (TW140): look a song title up in a song list (Song window > "Search in"), so the
+// song can be called with its chart, and the chart pops up for everyone.
+//   Ultimate Guitar       - its search page; the "Chords" version with the most votes (no Pro)
+//   Sonobus Lounge Songs  - the chart PDFs in the Lounge page's Songs folder
+//   305Keepers            - 305Keepers' song list
+//   NJAMP                 - NJAMP's song search
+//   Real Book             - realbook.site (jazz: everyone opens it in their own key)
+// The lookups run in the background; the answer comes back on the message thread.
+
+#pragma once
+
+#include <JuceHeader.h>
+#include "RealBook.h"
+#include "LoungeSongsWindow.h"
+
+namespace SongSearch
+{
+    enum List { ultimateGuitar = 0, loungeSongs = 1, keepers305 = 2, njamp = 3, realBook = 4, numLists = 5 };
+
+    inline String listName (int list)
+    {
+        switch (list) {
+            case loungeSongs: return "Sonobus Lounge Songs";
+            case keepers305:  return "305Keepers";
+            case njamp:       return "NJAMP";
+            case realBook:    return "Real Book (jazz)";
+            default:          return "Ultimate Guitar";
+        }
+    }
+
+    struct Match {
+        String title;   // "Wonderwall - Oasis"
+        String url;     // the chart
+    };
+    struct Result {
+        Array<Match> matches;   // best first (exact title matches first)
+        int exact = 0;          // how many of them have exactly the title asked for
+        bool failed = false;    // couldn't reach the list
+        // one clear answer: call it right away; otherwise let the caller pick
+        bool clear() const { return exact == 1 || matches.size() == 1; }
+    };
+
+    // letters and digits only, lower case ("Rock & Roll" -> "rockroll")
+    inline String simplify (const String & s)
+    {
+        String r;
+        for (auto ch : s.toLowerCase()) if (CharacterFunctions::isLetterOrDigit(ch)) r << ch;
+        return r;
+    }
+
+    inline String fetchText (const String & url)
+    {
+        auto opts = URL::InputStreamOptions(URL::ParameterHandling::inAddress)
+                        .withConnectionTimeoutMs(10000)
+                        .withExtraHeaders("User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15");
+        if (auto s = URL(url).createInputStream(opts)) return s->readEntireStreamAsString();
+        return {};
+    }
+
+    // "Wonderwall  -  Oasis.pdf" -> "Wonderwall - Oasis"
+    inline String pdfName (const String & file)
+    {
+        String n = file.trim();
+        if (n.endsWithIgnoreCase(".pdf")) n = n.dropLastCharacters(4);
+        while (n.contains("  ")) n = n.replace("  ", " ");
+        return n.trim();
+    }
+
+    // names (with their chart links) that contain the title; exact ones first
+    inline Result matchNames (const Array<Match> & all, const String & query)
+    {
+        Result r;
+        const String q = simplify(query);
+        if (q.length() < 2) return r;
+        Array<Match> exact, partial;
+        for (auto & m : all) {
+            const String whole = simplify(m.title);
+            if (!whole.contains(q)) continue;
+            const String titlePart = simplify(m.title.upToFirstOccurrenceOf(" - ", false, false));
+            if (titlePart == q || whole == q) exact.add(m); else partial.add(m);
+        }
+        r.exact = exact.size();
+        r.matches.addArray(exact);
+        r.matches.addArray(partial);
+        if (r.matches.size() > 12) r.matches.removeRange(12, r.matches.size() - 12);
+        return r;
+    }
+
+    // the song lists that are downloaded whole: kept for 10 minutes
+    struct ListCache { CriticalSection lock; Array<Match> items; double at = 0.0; };
+    inline ListCache & cacheFor (int list) { static ListCache c[numLists]; return c[jlimit(0, numLists - 1, list)]; }
+
+    // ---- Sonobus Lounge Songs: the PDFs in its Songs folder (the page opens them with pdfview.html) ----
+    inline Array<Match> loungeAll()
+    {
+        Array<Match> all;
+        const String page = fetchText("https://ricksepulveda.com/sonobus/Frankie/Songs/");
+        int pos = 0;
+        while ((pos = page.indexOf(pos, "href=\"")) >= 0) {
+            pos += 6;
+            const int end = page.indexOf(pos, "\"");
+            if (end < 0) break;
+            String href = page.substring(pos, end).replace("&amp;", "&");
+            pos = end;
+            if (!href.endsWithIgnoreCase(".pdf") || href.contains("/")) continue;
+            const String path = "/sonobus/Frankie/Songs/" + href;   // as the page has it (already %-escaped)
+            all.add({ pdfName(URL::removeEscapeChars(href)),
+                      "https://ricksepulveda.com/sonobus/Frankie/pdfview.html?v=3&file=" + URL::addEscapeChars(path, true) });
+        }
+        return all;
+    }
+
+    // ---- 305Keepers: list.php = { artist: [ "file.pdf", ... ] } ----
+    inline Array<Match> keepersAll()
+    {
+        Array<Match> all;
+        const var v = JSON::parse(fetchText("https://305keepers.com/list.php"));
+        if (auto * obj = v.getDynamicObject()) {
+            for (auto & kv : obj->getProperties()) {
+                const String artist = kv.name.toString();
+                if (artist == "RECORDINGS") continue;
+                if (auto * files = kv.value.getArray())
+                    for (auto & f : *files) {
+                        const String file = f.toString();
+                        if (!file.endsWithIgnoreCase(".pdf")) continue;
+                        String name = pdfName(file);
+                        all.add({ name, LoungeSongs::keepersChartUrl(artist, file) });
+                    }
+            }
+        }
+        return all;
+    }
+
+    inline Result searchWholeList (int list, const String & title)
+    {
+        auto & c = cacheFor(list);
+        Array<Match> all;
+        {
+            const ScopedLock sl(c.lock);
+            if (c.items.size() > 0 && Time::getMillisecondCounterHiRes() - c.at < 600000.0) all = c.items;
+        }
+        if (all.isEmpty()) {
+            all = list == loungeSongs ? loungeAll() : keepersAll();
+            const ScopedLock sl(c.lock);
+            c.items = all;
+            c.at = Time::getMillisecondCounterHiRes();
+        }
+        Result r = matchNames(all, title);
+        r.failed = all.isEmpty();
+        return r;
+    }
+
+    // ---- NJAMP: /search/<title> = [ { song, artist, path }, ... ] ----
+    inline Result searchNjamp (const String & title)
+    {
+        Result r;
+        const String text = fetchText("https://njamp.us/search/" + URL::addEscapeChars(title.trim(), false));
+        const var v = JSON::parse(text);
+        if (!v.isArray()) { r.failed = text.isEmpty(); return r; }
+        Array<Match> all;
+        for (auto & s : *v.getArray()) {
+            const String path = s.getProperty("path", "").toString();
+            if (path.isEmpty()) continue;
+            StringArray parts = StringArray::fromTokens(path, "/", "");
+            for (auto & p : parts) p = URL::addEscapeChars(p, false);
+            const String song = s.getProperty("song", "").toString().trim();
+            const String artist = s.getProperty("artist", "").toString().trim();
+            all.add({ artist.isNotEmpty() ? song + " - " + artist : song, "https://njamp.us/" + parts.joinIntoString("/") });
+        }
+        r = matchNames(all, title);
+        // NJAMP's own search may find it by another spelling: still offer what it found
+        if (r.matches.isEmpty()) { r.matches = all; r.matches.removeRange(12, jmax(0, all.size() - 12)); }
+        return r;
+    }
+
+    // ---- Ultimate Guitar: the search page carries its results as JSON ("js-store") ----
+    inline String unescapeHtml (String s)
+    {
+        return s.replace("&quot;", "\"").replace("&#039;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+    }
+    inline Result searchUltimateGuitar (const String & title)
+    {
+        Result r;
+        const String page = fetchText(URL("https://www.ultimate-guitar.com/search.php").withParameter("search_type", "title")
+                                                                                         .withParameter("value", title.trim()).toString(true));
+        const int start = page.indexOf("class=\"js-store\" data-content=\"");
+        if (start < 0) { r.failed = true; return r; }
+        const int from = start + (int) strlen("class=\"js-store\" data-content=\"");
+        const int end = page.indexOf(from, "\"");
+        const var store = JSON::parse(unescapeHtml(page.substring(from, end)));
+        const var results = store["store"]["page"]["data"]["results"];
+        if (!results.isArray()) { r.failed = true; return r; }
+
+        // the most-voted "Chords" version of each song / artist
+        struct Best { Match m; int votes = -1; String song; };
+        std::map<String, Best> best;
+        StringArray order;
+        for (auto & t : *results.getArray()) {
+            if (t["type"].toString() != "Chords") continue;
+            const String url = t["tab_url"].toString();
+            if (!url.startsWith("https://tabs.ultimate-guitar.com/")) continue;   // not the paid "Pro" ones
+            const String song = t["song_name"].toString().trim(), artist = t["artist_name"].toString().trim();
+            const String key = simplify(song) + "|" + simplify(artist);
+            const int votes = (int) t["votes"];
+            auto & b = best[key];
+            if (b.votes < 0) order.add(key);
+            if (votes > b.votes) { b.votes = votes; b.m = { song + " - " + artist, url }; b.song = song; }
+        }
+        const String q = simplify(title);
+        Array<Best> exact, other;
+        for (auto & k : order) (simplify(best[k].song) == q ? exact : other).add(best[k]);
+        auto byVotes = [] (Array<Best> & a) {
+            std::stable_sort(a.begin(), a.end(), [] (const Best & x, const Best & y) { return x.votes > y.votes; });
+        };
+        byVotes(exact); byVotes(other);
+        for (auto & b : exact) r.matches.add(b.m);
+        for (auto & b : other) r.matches.add(b.m);
+        r.exact = exact.size();
+        if (r.matches.size() > 12) r.matches.removeRange(12, r.matches.size() - 12);
+        return r;
+    }
+
+    // looks the title up in a list (in the background); done is called on the message thread
+    inline void find (int list, const String & title, std::function<void (const Result &)> done)
+    {
+        if (list == realBook) {
+            Result r;
+            RealBook::resolve(title, 0, [&r, title] (const String & url) { r.matches.add({ title.trim(), url }); });
+            r.exact = 1;
+            done(r);
+            return;
+        }
+        Thread::launch([list, title, done] {
+            Result r = list == ultimateGuitar ? searchUltimateGuitar(title)
+                     : list == njamp ? searchNjamp(title)
+                     : searchWholeList(list, title);
+            MessageManager::callAsync([r, done] { done(r); });
+        });
+    }
+
+    // calls a found song for everyone: the card, the chat line with the chart link, and the
+    // chart pops up for everyone on SonobusTW (TW140+)
+    inline void callFound (SonobusAudioProcessor & proc, int list, const Match & m, SonobusAudioProcessor::SongCard c)
+    {
+        c.title = m.title.substring(0, 120);
+        c.openAll = true;
+        if (list == realBook) { c.jazz = true; c.chartUrl = m.url; c.link = {}; }   // everyone opens it in their own key
+        else c.link = m.url;
+        proc.callSong(c);
+    }
+}

@@ -217,6 +217,7 @@ public:
     bool testJamLat = false;     // --test-jam-lat: print Jamulus Mode's player latencies in the --test-jamulus dumps
     int testRoomLimit = -1;      // --test-room-limit <n>: this copy's room limit setting (0 = no limit)
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
+    StringArray testSongSearch;       // --test-song-search "list:title;list:title;...": looks each up like the Song window (list 0-4), then calls it (picks the first if several)
     bool testKeepers = false;         // --test-keepers: opens the 305Keepers window, previews a song, then presses SHARE (its sharing to 305Keepers blocked)
     bool testLounge = false;          // --test-lounge: opens the Lounge Songs window and clicks a chart (with --test-lounge-any: any room is the Lounge)
     String testSongSites;             // --test-song-sites <folder> [theme]: pictures of the Song window and its song-sites menu, then quits
@@ -662,6 +663,10 @@ public:
             if (arglist.containsOption("--test-met")) testMet = true;
             if (arglist.containsOption("--test-lounge")) testLounge = true;
             if (arglist.containsOption("--test-keepers")) testKeepers = true;
+            if (arglist.containsOption("--test-song-search")) {
+                const int idx = arglist.indexOfOption("--test-song-search");
+                testSongSearch = StringArray::fromTokens(arglist[idx + 1].text, ";", "");
+            }
             if (arglist.containsOption("--test-lounge-any")) LoungeSongs::anyRoomIsLounge() = true;
             if (arglist.containsOption("--test-song-sites")) {
                 const int idx = arglist.indexOfOption("--test-song-sites");
@@ -957,6 +962,41 @@ public:
                             });
                         }
                         std::cout << "CHART card at start: " << (sonoproc->getSongCardShown() ? "open" : "closed") << std::endl;
+                        if (!testSongSearch.isEmpty()) {
+                            auto * proc = sonoproc;
+                            // a Song window that isn't on screen (a pop-up closes when the app isn't in front)
+                            auto panel = std::make_shared<std::unique_ptr<SongPanel>>();
+                            int at = 8000;
+                            for (auto & item : testSongSearch) {
+                                const int list = item.upToFirstOccurrenceOf(":", false, false).getIntValue();
+                                const String title = item.fromFirstOccurrenceOf(":", false, false);
+                                Timer::callAfterDelay(at, [proc, panel, list, title] {
+                                    std::cout << "SONGSEARCH test: \"" << title << "\" in " << SongSearch::listName(list) << std::endl;
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
+                                        *panel = std::make_unique<SongPanel>(*proc, ed->songCalledHere());
+                                    if (*panel) (*panel)->twTestSearch(list, title);
+                                });
+                                Timer::callAfterDelay(at + 5500, [panel, at] {
+                                    // a picture of the Song window (when SONGSEARCH_PICS is set to a folder)
+                                    const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+                                    if (dir.isEmpty() || *panel == nullptr) return;
+                                    Image img = (*panel)->createComponentSnapshot((*panel)->getLocalBounds(), true, 1.0f);
+                                    File png = File(dir).getChildFile("song-window-" + String(at / 1000) + ".png");
+                                    png.deleteFile();
+                                    FileOutputStream out(png);
+                                    PNGImageFormat fmt;
+                                    if (out.openedOk()) fmt.writeImageToStream(img, out);
+                                });
+                                Timer::callAfterDelay(at + 6000, [proc, panel] {
+                                    if (*panel) (*panel)->twTestPickMatch(0);   // several: the first one
+                                    const auto c = proc->getNowPlaying();
+                                    std::cout << "SONGSEARCH card now: \"" << c.title << "\", for everyone: " << (c.openAll ? "yes" : "no") << ", jazz: " << (c.jazz ? "yes" : "no")
+                                              << ", link " << (c.link.isNotEmpty() ? c.link : c.chartUrl) << std::endl;
+                                });
+                                at += 9000;
+                            }
+                            Timer::callAfterDelay(at, [panel] { panel->reset(); });
+                        }
                         if (testKeepers) {
                             auto * proc = sonoproc;
                             for (auto n : { "John M", "john m", "JohnM", "John M.", "JOHN M (keys)", " John  M ", "John M [guitar]", "John Martin", "John Mc", "John M2", "John", "Johnny M", "Jon M", "M John", "" })

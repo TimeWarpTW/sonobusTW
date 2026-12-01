@@ -555,6 +555,9 @@ public:
     bool getSongJazz() const { return (bool) mState.state.getProperty("twJazz", false); }
     void setSongJazzKey (int k) { mState.state.setProperty("twJazzKey", jlimit(0, 3, k), nullptr); }
     int getSongJazzKey() const { return jlimit(0, 3, (int) mState.state.getProperty("twJazzKey", 0)); }
+    // Song window "Search in" list (SongSearch.h): stays while SonobusTW is open, Ultimate Guitar (0) at each start (TW140)
+    void setSongSearchList (int list) { mSongSearchList = list; }
+    int getSongSearchList() const { return mSongSearchList; }
     void setSongAutoCharts (bool yes) { mState.state.setProperty("twAutoCharts", yes, nullptr); }
     bool getSongAutoCharts() const { return (bool) mState.state.getProperty("twAutoCharts", false); }
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)
@@ -1317,6 +1320,7 @@ private:
     Atomic<bool>   mMainRecvMute    {   false };
     Atomic<bool>   mMainInMute    {   false };
     Atomic<bool>   mMainMonitorSolo    {   false };
+    int mSongSearchList = 0;   // not saved: Ultimate Guitar each time SonobusTW starts
     Atomic<bool>   mMetEnabled  { false };
     Atomic<bool>   mSendMet  { false };
     Atomic<int>   mSendChannels  { 1 }; // 0 is match inputs, 1 is 1, etc

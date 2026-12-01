@@ -9,6 +9,7 @@
 #include "RealBook.h"
 #include "TWTheme.h"
 #include "LoungeSongsWindow.h"
+#include "SongSearch.h"
 
 // Ultimate Guitar's search page for a song title
 inline URL songSearchUrl (const String & title)
@@ -219,10 +220,15 @@ public:
         linkEdit.setInputRestrictions(300);
         findButton.onClick = [this] {
             const String t = titleEdit.getText().trim();
+            const int list = selectedList();
+            // the list's own page: Lounge Songs and 305Keepers in their SonobusTW window
+            if (list == SongSearch::loungeSongs) { LoungeSongs::open(proc, onCalled, LoungeSongs::lounge); close(); return; }
+            if (list == SongSearch::keepers305) { LoungeSongs::open(proc, onCalled, LoungeSongs::keepers); close(); return; }
+            if (list == SongSearch::njamp) { LoungeSongs::openInBrowser("https://njamp.us/"); return; }
             if (t.isEmpty()) { titleEdit.grabKeyboardFocus(); return; }
-            if (jazzToggle.getToggleState())
-                RealBook::resolve(t, proc.getSongJazzKey(), [] (const String & url) { URL(url).launchInDefaultBrowser(); });
-            else songSearchUrl(t).launchInDefaultBrowser();
+            if (list == SongSearch::realBook)
+                RealBook::resolve(t, proc.getSongJazzKey(), [] (const String & url) { LoungeSongs::openInBrowser(url); });
+            else LoungeSongs::openInBrowser(songSearchUrl(t).toString(true));
         };
         addAndMakeVisible(findButton);
         findButton.setConnectedEdges(Button::ConnectedOnRight);
@@ -230,12 +236,26 @@ public:
         sitesArrow.onClick = [this] { showSitesMenu(); };
         addAndMakeVisible(sitesArrow);
 
-        // Jazz (Real Book): charts from realbook.site in your key
-        jazzToggle.setButtonText(TRANS("Jazz (Real Book)"));
-        jazzToggle.setTooltip(TRANS("Songs you call link to their lead sheet on realbook.site instead of Ultimate Guitar. Everyone's Open chords button opens it in their own key."));
-        jazzToggle.setToggleState(proc.getSongJazz(), dontSendNotification);
-        jazzToggle.onClick = [this] { proc.setSongJazz(jazzToggle.getToggleState()); updateJazzControls(); };
-        addAndMakeVisible(jazzToggle);
+        // TW140: "Search in" - the song list a title is looked up in when you press Show everyone.
+        // It stays on your choice while SonobusTW is open (Ultimate Guitar each time it starts).
+        // Real Book (jazz): charts from realbook.site, everyone opens it in their own key.
+        listLabel.setText(TRANS("Search in:"), dontSendNotification);
+        listLabel.setFont(Font(13.0f));
+        addAndMakeVisible(listLabel);
+        for (int l = 0; l < SongSearch::numLists; ++l) {
+            String name = SongSearch::listName(l);
+            if (!listAllowed(l)) name << (l == SongSearch::keepers305 ? TRANS(" (only with John M in the room)") : TRANS(" (only in the Lounge)"));
+            listChoice.addItem(name, l + 1);
+            listChoice.setItemEnabled(l + 1, listAllowed(l));
+        }
+        {
+            const int remembered = proc.getSongSearchList();
+            // a list that can't be used here right now: Ultimate Guitar for now (your choice is kept)
+            listChoice.setSelectedId((listAllowed(remembered) ? remembered : 0) + 1, dontSendNotification);
+        }
+        listChoice.setTooltip(TRANS("Where the song title is looked up when you press Show everyone. Its chart pops up for everyone. Stays on your choice until you change it (Ultimate Guitar each time SonobusTW starts)."));
+        listChoice.onChange = [this] { proc.setSongSearchList(selectedList()); pendingNoChart.clear(); setStatus({}); updateJazzControls(); };
+        addAndMakeVisible(listChoice);
         for (int k = 0; k < 4; ++k) {
             auto * b = keyButtons.add(new TextButton(RealBook::keyLabel(k)));
             b->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
@@ -259,6 +279,8 @@ public:
             tempoEdit.setText(now.tempo, false);
             notesEdit.setText(now.notes, false);
             linkEdit.setText(now.link, false);
+            prefillTitle = now.title;
+            prefillLink = now.link;
             titleEdit.selectAll();
         }
 
@@ -325,19 +347,21 @@ public:
         r.removeFromTop(4);
         {
             auto jrow = r.removeFromTop(28);
-            jazzToggle.setBounds(jrow.removeFromLeft(140));
+            listLabel.setBounds(jrow.removeFromLeft(66));
+            listChoice.setBounds(jrow.removeFromLeft(170).reduced(0, 2));
+            jrow.removeFromLeft(6);
             for (int k = 0; k < keyButtons.size(); ++k) {
                 keyButtons[k]->setBounds(jrow.removeFromLeft(k == 3 ? 56 : 36).reduced(0, 2));
                 jrow.removeFromLeft(2);
             }
-            jrow.removeFromLeft(6);
-            autoToggle.setBounds(jrow);
         }
         r.removeFromTop(8);
         auto buttons = r.removeFromTop(36);
         callButton.setBounds(buttons.removeFromLeft(170));
         buttons.removeFromLeft(8);
         clearButton.setBounds(buttons.removeFromLeft(110).reduced(0, 3));
+        buttons.removeFromLeft(8);
+        autoToggle.setBounds(buttons);
         r.removeFromTop(10);
         auto bottom = r.removeFromBottom(28);
         logButton.setBounds(bottom.removeFromRight(130));
@@ -395,6 +419,19 @@ private:
     void textEditorReturnKeyPressed (TextEditor &) override { callNow(); }
     void textEditorTextChanged (TextEditor & e) override
     {
+        // a different song typed over the one showing: its link isn't this song's (TW140)
+        if (&e == &titleEdit && prefillLink.isNotEmpty() && linkEdit.getText().trim() == prefillLink
+            && titleEdit.getText().trim() != prefillTitle) {
+            linkEdit.clear();
+            prefillLink.clear();
+        }
+        if (&e == &titleEdit && (showingMatches || pendingNoChart.isNotEmpty())) {
+            showingMatches = false;
+            pendingNoChart.clear();
+            setStatus({});
+            recentList.updateContent();
+            recentList.repaint();
+        }
         // a link pasted into the title box goes to the link box
         if (&e == &titleEdit && titleEdit.getText().trim().startsWithIgnoreCase("http")) {
             linkEdit.setText(titleEdit.getText().trim(), false);
@@ -404,17 +441,41 @@ private:
     }
     void textEditorEscapeKeyPressed (TextEditor &) override { close(); }
 
+    int selectedList() const { return jlimit(0, SongSearch::numLists - 1, listChoice.getSelectedId() - 1); }
+    bool listAllowed (int list) const
+    {
+        if (list == SongSearch::loungeSongs) return siteAllowed("Sonobus Lounge Songs");
+        if (list == SongSearch::keepers305) return siteAllowed("305Keepers");
+        return true;
+    }
+    void setStatus (const String & text)
+    {
+        if (text.isEmpty()) { showRecentLabel(); return; }
+        recentLabel.setText(text, dontSendNotification);
+        recentLabel.setColour(Label::textColourId, Colour(0xffe8a33d));
+    }
+    void showRecentLabel()
+    {
+        recentLabel.setText(recent.isEmpty() ? TRANS("Recent picks - songs called this session show up here.")
+                                             : TRANS("Recent picks (this session, most recent on top) - click one to fill it in:"), dontSendNotification);
+        recentLabel.removeColour(Label::textColourId);
+    }
+
     void updateJazzControls()
     {
-        const bool jazz = jazzToggle.getToggleState();
+        const bool jazz = selectedList() == SongSearch::realBook;
         const int key = proc.getSongJazzKey();
         for (int k = 0; k < keyButtons.size(); ++k) {
             keyButtons[k]->setVisible(jazz);
             keyButtons[k]->setToggleState(k == key, dontSendNotification);
         }
-        findButton.setButtonText(jazz ? TRANS("Find on Real Book") : TRANS("Find on Ultimate Guitar"));
+        const int list = selectedList();
+        findButton.setButtonText(list == SongSearch::realBook ? TRANS("Find on Real Book")
+                                 : list == SongSearch::ultimateGuitar ? TRANS("Find on Ultimate Guitar")
+                                 : TRANS("Open ") + (list == SongSearch::loungeSongs ? String("Lounge Songs") : SongSearch::listName(list)));
         findButton.setTooltip(jazz ? TRANS("Opens the song's Real Book chart (in your key) in your web browser.")
-                                   : TRANS("Searches Ultimate Guitar for the song title in your web browser. Copy the chart's link from there and paste it in the link box."));
+                              : list == SongSearch::ultimateGuitar ? TRANS("Searches Ultimate Guitar for the song title in your web browser. Copy the chart's link from there and paste it in the link box.")
+                              : TRANS("Opens the song list's own page."));
     }
 
     void pickRecent (int row)
@@ -434,6 +495,11 @@ private:
     {
         SonobusAudioProcessor::SongCard c;
         c.title = titleEdit.getText().trim();
+        // a different song typed over the one showing: its link isn't this song's (TW140)
+        if (prefillLink.isNotEmpty() && linkEdit.getText().trim() == prefillLink && c.title != prefillTitle.trim()) {
+            linkEdit.clear();
+            prefillLink.clear();
+        }
         c.link = linkEdit.getText().trim();
         if (linkEdit.getText().trim().isNotEmpty() && SonobusAudioProcessor::SongCard::cleanLink(c.link).isEmpty()) {
             linkEdit.setColour(TextEditor::outlineColourId, Colours::red);
@@ -445,24 +511,83 @@ private:
         c.key = keyEdit.getText().trim();
         c.tempo = tempoEdit.getText().trim();
         c.notes = notesEdit.getText().trim();
-        c.jazz = jazzToggle.getToggleState();
-        if (c.jazz && c.link.isEmpty() && c.title.isNotEmpty()) {
-            // first check the Real Book page (C) for the chat line, then call it
-            auto & p = proc;
-            auto called = onCalled;
-            RealBook::resolve(c.title, 0, [&p, called, c] (const String & url) mutable {
-                c.chartUrl = url;
-                p.callSong(c);
-                if (called) called();
-            });
+        const int list = selectedList();
+
+        // a link you pasted: called with it, and its chart pops up for everyone (TW140)
+        if (c.link.isNotEmpty()) {
+            c.openAll = true;
+            proc.callSong(c);
+            if (onCalled) onCalled();
             close();
             return;
         }
-        proc.callSong(c);
+
+        // pressed again after "not found": call it without a chart (the chat gets a search link)
+        if (pendingNoChart == c.title + "|" + String(list)) {
+            proc.callSong(c);
+            if (onCalled) onCalled();
+            close();
+            return;
+        }
+
+        // TW140: look the title up in the chosen list; its chart pops up for everyone
+        if (searching) return;
+        if (!listAllowed(list)) {
+            setStatus(SongSearch::listName(list) + (list == SongSearch::keepers305 ? TRANS(" only works with John M in the room.") : TRANS(" only works in the Lounge.")));
+            return;
+        }
+        searching = true;
+        callButton.setEnabled(false);
+        setStatus(TRANS("Looking up \"") + c.title + TRANS("\" in ") + SongSearch::listName(list) + "...");
+        SafePointer<SongPanel> safeThis(this);
+        SongSearch::find(list, c.title, [safeThis, list, c] (const SongSearch::Result & r) {
+            if (safeThis) safeThis->searchDone(list, c, r);
+        });
+    }
+
+    // the lookup's answer
+    void searchDone (int list, SonobusAudioProcessor::SongCard c, const SongSearch::Result & r)
+    {
+        searching = false;
+        callButton.setEnabled(true);
+        std::cout << "SONGSEARCH \"" << c.title << "\" in " << SongSearch::listName(list) << ": " << r.matches.size() << " found, "
+                  << r.exact << " exact" << (r.failed ? ", couldn't reach it" : "") << std::endl;
+        for (auto & m : r.matches) std::cout << "SONGSEARCH   " << m.title << "  " << m.url << std::endl;
+        if (r.matches.isEmpty()) {
+            pendingNoChart = c.title + "|" + String(list);
+            setStatus((r.failed ? TRANS("Couldn't reach ") + SongSearch::listName(list) : TRANS("Not found in ") + SongSearch::listName(list))
+                      + TRANS(". Pick another list, or press Show everyone again to call it without a chart."));
+            return;
+        }
+        if (r.clear()) { callMatch(list, c, r.matches.getReference(0)); return; }
+        // several songs match: you pick
+        matchList = list;
+        matchCard = c;
+        matches = r.matches;
+        showingMatches = true;
+        setStatus(TRANS("Several songs match in ") + SongSearch::listName(list) + TRANS(" - click the one to call:"));
+        recentList.updateContent();
+        recentList.repaint();
+    }
+
+    void callMatch (int list, const SonobusAudioProcessor::SongCard & c, const SongSearch::Match & m)
+    {
+        std::cout << "SONGSEARCH calling \"" << m.title << "\" " << m.url << std::endl;
+        SongSearch::callFound(proc, list, m, c);
         if (onCalled) onCalled();
         close();
     }
 
+public:
+    // test copies: look a title up in a list and call it as the Song window would
+    void twTestSearch (int list, const String & title)
+    {
+        listChoice.setSelectedId(list + 1, sendNotification);
+        titleEdit.setText(title, true);   // as if typed
+        callNow();
+    }
+    void twTestPickMatch (int row) { if (showingMatches && isPositiveAndBelow(row, matches.size())) callMatch(matchList, matchCard, matches.getReference(row)); }
+private:
     void close()
     {
         if (auto * box = findParentComponentOfClass<CallOutBox>()) box->dismiss();
@@ -470,9 +595,18 @@ private:
 
     struct RecentModel : public ListBoxModel {
         SongPanel * owner = nullptr;
-        int getNumRows() override { return owner->recent.size(); }
+        int getNumRows() override { return owner->showingMatches ? owner->matches.size() : owner->recent.size(); }
         void paintListBoxItem (int row, Graphics & g, int w, int h, bool selected) override
         {
+            if (owner->showingMatches) {
+                // TW140: songs found in the list - click one to call it
+                if (!isPositiveAndBelow(row, owner->matches.size())) return;
+                if (selected) g.fillAll(Colour(0x44e8a33d));
+                g.setColour (TwTheme::fixText(Colours::white));
+                g.setFont(Font(14.0f, Font::bold));
+                g.drawFittedText(owner->matches.getReference(row).title, 8, 0, w - 16, h, Justification::centredLeft, 1);
+                return;
+            }
             if (!isPositiveAndBelow(row, owner->recent.size())) return;
             const auto & s = owner->recent.getReference(row);
             if (selected) g.fillAll(Colour(0x44e8a33d));
@@ -491,7 +625,11 @@ private:
             g.setFont(Font(14.0f, Font::bold));
             g.drawFittedText(s.title, 72, 0, w - rightW - 84, h, Justification::centredLeft, 1);
         }
-        void listBoxItemClicked (int row, const MouseEvent &) override { owner->pickRecent(row); }
+        void listBoxItemClicked (int row, const MouseEvent &) override
+        {
+            if (owner->showingMatches) owner->twTestPickMatch(row);   // (calls the one clicked)
+            else owner->pickRecent(row);
+        }
     } recentModel;
 
     SonobusAudioProcessor & proc;
@@ -503,6 +641,15 @@ private:
     ListBox recentList;
     TextButton callButton, clearButton, logButton, findButton;
     SongSitesArrow sitesArrow;
-    ToggleButton jazzToggle, autoToggle;
+    ToggleButton autoToggle;
+    Label listLabel;
+    ComboBox listChoice;
+    bool searching = false;
+    String prefillTitle, prefillLink;       // the song showing when the window opened
+    String pendingNoChart;                  // "title|list" not found: pressing again calls it without a chart
+    bool showingMatches = false;            // the list shows songs found (to pick from), not recent picks
+    Array<SongSearch::Match> matches;
+    int matchList = 0;
+    SonobusAudioProcessor::SongCard matchCard;
     OwnedArray<TextButton> keyButtons;
 };
