@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
 // SonobusTW "Leader" mode: stand right next to the person you pick (the leader).
-// TEST (TW110): applyLeaderMode does simple Send Delay matching (see there). The notes below
-// describe the earlier way (TW109), still used when "Estimate time to leader" is ticked
-// (applyLeaderModeEarlier, at the end of this file).
+// TW123: each player is estimated, matched or left alone, by how far their latency is from the
+// leader's (two % sliders, see applyLeaderMode). The notes below describe the estimate part.
 //
 // Times are measured from someone playing to someone hearing it (ms).
 //   - You hear yourself after the round trip to the leader, (leader -> you) + (you -> leader),
@@ -95,24 +94,28 @@ void SonobusAudioProcessor::setLeaderGuessUnknown (bool yes)
     if (mLeadActive) applyLeaderMode(false, nullptr);
 }
 
-void SonobusAudioProcessor::setLeaderMatchAll (bool yes)
+void SonobusAudioProcessor::setLeaderEstPct (float pct)
 {
-    mState.state.setProperty("twLeadMatchAll", yes, nullptr);
+    mState.state.setProperty("twLeadEstPct", jlimit(0.0f, 100.0f, std::round(pct)), nullptr);
     if (mLeadActive) applyLeaderMode(true, nullptr);
 }
 
-void SonobusAudioProcessor::setLeaderEarlierMethod (bool yes)
+void SonobusAudioProcessor::setLeaderMatchPct (float pct)
 {
-    if (yes == getLeaderEarlierMethod()) return;
-    mState.state.setProperty("twLeadEarlier", yes, nullptr);
-    if (mLeadActive) {
-        // start over with the other way, from your settings before following (the earlier way
-        // also changes listening buffers, so nothing is left over from one way in the other)
-        const String who = mLeadName;
-        String unused;
-        stopLeaderMode();
-        startLeaderMode(who, unused);
-    }
+    mState.state.setProperty("twLeadMatchPct", jlimit(0.0f, 100.0f, std::round(pct)), nullptr);
+    if (mLeadActive) applyLeaderMode(true, nullptr);
+}
+
+void SonobusAudioProcessor::setLeaderBothWays (bool yes)
+{
+    mState.state.setProperty("twLeadBothWays", yes, nullptr);
+    if (mLeadActive) applyLeaderMode(true, nullptr);
+}
+
+void SonobusAudioProcessor::setLeaderPreferMatch (bool yes)
+{
+    mState.state.setProperty("twLeadPreferMatch", yes, nullptr);
+    if (mLeadActive) applyLeaderMode(true, nullptr);
 }
 
 void SonobusAudioProcessor::setLeaderExtraMaxMs (float ms)
@@ -176,6 +179,7 @@ void SonobusAudioProcessor::stopLeaderMode()
     mLeadLastSd.clear();
     mLeadPending.clear();
     mLeadManual.clear();
+    mLeadBufTouched.clear();
 }
 
 void SonobusAudioProcessor::setLeaderPersonManual (const String & name, bool manual)
@@ -183,6 +187,7 @@ void SonobusAudioProcessor::setLeaderPersonManual (const String & name, bool man
     if (!mLeadActive || name.isEmpty()) return;
     if (manual) {
         mLeadManual.insert(name);
+        mLeadBufTouched.erase(name);
         mLeadAdj.erase(name);
         mLeadLastSd.erase(name);
         mLeadPending.erase("sd:" + name);
@@ -210,152 +215,20 @@ void SonobusAudioProcessor::clearLeaderAdjustments()
 
 void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
 {
-    if (getLeaderEarlierMethod()) { applyLeaderModeEarlier(force, summary); return; }
-    // TEST (TW110): simple matching by Send Delay only.
-    //   L = ms from the time you play until the leader hears you (no Send Delay).
-    //   Everyone whose time is at most 15% above L is matched: they all hear you at T, the
-    //   highest of those times (the leader and the faster ones get Send Delay = T - their time).
-    //   Anyone more than 15% slower is left alone (unless "Match everyone" is on), and so is
-    //   anyone you Reset (manual).
-    //   No listening (jitter) buffers are changed. You hear yourself (leader -> you) + T after
-    //   you play, so lining up with the leader puts you in time for everyone matched.
+    // TW123: every player is put in a group by how much slower (or, with "Faster or slower",
+    // how much faster or slower) their latency is than the leader's (you -> them, no Send Delay):
+    //   within the Estimate %  -> estimated: hears you when they hear the leader (their time to the
+    //                             leader from SonobusTW reports or a guess); your buffer for them padded
+    //   within the Match %     -> matched: hears you at the same moment the leader does
+    //   within both            -> "When a player fits both" decides
+    //   within neither         -> left alone (their regular Send Delay); Reset people are manual
+    // One shared moment A (ms after you play) is when the leader hears you; you hear yourself after
+    // (leader -> you) + A, so lining up with the leader keeps everyone in their place.
     const double sr = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
     const float blockMs = (float) (1e3 * currSamplesPerBlock / sr);
-    const float overFactor = 1.15f;
-
     // Internet timing wobbles by a few ms from one check (every 2 s) to the next. Each change to
-    // a delay briefly fades the sound, so after the start a setting is only changed when it's off
-    // by at least stepMs for settleChecks checks in a row (about 6 s).
-    const float stepMs = 5.0f;
-    const int settleChecks = 3;
-    auto settled = [this, force, settleChecks] (const String & key, bool off) -> bool {
-        if (force || !off) { mLeadPending.erase(key); return force; }
-        if (++mLeadPending[key] < settleChecks) return false;
-        mLeadPending.erase(key);
-        return true;
-    };
-
-    struct Peer { int index; String name; float inBase; float outBase; };
-    Array<Peer> peers;
-    bool newPeople = false;
-    int leaderIdx = -1;
-    const int numPeers = getNumberRemotePeers();
-    for (int i = 0; i < numPeers; ++i) {
-        const String name = getRemotePeerUserName(i);
-        if (name.isEmpty() || !getRemotePeerConnected(i) || isRemotePeerVisitor(i)) continue;
-        LatencyInfo li;
-        if (!getRemotePeerLatencyInfo(i, li) || li.pingMs <= 0.0f || !li.isreal || li.legacy) continue;
-        if (mJamPeerOrig.find(name) == mJamPeerOrig.end()) {
-            JamPeerOrig orig;
-            bool initDone = false;
-            orig.bufferMs    = getRemotePeerBufferTime(i);
-            orig.autoMode    = (int) getRemotePeerAutoresizeBufferMode(i, initDone);
-            orig.sendDelayMs = getRemotePeerSendDelay(i);
-            mJamPeerOrig[name] = orig;
-            newPeople = true;
-        }
-        if (name == mLeadName) leaderIdx = peers.size();
-        peers.add({ i, name, li.incomingMs + blockMs, blockMs + li.outgoingMs });
-    }
-
-    LeadStatus st;
-    st.active = true;
-    if (leaderIdx < 0) {
-        st.leaderHere = false;
-        mLeadStatus = st;
-        if (summary) *summary = mLeadName + TRANS(" isn't in the room (or not measured yet).");
-        return;
-    }
-    st.leaderHere = true;
-    const auto & L = peers.getReference(leaderIdx);
-    st.leaderToYouMs = L.inBase;
-    st.leaderBaseMs = L.outBase;
-    st.roundTripMs = L.inBase + L.outBase;
-    const float limitMs = getLeaderMatchAll() ? std::numeric_limits<float>::max() : L.outBase * overFactor;
-
-    float T = L.outBase;
-    for (auto & p : peers)
-        if (!mLeadManual.count(p.name) && p.outBase <= limitMs) T = jmax(T, p.outBase);
-    st.targetMs = T;
-    st.extraMs = T - L.outBase;
-
-    for (auto & p : peers) {
-        const auto & o = mJamPeerOrig[p.name];
-        const bool isLeader = (p.name == mLeadName);
-        const float curSd = getRemotePeerSendDelay(p.index);
-        LeadStatus::Person pr;
-        pr.name = p.name;
-        pr.isLeader = isLeader;
-        pr.youToThemMs = p.outBase;
-        pr.theirBufferMs = getRemotePeerJitterBufferForUs(p.index);
-
-        if (!isLeader && mLeadManual.count(p.name)) {
-            pr.manual = true;
-            pr.sendDelayMs = curSd;
-            pr.hearsYouMs = p.outBase + curSd;
-            st.people.add(pr);
-            continue;
-        }
-        if (!isLeader && p.outBase > limitMs) {
-            // too slow to match: back to (and left at) their regular Send Delay
-            pr.overLimit = true;
-            if (mLeadLastSd.count(p.name)) { setRemotePeerSendDelay(p.index, o.sendDelayMs); mLeadLastSd.erase(p.name); }
-            mLeadAdj.erase(p.name);
-            mLeadPending.erase("sd:" + p.name);
-            const float nowSd = getRemotePeerSendDelay(p.index);
-            pr.sendDelayMs = nowSd;
-            pr.hearsYouMs = p.outBase + nowSd;
-            st.people.add(pr);
-            continue;
-        }
-
-        float sd = jlimit(0.0f, maxSendDelayLeadMs, T - p.outBase);
-        // your own change to their Send Delay (by hand) is kept on top of what we work out
-        {
-            auto last = mLeadLastSd.find(p.name);
-            if (!force && last != mLeadLastSd.end() && std::abs(curSd - last->second) >= 0.5f)
-                mLeadAdj[p.name] += curSd - last->second;
-        }
-        const float adj = mLeadAdj.count(p.name) ? mLeadAdj[p.name] : 0.0f;
-        const float appSd = sd;
-        sd = jlimit(0.0f, maxSendDelayLeadMs, appSd + adj);
-        if (adj != 0.0f) mLeadAdj[p.name] = sd - appSd;
-        pr.sendDelayMs = appSd;
-        pr.adjustMs = sd - appSd;
-        if (std::abs(pr.adjustMs) >= 0.5f) st.adjustments.add({ p.name, pr.adjustMs });
-
-        if (settled("sd:" + p.name, std::abs(curSd - sd) >= stepMs)) { setRemotePeerSendDelay(p.index, sd); mLeadLastSd[p.name] = sd; }
-        else mLeadLastSd[p.name] = curSd;
-        pr.hearsYouMs = p.outBase + getRemotePeerSendDelay(p.index);
-        st.people.add(pr);
-    }
-
-    // you hear yourself (and metronome / file playback) after (leader -> you) + T
-    st.selfMs = L.inBase + T;
-    const float monMs = jmax(0.0f, st.selfMs - 2.0f * blockMs);
-    SonoAudio::DelayParams cur;
-    getInputMonitorDelayParams(0, cur);
-    if (!cur.enabled || settled("mon", std::abs(cur.delayTimeMs - monMs) >= stepMs)) {
-        SonoAudio::DelayParams nd; nd.enabled = true; nd.delayTimeMs = monMs;
-        for (int g = 0; g < getInputGroupCount(); ++g) { auto d = nd; setInputMonitorDelayParams(g, d); }
-        { auto d = nd; setMetronomeMonitorDelayParams(d); }
-        { auto d = nd; setFilePlaybackMonitorDelayParams(d); }
-    }
-    mLeadStatus = st;
-    if (newPeople && !force) saveJamulusMarker();
-    if (summary) summary->clear();
-}
-
-// The earlier way (TW109), used when "Estimate time to leader" is ticked: see the notes at the top of this file.
-// Same as TW109, except that visitors (brief room checks) and people you Reset (manual) are left out.
-void SonobusAudioProcessor::applyLeaderModeEarlier (bool force, String * summary)
-{
-    const double sr = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
-    const float blockMs = (float) (1e3 * currSamplesPerBlock / sr);
-    // Internet timing wobbles by a few ms from one check (every 2 s) to the next. Each change
-    // to a delay or buffer briefly fades or disturbs the sound, so after the start a setting is
-    // only changed when it's off by at least stepMs for settleChecks checks in a row (about 6 s):
-    // a real change in someone's connection, not the usual wobble (too small to hear as timing).
+    // a delay or buffer briefly fades or disturbs the sound, so after the start a setting is only
+    // changed when it's off by at least stepMs for settleChecks checks in a row (about 6 s).
     const float stepMs = 5.0f;
     const int settleChecks = 3;
     auto settled = [this, force, settleChecks] (const String & key, bool off) -> bool {
@@ -392,7 +265,6 @@ void SonobusAudioProcessor::applyLeaderModeEarlier (bool force, String * summary
         const float inBase  = li.incomingMs - (curBufEff - origBufEff) + blockMs;   // them -> your ears
         const float outBase = blockMs + li.outgoingMs;                               // you -> their ears, no Send Delay
         if (name == mLeadName) leaderIdx = peers.size();
-        // for guessing: what every SonoBus shares about its audio, and roughly where they are
         float inLat = blockMs, outLat = blockMs;
         const bool hasAudioInfo = getRemotePeerAudioLatencies(i, inLat, outLat);
         String host; int port = 0;
@@ -404,9 +276,11 @@ void SonobusAudioProcessor::applyLeaderModeEarlier (bool force, String * summary
 
     LeadStatus st;
     st.active = true;
-    st.earlier = true;
+    st.estPct = getLeaderEstPct();
+    st.matchPct = getLeaderMatchPct();
+    st.bothWays = getLeaderBothWays();
+    st.preferMatch = getLeaderPreferMatch();
     if (leaderIdx < 0) {
-        // the leader isn't here (yet / any more): keep what we have
         st.leaderHere = false;
         mLeadStatus = st;
         if (summary) *summary = mLeadName + TRANS(" isn't in the room (or not measured yet).");
@@ -417,23 +291,34 @@ void SonobusAudioProcessor::applyLeaderModeEarlier (bool force, String * summary
     const float dAM = L.inBase;    // leader -> you
     const float dMA = L.outBase;   // you -> leader
     st.leaderToYouMs = dAM;
+    st.leaderBaseMs = dMA;
+    st.roundTripMs = dAM + dMA;
 
-    // the leader's connection to each other person (from what SonobusTW users share)
+    // ---- groups ----
+    // % = how much slower (+) or faster (-) than the leader; 100% Match = no limit
+    auto pctOf = [dMA] (float out) { return dMA > 0.01f ? 100.0f * (out - dMA) / dMA : 0.0f; };
+    auto within = [&st] (float pct, float limit, bool isMatch) {
+        if (isMatch && limit >= 99.95f) return true;   // Match 100% = no limit
+        if (pct <= 0.0f) return st.bothWays ? (-pct <= limit + 1.0e-3f) : true;
+        return pct <= limit + 1.0e-3f;
+    };
+    st.estMaxMs = dMA * (1.0f + st.estPct / 100.0f);
+    st.matchMaxMs = st.matchPct >= 99.95f ? -1.0f : dMA * (1.0f + st.matchPct / 100.0f);
+    st.estMinMs = st.bothWays ? dMA * jmax(0.0f, 1.0f - st.estPct / 100.0f) : 0.0f;
+    st.matchMinMs = (st.bothWays && st.matchPct < 99.95f) ? dMA * jmax(0.0f, 1.0f - st.matchPct / 100.0f) : 0.0f;
+    enum { GLeader = 0, GMatch = 1, GEst = 2, GAlone = 3, GManual = 4 };
+    std::map<String, int> group;
+    for (auto & p : peers) {
+        if (p.name == mLeadName) { group[p.name] = GLeader; continue; }
+        if (mLeadManual.count(p.name)) { group[p.name] = GManual; continue; }
+        const float pct = pctOf(p.outBase);
+        const bool e = within(pct, st.estPct, false), m = within(pct, st.matchPct, true);
+        group[p.name] = (e && m) ? (st.preferMatch ? GMatch : GEst) : e ? GEst : m ? GMatch : GAlone;
+    }
+
+    // ---- the leader's connection to the estimated players (reports, else a guess) ----
     std::map<String, float> dAX, dXA;
     std::map<String, int> dAXFrom;
-    // educated guess, from (who plays) to (who hears), for when nobody reports it:
-    //   sender's input block + Opus 2.5 ms + internet trip + listener's buffer + listener's output block.
-    // The internet trip between them:
-    //   "map":  both internet addresses placed on a rough map (US state / country) ->
-    //           4 ms for their home connections + 1 ms per N km between them. N comes from your
-    //           own connections right now: your measured trip (half the ping) to each person
-    //           with a known location at least 500 km from you (San Jose); 130 if there's none;
-    //           both on your own local network -> 1 ms.
-    //   "line": otherwise, everyone is in a line east of you (you're on the west coast), farther
-    //           east the more ms away -> the difference of your trips to them + 4 ms.
-    // Either way it's kept between the difference and the sum of your own trips to each of
-    // them (it can't be outside that), which also catches a wrong location (e.g. a VPN).
-    // The listener's buffer for the sender isn't shared, so their buffer for you stands in for it.
     const bool guessOn = getLeaderGuessUnknown();
     float kmPerMs = defaultKmPerMs;
     {
@@ -451,9 +336,10 @@ void SonobusAudioProcessor::applyLeaderModeEarlier (bool force, String * summary
         else st.mapFrom.clear();
     }
     st.mapKmPerMs = kmPerMs;
+    // see the notes at the top: map guess, or "line east of you", kept within your own trips
     auto guessPath = [kmPerMs] (const Peer & from, const Peer & to, int * how) -> float {
         if (!from.hasAudioInfo || !to.hasAudioInfo) return -1.0f;
-        const float homeMs = 4.0f;   // both their home connections together
+        const float homeMs = 4.0f;
         const float a = from.halfPingMs, b = to.halfPingMs;
         const float lo = std::abs(a - b), hi = jmax(lo, a + b);
         float net = lo + homeMs;
@@ -469,7 +355,7 @@ void SonobusAudioProcessor::applyLeaderModeEarlier (bool force, String * summary
         return from.inLatMs + 2.5f + net + to.bufForUsMs + to.outLatMs;
     };
     for (auto & p : peers) {
-        if (p.name == mLeadName || mLeadManual.count(p.name)) continue;
+        if (group[p.name] != GEst) continue;
         int src = 0;
         dAX[p.name] = getTwDirectedPath(mLeadName, p.name, &src);
         dAXFrom[p.name] = src;
@@ -480,59 +366,72 @@ void SonobusAudioProcessor::applyLeaderModeEarlier (bool force, String * summary
             if (g >= 0.0f) { dAX[p.name] = g; dAXFrom[p.name] = how; }
         }
         if (guessOn && dXA[p.name] < 0.0f) dXA[p.name] = guessPath(p, L, nullptr);
+        if (dAX[p.name] < 0.0f) group[p.name] = GMatch;   // can't be estimated: matched instead
     }
 
-    // play-ahead: your trip to the leader (so she hears you in time), plus extra only if someone
-    // needs it (their route to you is slower than via the leader), up to your allowance
+    // ---- A: when the leader (and everyone matched) hears you ----
+    float T = dMA;
+    for (auto & p : peers) if (group[p.name] == GMatch) T = jmax(T, p.outBase);
     float need = dMA;
-    for (auto & p : peers) {
-        if (p.name == mLeadName || mLeadManual.count(p.name)) continue;
-        if (dAX[p.name] >= 0.0f) need = jmax(need, p.outBase - dAX[p.name]);
-    }
+    for (auto & p : peers) if (group[p.name] == GEst) need = jmax(need, p.outBase - dAX[p.name]);
     const float extraNeeded = std::ceil(jmax(0.0f, need - dMA));
-    const float extra = jmin(extraNeeded, getLeaderExtraMaxMs());
-    const float C = dMA + extra;
-    st.roundTripMs = dAM + dMA;
-    st.extraMs = extra;
-    st.extraNeededMs = extraNeeded;
+    const float A = jmax(T, dMA + jmin(extraNeeded, getLeaderExtraMaxMs()));
+    st.targetMs = A;
+    st.extraMs = A - dMA;
+    st.extraNeededMs = jmax(extraNeeded, T - dMA);
 
     for (auto & p : peers) {
         const auto & o = mJamPeerOrig[p.name];
-        if (p.name != mLeadName && mLeadManual.count(p.name)) {
-            // you Reset them: theirs to set, we don't touch them
-            LeadStatus::Person pr;
-            pr.name = p.name;
-            pr.manual = true;
-            pr.youToThemMs = p.outBase;
-            pr.theirBufferMs = getRemotePeerJitterBufferForUs(p.index);
-            pr.sendDelayMs = getRemotePeerSendDelay(p.index);
-            pr.hearsYouMs = p.outBase + pr.sendDelayMs;
+        const int g = group[p.name];
+        const float curSd = getRemotePeerSendDelay(p.index);
+        LeadStatus::Person pr;
+        pr.name = p.name;
+        pr.isLeader = g == GLeader;
+        pr.youToThemMs = p.outBase;
+        pr.pct = pctOf(p.outBase);
+        pr.theirBufferMs = getRemotePeerJitterBufferForUs(p.index);
+        pr.estimated = g == GEst;
+        pr.manual = g == GManual;
+        pr.overLimit = g == GAlone;
+
+        // listening buffer: padded only for estimated players; anyone else back to their own
+        auto restoreBuffer = [&] {
+            if (!mLeadBufTouched.count(p.name)) return;
+            setRemotePeerBufferTime(p.index, o.bufferMs);
+            setRemotePeerAutoresizeBufferMode(p.index, (AutoNetBufferMode) o.autoMode);
+            mLeadBufTouched.erase(p.name);
+            mLeadPending.erase("buf:" + p.name);
+        };
+
+        if (g == GManual) {
+            pr.sendDelayMs = curSd;
+            pr.hearsYouMs = p.outBase + curSd;
             st.people.add(pr);
             continue;
         }
-        bool initDone = false;
-        if (getRemotePeerAutoresizeBufferMode(p.index, initDone) != AutoNetBufferModeOff)
-            setRemotePeerAutoresizeBufferMode(p.index, AutoNetBufferModeOff);   // or auto would undo the padding
+        if (g == GAlone) {
+            if (mLeadLastSd.count(p.name)) { setRemotePeerSendDelay(p.index, o.sendDelayMs); mLeadLastSd.erase(p.name); }
+            mLeadAdj.erase(p.name);
+            mLeadPending.erase("sd:" + p.name);
+            restoreBuffer();
+            const float nowSd = getRemotePeerSendDelay(p.index);
+            pr.sendDelayMs = nowSd;
+            pr.hearsYouMs = p.outBase + nowSd;
+            st.people.add(pr);
+            continue;
+        }
 
-        float sd = 0.0f, targetBuf = jmax(o.bufferMs, blockMs);
-        if (p.name == mLeadName) {
-            sd = C - dMA;                                  // 0 = she hears you right with her
-            if (sd < -0.5f) st.misses.add({ p.name, -sd, false, true });
+        float rawSd;
+        if (g == GEst) {
+            rawSd = dAX[p.name] + A - p.outBase;     // hears you when they hear the leader
+            pr.leaderToThemMs = dAX[p.name];
+            pr.leaderPathFrom = dAXFrom[p.name];
+            if (dAXFrom[p.name] >= 3) st.guessed.add(p.name);
+            if (rawSd < -0.5f) st.misses.add({ p.name, -rawSd, false, false, dAXFrom[p.name] >= 3 });
         }
-        else if (dAX[p.name] < 0.0f) {
-            sd = o.sendDelayMs;                            // unknown: leave as it was
-            st.misses.add({ p.name, 0.0f, true, false });
-        }
-        else {
-            sd = dAX[p.name] + C - p.outBase;
-            if (sd < -0.5f) st.misses.add({ p.name, -sd, false, false, dAXFrom[p.name] >= 3 });
-            // hear them the way the leader does, later by (leader -> you)
-            if (dXA[p.name] >= 0.0f) targetBuf += jmax(0.0f, dXA[p.name] + dAM - p.inBase);
-        }
-        const float rawSd = sd;
-        sd = jlimit(0.0f, maxSendDelayLeadMs, sd);
+        else rawSd = A - p.outBase;                  // leader and matched: hear you with the leader
+        float sd = jlimit(0.0f, maxSendDelayLeadMs, rawSd);
         // your own change to their Send Delay (by hand) is kept on top of what we work out
-        const float curSd = getRemotePeerSendDelay(p.index);
         {
             auto last = mLeadLastSd.find(p.name);
             if (!force && last != mLeadLastSd.end() && std::abs(curSd - last->second) >= 0.5f)
@@ -541,33 +440,38 @@ void SonobusAudioProcessor::applyLeaderModeEarlier (bool force, String * summary
         const float adj = mLeadAdj.count(p.name) ? mLeadAdj[p.name] : 0.0f;
         const float appSd = sd;
         sd = jlimit(0.0f, maxSendDelayLeadMs, appSd + adj);
-        if (adj != 0.0f) mLeadAdj[p.name] = sd - appSd;   // keep within what can actually be set
-        {
-            LeadStatus::Person pr;
-            pr.name = p.name;
-            pr.isLeader = (p.name == mLeadName);
-            pr.youToThemMs = p.outBase;
-            pr.theirBufferMs = getRemotePeerJitterBufferForUs(p.index);
-            if (pr.isLeader) { pr.leaderToThemMs = 0.0f; pr.leaderPathFrom = 0; }
-            else { pr.leaderToThemMs = dAX[p.name]; pr.leaderPathFrom = dAXFrom[p.name]; }
-            pr.unknown = !pr.isLeader && dAX[p.name] < 0.0f;
-            if (!pr.isLeader && dAXFrom[p.name] >= 3) st.guessed.add(p.name);
-            pr.sendDelayMs = appSd;
-            pr.adjustMs = sd - appSd;
-            pr.offsetMs = pr.unknown ? 0.0f : sd - rawSd;      // + = they hear you after the leader, - = before
-            pr.lateMs = jmax(0.0f, pr.offsetMs);
-            pr.hearsYouMs = p.outBase + sd;
-            st.people.add(pr);
-            if (std::abs(pr.adjustMs) >= 0.5f) st.adjustments.add({ p.name, pr.adjustMs });
-        }
+        if (adj != 0.0f) mLeadAdj[p.name] = sd - appSd;
+        pr.sendDelayMs = appSd;
+        pr.adjustMs = sd - appSd;
+        pr.offsetMs = g == GEst ? sd - rawSd : 0.0f;
+        pr.lateMs = jmax(0.0f, pr.offsetMs);
+        if (std::abs(pr.adjustMs) >= 0.5f) st.adjustments.add({ p.name, pr.adjustMs });
+
         if (settled("sd:" + p.name, std::abs(curSd - sd) >= stepMs)) { setRemotePeerSendDelay(p.index, sd); mLeadLastSd[p.name] = sd; }
         else mLeadLastSd[p.name] = curSd;
-        if (settled("buf:" + p.name, std::abs(getRemotePeerBufferTime(p.index) - targetBuf) >= stepMs))
-            setRemotePeerBufferTime(p.index, targetBuf);
+        pr.hearsYouMs = p.outBase + getRemotePeerSendDelay(p.index);
+
+        if (g == GEst) {
+            // hear them the way the leader does, later by (leader -> you)
+            float targetBuf = jmax(o.bufferMs, blockMs);
+            if (dXA[p.name] >= 0.0f) targetBuf += jmax(0.0f, dXA[p.name] + dAM - p.inBase);
+            bool initDone = false;
+            if (getRemotePeerAutoresizeBufferMode(p.index, initDone) != AutoNetBufferModeOff) {
+                setRemotePeerAutoresizeBufferMode(p.index, AutoNetBufferModeOff);   // or auto would undo the padding
+                mLeadBufTouched.insert(p.name);
+            }
+            if (settled("buf:" + p.name, std::abs(getRemotePeerBufferTime(p.index) - targetBuf) >= stepMs)) {
+                setRemotePeerBufferTime(p.index, targetBuf);
+                mLeadBufTouched.insert(p.name);
+            }
+            pr.padMs = jmax(0.0f, getRemotePeerBufferTime(p.index) - jmax(o.bufferMs, blockMs));
+        }
+        else restoreBuffer();
+        st.people.add(pr);
     }
 
-    // you hear yourself (and metronome / file playback) after the round trip + any extra
-    st.selfMs = dAM + C;
+    // you hear yourself (and metronome / file playback) after (leader -> you) + A
+    st.selfMs = dAM + A;
     const float monMs = jmax(0.0f, st.selfMs - 2.0f * blockMs);
     SonoAudio::DelayParams cur;
     getInputMonitorDelayParams(0, cur);

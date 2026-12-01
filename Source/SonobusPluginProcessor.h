@@ -424,7 +424,9 @@ public:
     bool isLeaderModeActive() const { return mLeadActive; }
     String getLeaderName() const { return mLeadName; }
     struct LeadMiss { String name; float lateMs = 0.0f; bool unknown = false; bool isLeader = false; bool guessed = false; };
-    struct LeadStatus { bool active = false; bool leaderHere = false; bool earlier = false;      // earlier = worked out the TW109 way
+    struct LeadStatus { bool active = false; bool leaderHere = false;
+                        float estPct = 0.0f, matchPct = 0.0f; bool bothWays = false, preferMatch = true;   // the settings used
+                        float estMinMs = 0.0f, estMaxMs = 0.0f, matchMinMs = 0.0f, matchMaxMs = 0.0f;      // cut-offs in ms (you -> them); matchMaxMs < 0 = no limit
                         float roundTripMs = 0.0f;   // to the leader and back
                         float extraMs = 0.0f; float extraNeededMs = 0.0f;                             // extra play-ahead in use / needed
                         float selfMs = 0.0f; float leaderToYouMs = 0.0f; Array<LeadMiss> misses;
@@ -437,7 +439,10 @@ public:
                                         float lateMs = 0.0f; bool unknown = false;
                                         bool manual = false;        // you took them out of the matching (Reset): we don't touch them
                                         bool overLimit = false;     // more than 15% slower than the leader: left alone
-                                        float hearsYouMs = -1.0f; };   // ms from the time you play until they hear you, now
+                                        float hearsYouMs = -1.0f;    // ms from the time you play until they hear you, now
+                                        float pct = 0.0f;            // their latency vs the leader's (+ = slower)
+                                        bool estimated = false;      // in the Estimate group
+                                        float padMs = 0.0f; };       // extra listening buffer for them (estimated only)
                         Array<Person> people;
                         struct Adjust { String name; float ms = 0.0f; };
                         Array<Adjust> adjustments;
@@ -471,14 +476,20 @@ public:
     // guess the leader's connection to people when neither they nor the leader run SonobusTW 66+
     void setLeaderGuessUnknown (bool yes);
     bool getLeaderGuessUnknown() const { return (bool) mState.state.getProperty("twLeadGuess", true); }
-    // "Match everyone": no 15% limit - everyone (except manual people) hears you at the same time
-    void setLeaderMatchAll (bool yes);
-    bool getLeaderMatchAll() const { return (bool) mState.state.getProperty("twLeadMatchAll", false); }
-    // "Estimate time to leader": the TW109 method - Send Delay
-    // from each person's time to the leader (shared by SonobusTW users, or guessed), plus listening
-    // buffers padded. Off = the simple matching (TW110+). Switching while following starts over.
-    void setLeaderEarlierMethod (bool yes);
-    bool getLeaderEarlierMethod() const { return (bool) mState.state.getProperty("twLeadEarlier", false); }
+    // TW123 groups, by each player's latency (you -> them) vs the leader's:
+    // Estimate % / Match %: players up to that % slower (0% = no slower than the leader) are
+    // estimated / matched; Match 100% = no limit. Old ticks carry over ("Match everyone" -> 100%,
+    // "Estimate time to leader" -> 100%).
+    void setLeaderEstPct (float pct);
+    float getLeaderEstPct() const { return (float) (double) mState.state.getProperty("twLeadEstPct", (bool) mState.state.getProperty("twLeadEarlier", false) ? 100.0 : 0.0); }
+    void setLeaderMatchPct (float pct);
+    float getLeaderMatchPct() const { return (float) (double) mState.state.getProperty("twLeadMatchPct", (bool) mState.state.getProperty("twLeadMatchAll", false) ? 100.0 : 0.0); }
+    // "Count players who are": false = slower than the leader only (faster always in), true = faster or slower
+    void setLeaderBothWays (bool yes);
+    bool getLeaderBothWays() const { return (bool) mState.state.getProperty("twLeadBothWays", false); }
+    // "When a player fits both": true = Match, false = Estimate
+    void setLeaderPreferMatch (bool yes);
+    bool getLeaderPreferMatch() const { return (bool) mState.state.getProperty("twLeadPreferMatch", true); }
     // everyone (SonobusTW 66+) shares how long sound takes to and from each person ("twjd")
     void updateTwPaths();
     // ms from one person playing to another hearing (names; "" = you); < 0 = unknown
@@ -1147,13 +1158,13 @@ private:
     void saveJamOriginals();       // remember your monitor settings (Jamulus Mode / Leader mode)
     void restoreJamOriginals();    // put back everything remembered
     void applyLeaderMode (bool force, String * summary);
-    void applyLeaderModeEarlier (bool force, String * summary);   // the TW109 way (see above)
     bool mLeadActive = false;
     String mLeadName;
     LeadStatus mLeadStatus;
     std::map<String, float> mLeadAdj;      // your own Send Delay changes per person (ms)
     std::map<String, float> mLeadLastSd;   // the Send Delay we last left in place
     std::set<String> mLeadManual;          // people you Reset to manual while following
+    std::set<String> mLeadBufTouched;      // people whose listening buffer we padded (estimated)
     std::map<String, int> mLeadPending;    // how many checks in a row a setting has been off by a real amount
     void applyEarSync (bool force);
     struct EarPeerOrig { float bufferMs = 0.0f; int autoMode = 0; };
