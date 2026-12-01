@@ -32,11 +32,13 @@ namespace SongSearch
     struct Match {
         String title;   // "Wonderwall - Oasis"
         String url;     // the chart
+        bool operator== (const Match & o) const { return url == o.url; }
     };
     struct Result {
         Array<Match> matches;   // best first (exact title matches first)
         int exact = 0;          // how many of them have exactly the title asked for
         bool failed = false;    // couldn't reach the list
+        bool closest = false;   // nothing had that exact name: matches[0] is the closest one (TW141)
         // one clear answer: call it right away; otherwise let the caller pick
         bool clear() const { return exact == 1 || matches.size() == 1; }
     };
@@ -48,6 +50,53 @@ namespace SongSearch
         for (auto ch : s.toLowerCase()) if (CharacterFunctions::isLetterOrDigit(ch)) r << ch;
         return r;
     }
+
+    // TW141: a title for comparing: no "The" / "A" / "An" at the start, nothing in brackets,
+    // letters and digits only ("The Boys of Summer (live)" -> "boysofsummer")
+    inline String norm (const String & title)
+    {
+        String t, depthless;
+        int depth = 0;
+        for (auto ch : title) {
+            if (ch == '(' || ch == '[') { ++depth; continue; }
+            if (ch == ')' || ch == ']') { depth = jmax(0, depth - 1); continue; }
+            if (depth == 0) depthless << ch;
+        }
+        t = depthless.trim().toLowerCase();
+        for (auto art : { "the ", "a ", "an " })
+            if (t.startsWith(art) && t.length() > (int) strlen(art) + 1) { t = t.substring((int) strlen(art)).trimStart(); break; }
+        const String r = simplify(t);
+        return r.isNotEmpty() ? r : simplify(title);
+    }
+
+    // how alike two titles are: 1 = the same, 0 = nothing alike (edit distance)
+    inline float likeness (const String & a, const String & b)
+    {
+        const int n = a.length(), m = b.length();
+        if (n == 0 || m == 0) return 0.0f;
+        std::vector<int> prev((size_t) m + 1), cur((size_t) m + 1);
+        for (int j = 0; j <= m; ++j) prev[(size_t) j] = j;
+        for (int i = 1; i <= n; ++i) {
+            cur[0] = i;
+            for (int j = 1; j <= m; ++j)
+                cur[(size_t) j] = jmin(prev[(size_t) j] + 1, cur[(size_t) j - 1] + 1, prev[(size_t) j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+            std::swap(prev, cur);
+        }
+        return 1.0f - (float) prev[(size_t) m] / (float) jmax(n, m);
+    }
+
+    // the song-title part of a list name: "All Out of Love - Air Supply" -> "All Out of Love";
+    // "200 - All Out of Love - Air Supply" (a set-list number first) -> "All Out of Love"
+    inline String titlePartOf (const String & name)
+    {
+        String t = name;
+        const String first = t.upToFirstOccurrenceOf(" - ", false, false).trim();
+        if (first.containsOnly("0123456789") && t.contains(" - ")) t = t.fromFirstOccurrenceOf(" - ", false, false);
+        return t.upToFirstOccurrenceOf(" - ", false, false).trim();
+    }
+
+    // a title close enough to use its chart when nothing has exactly that name (a typo, a word off)
+    constexpr float closeEnough = 0.75f;
 
     inline String fetchText (const String & url)
     {
@@ -68,21 +117,41 @@ namespace SongSearch
     }
 
     // names (with their chart links) that contain the title; exact ones first
+    // names (with their chart links) that match the title: the same name first ("The" at the
+    // start, capitals and punctuation don't matter), then names containing it. If no name is
+    // the same, the closest one (a typo, "the" left out or added) is used when it's close enough.
     inline Result matchNames (const Array<Match> & all, const String & query)
     {
         Result r;
-        const String q = simplify(query);
+        const String q = norm(query);
         if (q.length() < 2) return r;
         Array<Match> exact, partial;
+        struct Scored { Match m; float score; };
+        Array<Scored> scored;
         for (auto & m : all) {
+            const String t = norm(titlePartOf(m.title));
             const String whole = simplify(m.title);
-            if (!whole.contains(q)) continue;
-            const String titlePart = simplify(m.title.upToFirstOccurrenceOf(" - ", false, false));
-            if (titlePart == q || whole == q) exact.add(m); else partial.add(m);
+            if (t == q || norm(m.title) == q) { exact.add(m); continue; }
+            if (whole.contains(q)) partial.add(m);
+            scored.add({ m, likeness(q, t) });
         }
-        r.exact = exact.size();
+        if (exact.isEmpty()) {
+            std::stable_sort(scored.begin(), scored.end(), [] (const Scored & a, const Scored & b) { return a.score > b.score; });
+            if (!scored.isEmpty() && scored.getReference(0).score >= closeEnough) {
+                // the closest name: use its chart
+                r.closest = true;
+                exact.add(scored.getReference(0).m);
+                for (int i = 1; i < scored.size() && i < 6; ++i)
+                    if (scored.getReference(i).score >= closeEnough) partial.add(scored.getReference(i).m);
+            }
+            else if (partial.isEmpty())
+                // nothing close enough: offer the nearest few to pick from
+                for (int i = 0; i < scored.size() && i < 6; ++i)
+                    if (scored.getReference(i).score >= 0.55f) partial.add(scored.getReference(i).m);
+        }
+        r.exact = r.closest ? 1 : exact.size();
         r.matches.addArray(exact);
-        r.matches.addArray(partial);
+        for (auto & m : partial) if (!r.matches.contains(m)) r.matches.add(m);
         if (r.matches.size() > 12) r.matches.removeRange(12, r.matches.size() - 12);
         return r;
     }
@@ -152,11 +221,23 @@ namespace SongSearch
     }
 
     // ---- NJAMP: /search/<title> = [ { song, artist, path }, ... ] ----
+    inline String withoutThe (const String & title)
+    {
+        const String t = title.trim();
+        for (auto art : { "the ", "a ", "an " })
+            if (t.startsWithIgnoreCase(art)) return t.substring((int) strlen(art)).trim();
+        return t;
+    }
     inline Result searchNjamp (const String & title)
     {
         Result r;
-        const String text = fetchText("https://njamp.us/search/" + URL::addEscapeChars(title.trim(), false));
-        const var v = JSON::parse(text);
+        String text = fetchText("https://njamp.us/search/" + URL::addEscapeChars(title.trim(), false));
+        var v = JSON::parse(text);
+        // nothing found: try again without "The" at the start
+        if ((!v.isArray() || v.getArray()->isEmpty()) && withoutThe(title) != title.trim()) {
+            text = fetchText("https://njamp.us/search/" + URL::addEscapeChars(withoutThe(title), false));
+            v = JSON::parse(text);
+        }
         if (!v.isArray()) { r.failed = text.isEmpty(); return r; }
         Array<Match> all;
         for (auto & s : *v.getArray()) {
@@ -179,7 +260,15 @@ namespace SongSearch
     {
         return s.replace("&quot;", "\"").replace("&#039;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
     }
+    inline Result searchUltimateGuitarOnce (const String & title);
     inline Result searchUltimateGuitar (const String & title)
+    {
+        Result r = searchUltimateGuitarOnce(title);
+        // nothing found: try again without "The" at the start
+        if (r.matches.isEmpty() && !r.failed && withoutThe(title) != title.trim()) r = searchUltimateGuitarOnce(withoutThe(title));
+        return r;
+    }
+    inline Result searchUltimateGuitarOnce (const String & title)
     {
         Result r;
         const String page = fetchText(URL("https://www.ultimate-guitar.com/search.php").withParameter("search_type", "title")
@@ -207,13 +296,29 @@ namespace SongSearch
             if (b.votes < 0) order.add(key);
             if (votes > b.votes) { b.votes = votes; b.m = { song + " - " + artist, url }; b.song = song; }
         }
-        const String q = simplify(title);
+        const String q = norm(title);
         Array<Best> exact, other;
-        for (auto & k : order) (simplify(best[k].song) == q ? exact : other).add(best[k]);
+        for (auto & k : order) (norm(best[k].song) == q ? exact : other).add(best[k]);
         auto byVotes = [] (Array<Best> & a) {
             std::stable_sort(a.begin(), a.end(), [] (const Best & x, const Best & y) { return x.votes > y.votes; });
         };
         byVotes(exact); byVotes(other);
+        // no song with that exact name: the closest name (a typo, "the" left out or added), if close enough
+        if (exact.isEmpty() && !other.isEmpty()) {
+            int bestIdx = -1; float bestScore = 0.0f;
+            for (int i = 0; i < other.size(); ++i) {
+                const float sc = likeness(q, norm(other.getReference(i).song));
+                if (sc > bestScore + 0.001f) { bestScore = sc; bestIdx = i; }
+            }
+            if (bestIdx >= 0 && bestScore >= closeEnough) {
+                // that song's most-voted version (other artists' versions with the same name stay as choices)
+                const String closeName = norm(other.getReference(bestIdx).song);
+                for (int i = 0; i < other.size();)
+                    if (norm(other.getReference(i).song) == closeName) { exact.add(other.getReference(i)); other.remove(i); }
+                    else ++i;
+                r.closest = true;
+            }
+        }
         for (auto & b : exact) r.matches.add(b.m);
         for (auto & b : other) r.matches.add(b.m);
         r.exact = exact.size();

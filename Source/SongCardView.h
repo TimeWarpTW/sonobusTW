@@ -551,7 +551,7 @@ private:
         searching = false;
         callButton.setEnabled(true);
         std::cout << "SONGSEARCH \"" << c.title << "\" in " << SongSearch::listName(list) << ": " << r.matches.size() << " found, "
-                  << r.exact << " exact" << (r.failed ? ", couldn't reach it" : "") << std::endl;
+                  << r.exact << " exact" << (r.closest ? " (the closest name)" : "") << (r.failed ? ", couldn't reach it" : "") << std::endl;
         for (auto & m : r.matches) std::cout << "SONGSEARCH   " << m.title << "  " << m.url << std::endl;
         if (r.matches.isEmpty()) {
             pendingNoChart = c.title + "|" + String(list);
