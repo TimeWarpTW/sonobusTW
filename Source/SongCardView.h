@@ -184,6 +184,7 @@ inline const std::vector<std::pair<String, String>> & songSites()
     static const std::vector<std::pair<String, String>> sites {
         { "Sonobus Lounge Songs", "https://ricksepulveda.com/sonobus/Frankie/loungesongs.html" },
         { "305Keepers",           "https://305keepers.com/" },
+        { "NJAMP",                "https://njamp.us/" },   // TW139: opens in your web browser
     };
     return sites;
 }
