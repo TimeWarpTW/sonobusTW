@@ -68,7 +68,7 @@ public:
         card = c;
         setTooltip(c.isEmpty() ? TRANS("Click to call a song") : TRANS("Click to call the next song"));
         // a link: open it; jazz: the Real Book page; otherwise search Ultimate Guitar for the title
-        linkButton.setButtonText(c.link.isNotEmpty() || c.jazz ? TRANS("Open chords") : TRANS("Find chords"));
+        linkButton.setButtonText(c.link.isNotEmpty() || c.jazz ? TRANS("Open Chart") : TRANS("Find chords"));
         linkButton.setTooltip(c.link.isNotEmpty() ? c.link
                               : c.jazz ? TRANS("The Real Book chart (realbook.site) in your key")
                               : TRANS("Search Ultimate Guitar for \"") + c.title + "\"");
