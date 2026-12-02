@@ -191,6 +191,11 @@ public:
     void twTestShowSettings(bool show = true) { showSettings(show); }   // test copies (--test-theme-screens)
     void twTestShowLeader() { showLeaderPanel(); }
     void twTestShowSongPanel() { showSongPanel(); }
+    // test copies (TW154): press Charts / is the Call a song box open / the song card
+    void twTestPressCharts();
+    bool twTestCallBoxOpen();
+    bool twTestCardShown() const;
+    void twTestCloseCard();
     class PeersContainerView * twTestPeers() { return mPeerContainer.get(); }
     std::function<void()> songCalledHere();
     int copyPeopleFromSettingsFile (const File & file);   // TW147: per-person settings from regular SonoBus   // after you call a song: your chat line + the card

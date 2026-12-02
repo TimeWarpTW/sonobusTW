@@ -31,10 +31,16 @@ class SongBanner : public Component, public SettableTooltipClient
 {
 public:
     std::function<void()> onClick;
+    std::function<void()> onClose;   // TW154: the x - hides the card (it shows again when a song is called)
     SonobusAudioProcessor * proc = nullptr;
 
     SongBanner()
     {
+        closeButton.setButtonText(String(CharPointer_UTF8("\xc3\x97")));   // x
+        closeButton.setTooltip(TRANS("Hide the song card (it shows again when someone calls a song)"));
+        closeButton.onClick = [this] { if (onClose) onClose(); };
+        addAndMakeVisible(closeButton);
+
         linkButton.setColour(TextButton::buttonColourId, Colour(0xffe8a33d));
         linkButton.setColour(TextButton::textColourOffId, Colours::black);
         linkButton.onClick = [this] { openChart(); };
@@ -91,6 +97,8 @@ public:
     void resized() override
     {
         auto r = getLocalBounds().reduced(8, 7);
+        closeButton.setBounds(r.removeFromRight(24));
+        r.removeFromRight(6);
         callButton.setBounds(r.removeFromRight(84));
         r.removeFromRight(6);
         linkButton.setBounds(r.removeFromRight(104));
@@ -110,7 +118,7 @@ public:
         g.drawRoundedRectangle(r, 6.0f, 1.5f);
 
         auto area = getLocalBounds().reduced(12, 2);
-        area.removeFromRight(callButton.getWidth() + 6);
+        area.removeFromRight(callButton.getWidth() + 6 + closeButton.getWidth() + 6);
         if (linkButton.isVisible()) area.removeFromRight(linkButton.getWidth() + 8);
         if (keyButtons[0]->isVisible()) area.removeFromRight(4 * 38 + 22 + 6);
 
@@ -149,7 +157,7 @@ public:
 
 private:
     SonobusAudioProcessor::SongCard card;
-    TextButton linkButton, callButton;
+    TextButton linkButton, callButton, closeButton;
     OwnedArray<TextButton> keyButtons;
 };
 

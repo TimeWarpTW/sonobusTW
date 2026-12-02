@@ -221,6 +221,7 @@ public:
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
     StringArray testSongSearch;       // --test-song-search "list:title;list:title;...": looks each up like the Song window (list 0-4), then calls it (picks the first if several)
     String testCopyPeople;            // --test-copy-people <settings file>: Copy setup's per-person part, then reports a few people
+    bool testCharts = false;          // --test-charts: presses Charts, reports the song card as songs get called, then presses its x
     bool testSendPopup = false;       // --test-send-popup: opens the first person's Send options, reports if it stays open
     bool testKeepers = false;         // --test-keepers: opens the 305Keepers window, previews a song, then presses SHARE (its sharing to 305Keepers blocked)
     bool testLounge = false;          // --test-lounge: opens the Lounge Songs window and clicks a chart (with --test-lounge-any: any room is the Lounge)
@@ -668,6 +669,7 @@ public:
             if (arglist.containsOption("--test-lounge")) testLounge = true;
             if (arglist.containsOption("--test-keepers")) testKeepers = true;
             if (arglist.containsOption("--test-send-popup")) testSendPopup = true;
+            if (arglist.containsOption("--test-charts")) testCharts = true;
             if (arglist.containsOption("--test-copy-people")) testCopyPeople = arglist[arglist.indexOfOption("--test-copy-people") + 1].text;
             if (arglist.containsOption("--test-song-search")) {
                 const int idx = arglist.indexOfOption("--test-song-search");
@@ -1018,6 +1020,27 @@ public:
                                 std::cout << "PEOPLE copied: " << ed->copyPeopleFromSettingsFile(f) << std::endl;
                                 for (auto & n : who) std::cout << "PEOPLE after  " << n << ": " << proc->twPeerCacheSummary(n) << std::endl;
                             });
+                        }
+                        if (testCharts) {
+                            auto * proc = sonoproc;
+                            Timer::callAfterDelay(5000, [proc] {
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) {
+                                    std::cout << "CHARTS card at start: " << (ed->twTestCardShown() ? "shown" : "hidden") << std::endl;
+                                    ed->twTestPressCharts();
+                                }
+                            });
+                            Timer::callAfterDelay(5120, [proc] {
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
+                                    std::cout << "CHARTS pressed: Call a song box " << (ed->twTestCallBoxOpen() ? "opened" : "did NOT open") << std::endl;
+                            });
+                            for (int t : { 20, 30, 42 })
+                                Timer::callAfterDelay(t * 1000, [proc, t] {
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) {
+                                        const auto c = proc->getNowPlaying();
+                                        std::cout << "CHARTS at " << t << " s: card " << (ed->twTestCardShown() ? "shown" : "hidden") << ", song \"" << c.title << "\"" << std::endl;
+                                        if (t == 30) { ed->twTestCloseCard(); std::cout << "CHARTS pressed the card's x: card " << (ed->twTestCardShown() ? "shown" : "hidden") << std::endl; }
+                                    }
+                                });
                         }
                         if (testSendPopup) {
                             auto * proc = sonoproc;

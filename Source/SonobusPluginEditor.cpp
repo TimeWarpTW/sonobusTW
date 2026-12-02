@@ -921,20 +921,23 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     processor.setSongCardShown(false);
 
     mSongButton = std::make_unique<TextButton>("song");
-    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Chart"));
+    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Charts"));
     mSongButton->setTitle(TRANS("Now Playing"));
     mSongButton->setLookAndFeel(&smallLNF);
-    mSongButton->setTooltip(TRANS("Now Playing: show or hide the song card (the song being played, with its key / tempo and chords). Click the card to call a song - everyone in the room sees it."));
+    mSongButton->setTooltip(TRANS("Charts: call a song - look it up in a song list (Ultimate Guitar, Lounge Songs, 305Keepers...), everyone in the room sees it and its chart pops up for everyone."));
     mSongButton->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
     mSongButton->setColour(TextButton::textColourOnId, Colours::black);
-    mSongButton->onClick = [this]() {
-        processor.setSongCardShown(!processor.getSongCardShown());
-        mSongShownChange = -1;   // redo the card
-        updateSongBanner();
-    };
+    // TW154: Charts opens the Call a song box right away (the song card shows by itself when a
+    // song is called; its x hides it)
+    mSongButton->onClick = [this]() { showSongPanel(); };
     mSongBanner = std::make_unique<SongBanner>();
     mSongBanner->proc = &processor;
     mSongBanner->onClick = [this]() { showSongPanel(); };
+    mSongBanner->onClose = [this]() {
+        processor.setSongCardShown(false);
+        mSongShownChange = -1;   // redo the card
+        updateSongBanner();
+    };
 
     mJamulusMenuButton = std::make_unique<TextButton>(CharPointer_UTF8("\xe2\x96\xbe"));   // small down arrow
     mJamulusMenuButton->setTitle(TRANS("Jamulus Mode delay set by"));
@@ -3582,6 +3585,18 @@ void SonobusAudioProcessorEditor::toggleJamulusMode()
     showPopTip(summary, 9000, mJamulusButton.get(), 320);
 }
 
+void SonobusAudioProcessorEditor::twTestPressCharts() { mSongButton->triggerClick(); }
+bool SonobusAudioProcessorEditor::twTestCallBoxOpen()
+{
+    auto & desk = Desktop::getInstance();
+    for (int i = desk.getNumComponents(); --i >= 0;)
+        if (auto * cb = dynamic_cast<CallOutBox*>(desk.getComponent(i)))
+            for (auto * ch : cb->getChildren()) if (dynamic_cast<SongPanel*>(ch)) { cb->dismiss(); return true; }
+    return false;
+}
+bool SonobusAudioProcessorEditor::twTestCardShown() const { return mSongBanner && mSongBanner->isVisible(); }
+void SonobusAudioProcessorEditor::twTestCloseCard() { if (mSongBanner && mSongBanner->onClose) mSongBanner->onClose(); }
+
 std::function<void()> SonobusAudioProcessorEditor::songCalledHere()
 {
     Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
@@ -3605,11 +3620,19 @@ void SonobusAudioProcessorEditor::updateSongBanner()
 {
     if (!mSongBanner) return;
     const int ch = processor.getSongChangeCount();
-    const bool show = processor.getSongCardShown();
+    bool show = processor.getSongCardShown();
     if (ch == mSongShownChange && show == mSongBannerShown) return;
     const auto c = processor.getNowPlaying();
-    // a new song called while the card is hidden: a dot on the Song button
-    if (ch != mSongShownChange && mSongShownChange >= 0 && !show && !c.isEmpty()) mSongUnseen = true;
+    // TW154: a song called (by anyone) shows the card; no song (cleared, left the room) hides it
+    if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty() && !show) {
+        processor.setSongCardShown(true);
+        show = true;
+        std::cout << "CHART card shown: \"" << c.title << "\" called by " << c.by << std::endl;
+    }
+    if (c.isEmpty() && show) {
+        processor.setSongCardShown(false);
+        show = false;
+    }
     // "Open charts automatically": a song someone else called opens its chart (once)
     // (a song called from the Lounge Songs window opens for everyone, TW136)
     if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty() && (processor.getSongAutoCharts() || c.openAll)
@@ -3621,8 +3644,8 @@ void SonobusAudioProcessorEditor::updateSongBanner()
     if (show || c.isEmpty()) mSongUnseen = false;
     mSongShownChange = ch;
     mSongBanner->setCard(c);
-    mSongButton->setToggleState(show, dontSendNotification);
-    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Chart") + (mSongUnseen ? String(CharPointer_UTF8(" \xe2\x97\x8f")) : String()));
+    mSongButton->setToggleState(false, dontSendNotification);   // TW154: a plain button now
+    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Charts") + (mSongUnseen ? String(CharPointer_UTF8(" \xe2\x97\x8f")) : String()));
     if (mSongUnseen) mSongButton->setColour(TextButton::textColourOffId, Colour(0xffe8a33d));
     else mSongButton->removeColour(TextButton::textColourOffId);
     if (show != mSongBannerShown) {
