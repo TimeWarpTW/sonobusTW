@@ -31,13 +31,13 @@ namespace TwTheme
             { "lounge",       "Green",         0xff0b4a3c, 0xff0a3a30, 0xff16614e, 0xfff3efdc, 0xffc9a44c, 0xff3fbe8e, 0xff1d7a62, 0xffe8cd7a },
             { "ocean",        "Ocean",         0xff0a4f80, 0xff07405f, 0xff1a6a95, 0xffe6f7ff, 0xff3ab7d9, 0xff2fd0c0, 0xff1f7aa8, 0xff7fe9ff },
             { "stoner",       "Shamrock",      0xff1f5a28, 0xff123a18, 0xff2f6a35, 0xffeefbdc, 0xff6bdc4a, 0xffc58cff, 0xff3d7f44, 0xffb8f55a },
-            { "christmas",    "Christmas",     0xfffff8f0, 0xffeef5ee, 0xffffffff, 0xff1a1a1a, 0xffd6001c, 0xff1f9d4c, 0xffe6eee6, 0xffc8102e, true },
+            { "christmas",    "Christmas Mint", 0xfffff8f0, 0xffeef5ee, 0xffffffff, 0xff1a1a1a, 0xffd6001c, 0xff1f9d4c, 0xffe6eee6, 0xffc8102e, true },
             { "newyear",      "New Year",      0xff1a1d4a, 0xff10123a, 0xff2a2e60, 0xfffdf6e3, 0xffd4a13a, 0xffffd76a, 0xff3a3e70, 0xffffd76a },
             { "american",     "GTI",           0xff060606, 0xff000000, 0xff121212, 0xffffffff, 0xffb31b34, 0xff5d9bff, 0xff3a5a9a, 0xffffffff },
-            { "canadian",     "White Christmas", 0xfffff5f5, 0xfff5e8e8, 0xffffffff, 0xff1a1a1a, 0xffc8102e, 0xff8f0a20, 0xfff0dede, 0xffc8102e, true },
+            { "canadian",     "Pink Poodle",   0xfffff5f5, 0xfff5e8e8, 0xffffffff, 0xff1a1a1a, 0xffc8102e, 0xff8f0a20, 0xfff0dede, 0xffc8102e, true },
             { "french",       "French",        0xfff2f4ff, 0xfffff2f2, 0xffffffff, 0xff14183a, 0xff002395, 0xffed2939, 0xffe2e6f5, 0xff002395, true },
             { "football",     "Spring Green",  0xff2e8a3c, 0xff1f6b2a, 0xff2f7d3a, 0xffffffff, 0xffffb000, 0xffffe27a, 0xff7a4a25, 0xffffb000 },
-            { "hippie",       "Hippie",        0xff8a5ac0, 0xff4a2a7a, 0xff5a3a8a, 0xfffff6dc, 0xfff58231, 0xff5fc25a, 0xff6a4a9a, 0xffffd53d },
+            { "grey",         "Grey",          0xff4c4f55, 0xff383b40, 0xff575a61, 0xfff2f2f2, 0xffc4c8cf, 0xff8fa3b8, 0xff676b73, 0xffe6e6e6 },   // TW153 (Hippie removed)
             { "newyork",      "Evening",       0xff2a3040, 0xff151a28, 0xff323a4e, 0xfff5f7ff, 0xffffcc00, 0xffffd54a, 0xff454d63, 0xffffcc00 },
             { "halloween",    "Autumn",        0xff4a2205, 0xff2a1203, 0xff5a2a08, 0xffffeedd, 0xffff7a00, 0xffffa630, 0xff7a3a0c, 0xffff8a1a },
             { "bassplayer",   "Earth",         0xff4a3422, 0xff2a1d14, 0xff5a4430, 0xfff7ead3, 0xfff2b441, 0xff6fbf4a, 0xff6a4a2a, 0xfff2b441 },
@@ -46,7 +46,7 @@ namespace TwTheme
         };
         return list;
     }
-    inline int count() { return 16; }   // TW152: Neon, Funky and Party taken out (a saved one of those opens as Classic)
+    inline int count() { return 16; }   // TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
 
     inline int & currentIndex() { static int idx = 0; return idx; }
     inline const Theme & current() { return themes()[jlimit(0, count() - 1, currentIndex())]; }
