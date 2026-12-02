@@ -226,30 +226,20 @@ public:
         notesEdit.setInputRestrictions(200);
         setupEditor(linkEdit, TRANS("Link to chart or chart list (Optional)"));
         linkEdit.setInputRestrictions(300);
-        findButton.onClick = [this] {
-            const String t = titleEdit.getText().trim();
-            const int list = selectedList();
-            // TW146: a title typed - look it up in the list and show that song's chart (just to you)
-            if (t.isNotEmpty() && (list == SongSearch::loungeSongs || list == SongSearch::keepers305 || list == SongSearch::njamp)) {
-                findOnly(list, t);
-                return;
-            }
-            // no title: the list's own page (Lounge Songs and 305Keepers in their SonobusTW window)
-            if (list == SongSearch::loungeSongs) { LoungeSongs::open(proc, onCalled, LoungeSongs::lounge); close(); return; }
-            if (list == SongSearch::keepers305) { LoungeSongs::open(proc, onCalled, LoungeSongs::keepers); close(); return; }
-            if (list == SongSearch::njamp) { LoungeSongs::openInBrowser("https://njamp.us/"); return; }
-            if (t.isEmpty()) { titleEdit.grabKeyboardFocus(); return; }
-            if (list == SongSearch::realBook)
-                RealBook::resolve(t, proc.getSongJazzKey(), [] (const String & url) { LoungeSongs::openInBrowser(url); });
-            else LoungeSongs::openInBrowser(songSearchUrl(t).toString(true));
-        };
+        // TW156: Find is the main button. With "Show everyone" ticked it calls the song for everyone
+        // (and its chart pops up for everyone); unticked it only shows you the chart.
+        findButton.onClick = [this] { go(); };
+        findButton.setColour(TextButton::buttonColourId, Colour(0xffe8a33d));
+        findButton.setColour(TextButton::textColourOffId, Colours::black);
+        sitesArrow.setColour(TextButton::buttonColourId, Colour(0xffe8a33d));
+        sitesArrow.setColour(TextButton::textColourOffId, Colours::black);
         addAndMakeVisible(findButton);
         findButton.setConnectedEdges(Button::ConnectedOnRight);
         sitesArrow.setConnectedEdges(Button::ConnectedOnLeft);
         sitesArrow.onClick = [this] { showSitesMenu(); };
         addAndMakeVisible(sitesArrow);
 
-        // TW140: "Search in" - the song list a title is looked up in when you press Show everyone.
+        // TW140: "Search in" - the song list a title is looked up in when you press Find.
         // It stays on your choice while SonobusTW is open (Ultimate Guitar each time it starts).
         // Real Book (jazz): charts from realbook.site, everyone opens it in their own key.
         listLabel.setText(TRANS("Search in:"), dontSendNotification);
@@ -266,7 +256,7 @@ public:
             // a list that can't be used here right now: Ultimate Guitar for now (your choice is kept)
             listChoice.setSelectedId((listAllowed(remembered) ? remembered : 0) + 1, dontSendNotification);
         }
-        listChoice.setTooltip(TRANS("Where the song title is looked up when you press Show everyone. Its chart pops up for everyone. Stays on your choice until you change it (Ultimate Guitar each time SonobusTW starts)."));
+        listChoice.setTooltip(TRANS("Where the song title is looked up when you press Find. Stays on your choice until you change it (Ultimate Guitar each time SonobusTW starts)."));
         listChoice.onChange = [this] { proc.setSongSearchList(selectedList()); pendingNoChart.clear(); setStatus({}); updateJazzControls(); };
         addAndMakeVisible(listChoice);
         for (int k = 0; k < 4; ++k) {
@@ -297,14 +287,13 @@ public:
             titleEdit.selectAll();
         }
 
-        callButton.setButtonText(TRANS("Show everyone"));
-        callButton.setColour(TextButton::buttonColourId, Colour(0xffe8a33d));
-        callButton.setColour(TextButton::textColourOffId, Colours::black);
-        callButton.onClick = [this] { callNow(); };
-        addAndMakeVisible(callButton);
+        showEveryone.setButtonText(TRANS("Show everyone"));
+        showEveryone.setTooltip(TRANS("Ticked: Find calls the song for everyone in the room (they see it, and its chart pops up for them). Unticked: Find only shows you the chart."));
+        showEveryone.setToggleState(true, dontSendNotification);
+        addAndMakeVisible(showEveryone);
 
-        clearButton.setButtonText(TRANS("Clear card"));
-        clearButton.setTooltip(TRANS("Take the card away for everyone (e.g. at the end of the jam)."));
+        clearButton.setButtonText(TRANS("Clear Chart"));
+        clearButton.setTooltip(TRANS("Take the song card away for everyone (e.g. at the end of the jam)."));
         clearButton.onClick = [this] {
             proc.callSong(SonobusAudioProcessor::SongCard());
             if (onCalled) onCalled();
@@ -351,14 +340,6 @@ public:
         notesEdit.setBounds(row);
         r.removeFromTop(6);
         {
-            auto lrow = r.removeFromTop(28);
-            sitesArrow.setBounds(lrow.removeFromRight(26));
-            findButton.setBounds(lrow.removeFromRight(160));
-            lrow.removeFromRight(6);
-            linkEdit.setBounds(lrow);
-        }
-        r.removeFromTop(4);
-        {
             auto jrow = r.removeFromTop(28);
             listLabel.setBounds(jrow.removeFromLeft(66));
             listChoice.setBounds(jrow.removeFromLeft(170).reduced(0, 2));
@@ -370,15 +351,23 @@ public:
         }
         r.removeFromTop(8);
         auto buttons = r.removeFromTop(36);
-        callButton.setBounds(buttons.removeFromLeft(170));
+        {
+            auto f = buttons.removeFromLeft(196);
+            sitesArrow.setBounds(f.removeFromRight(26));
+            findButton.setBounds(f);
+        }
         buttons.removeFromLeft(8);
-        clearButton.setBounds(buttons.removeFromLeft(110).reduced(0, 3));
-        buttons.removeFromLeft(8);
-        autoToggle.setBounds(buttons);
+        showEveryone.setBounds(buttons.removeFromLeft(130));
+        buttons.removeFromLeft(4);
+        clearButton.setBounds(buttons.removeFromRight(104).reduced(0, 3));
         r.removeFromTop(10);
+        // the bottom: the link box (TW156), then Open charts automatically and the song log
         auto bottom = r.removeFromBottom(28);
+        autoToggle.setBounds(bottom.removeFromLeft(220));
         logButton.setBounds(bottom.removeFromRight(130));
-        r.removeFromBottom(4);
+        r.removeFromBottom(6);
+        linkEdit.setBounds(r.removeFromBottom(28));
+        r.removeFromBottom(8);
         recentLabel.setBounds(r.removeFromTop(18));
         recentList.setBounds(r.reduced(0, 2));
     }
@@ -430,7 +419,27 @@ private:
         addAndMakeVisible(e);
     }
 
-    void textEditorReturnKeyPressed (TextEditor &) override { callNow(); }
+    void textEditorReturnKeyPressed (TextEditor &) override { go(); }
+
+    // TW156: the Find button (and Enter): call it for everyone, or show it just to you
+    void go()
+    {
+        const String t = titleEdit.getText().trim();
+        const int list = selectedList();
+        const bool link = linkEdit.getText().trim().isNotEmpty() && !(prefillLink.isNotEmpty() && linkEdit.getText().trim() == prefillLink && t != prefillTitle.trim());
+        if (t.isEmpty() && !link) {
+            // nothing typed: the list's own page (Lounge Songs and 305Keepers in their SonobusTW window)
+            if (list == SongSearch::loungeSongs) { LoungeSongs::open(proc, onCalled, LoungeSongs::lounge); close(); return; }
+            if (list == SongSearch::keepers305) { LoungeSongs::open(proc, onCalled, LoungeSongs::keepers); close(); return; }
+            if (list == SongSearch::njamp) { LoungeSongs::openInBrowser("https://njamp.us/"); return; }
+            titleEdit.grabKeyboardFocus();
+            return;
+        }
+        if (showEveryone.getToggleState()) { callNow(); return; }
+        // just you: a pasted link opens; a title is looked up and its chart shown to you
+        if (link) { LoungeSongs::openInBrowser(SonobusAudioProcessor::SongCard::cleanLink(linkEdit.getText().trim())); return; }
+        findOnly(list, t);
+    }
     void textEditorTextChanged (TextEditor & e) override
     {
         // a different song typed over the one showing: its link isn't this song's (TW140)
@@ -487,9 +496,8 @@ private:
         findButton.setButtonText(list == SongSearch::realBook ? TRANS("Find on Real Book")
                                  : list == SongSearch::ultimateGuitar ? TRANS("Find on Ultimate Guitar")
                                  : TRANS("Find on ") + (list == SongSearch::loungeSongs ? String("Lounge Songs") : SongSearch::listName(list)));
-        findButton.setTooltip(jazz ? TRANS("Opens the song's Real Book chart (in your key) in your web browser.")
-                              : list == SongSearch::ultimateGuitar ? TRANS("Searches Ultimate Guitar for the song title in your web browser. Copy the chart's link from there and paste it in the link box.")
-                              : TRANS("Finds the song title in this list and shows its chart (just to you). With no title, opens the list's own page."));
+        findButton.setTooltip(TRANS("Looks the song up in ") + SongSearch::listName(list)
+                              + TRANS(". With Show everyone ticked, it's called for everyone and its chart pops up for everyone; unticked, only you see the chart. With nothing typed, opens the list itself."));
     }
 
     void pickRecent (int row)
@@ -551,7 +559,7 @@ private:
             return;
         }
         searching = true;
-        callButton.setEnabled(false);
+        findButton.setEnabled(false);
         setStatus(TRANS("Looking up \"") + c.title + TRANS("\" in ") + SongSearch::listName(list) + "...");
         SafePointer<SongPanel> safeThis(this);
         SongSearch::find(list, c.title, [safeThis, list, c] (const SongSearch::Result & r) {
@@ -563,7 +571,7 @@ private:
     void searchDone (int list, SonobusAudioProcessor::SongCard c, const SongSearch::Result & r)
     {
         searching = false;
-        callButton.setEnabled(true);
+        findButton.setEnabled(true);
         std::cout << "SONGSEARCH \"" << c.title << "\" in " << SongSearch::listName(list) << ": " << r.matches.size() << " found, "
                   << r.exact << " exact" << (r.closest ? " (the closest name)" : "") << (r.failed ? ", couldn't reach it" : "") << std::endl;
         for (auto & m : r.matches) std::cout << "SONGSEARCH   " << m.title << "  " << m.url << std::endl;
@@ -575,7 +583,7 @@ private:
         if (r.matches.isEmpty()) {
             pendingNoChart = c.title + "|" + String(list);
             setStatus((r.failed ? TRANS("Couldn't reach ") + SongSearch::listName(list) : TRANS("Not found in ") + SongSearch::listName(list))
-                      + TRANS(". Pick another list, or press Show everyone again to call it without a chart."));
+                      + TRANS(". Pick another list, or press Find again to call it without a chart."));
             return;
         }
         if (r.clear()) { pickMatch(list, c, r.matches.getReference(0)); return; }
@@ -603,7 +611,7 @@ private:
         std::cout << std::endl;
         if (!isShowing()) return;   // (test copies: a Song window that isn't on screen)
         SafePointer<SongPanel> safeThis(this);
-        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&callButton).withMinimumWidth(260),
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&findButton).withMinimumWidth(260),
                         [safeThis] (int picked) {
                             if (safeThis && picked > 0) safeThis->twTestPickMatch(picked - 1);
                         });
@@ -620,7 +628,7 @@ private:
             linkEdit.setText(m.url, false);   // so Show everyone calls this one
             titleEdit.setText(m.title, false);
             showingMatches = false;
-            setStatus(TRANS("Showing \"") + m.title + TRANS("\" - press Show everyone to call it."));
+            setStatus(TRANS("Showing \"") + m.title + TRANS("\" - tick Show everyone and press Find to call it."));
             recentList.updateContent();
             return;
         }
@@ -670,11 +678,12 @@ public:
     {
         listChoice.setSelectedId(list + 1, sendNotification);
         titleEdit.setText(title, true);   // as if typed
-        callNow();
+        findButton.triggerClick();         // TW156: the Find button, Show everyone as it is (ticked at first)
     }
     void twTestPickMatch (int row) { if (showingMatches && isPositiveAndBelow(row, matches.size())) pickMatch(matchList, matchCard, matches.getReference(row)); }
     void twTestFind (int list, const String & title)
     {
+        showEveryone.setToggleState(false, dontSendNotification);   // just you
         listChoice.setSelectedId(list + 1, sendNotification);
         titleEdit.setText(title, true);
         findButton.triggerClick();
@@ -731,7 +740,8 @@ private:
     Label title, help, recentLabel;
     TextEditor titleEdit, keyEdit, tempoEdit, notesEdit, linkEdit;
     ListBox recentList;
-    TextButton callButton, clearButton, logButton, findButton;
+    TextButton clearButton, logButton, findButton;
+    ToggleButton showEveryone;   // TW156: Find calls it for everyone (ticked, the default) or shows just you
     SongSitesArrow sitesArrow;
     ToggleButton autoToggle;
     Label listLabel;
