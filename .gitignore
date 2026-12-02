@@ -8,3 +8,6 @@ mobile/Builds
 # SonobusTW Windows build output
 build-win/
 dist-win/
+
+# SonobusTW: installers made by sonobustw/package.sh
+dist/

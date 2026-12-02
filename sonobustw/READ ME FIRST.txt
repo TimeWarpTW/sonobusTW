@@ -1,0 +1,504 @@
+SonobusTW - custom build
+========================
+
+SonobusTW is a modified SonoBus (based on 1.7.2) with:
+- a per-person "Send Delay" setting (0-200 ms) in each person's
+  Send options popup;
+- an "Open Sessions" panel (people icon, top right) that lists the
+  public groups that are open - while you stay in your own session,
+  or even when you're not in one yet. Double-click one to join it
+  (you'll be asked first).
+  Private groups can't be listed; that's how the SonoBus server works.
+- "Who's here?": select a room in the Open Sessions panel and press
+  Who's here? to see who is in it. SonobusTW briefly joins that room
+  (no audio) and leaves about a second later, so people there will see
+  your "Name shown in other rooms" join and leave. You can set that name
+  at the top of the panel (by default: your name + "(from another
+  session)"). One check at a time,
+  and the same room can be checked again after 30 seconds.
+  Each person is listed with an estimated total round trip ("≈ 52 ms":
+  what SonoBus would show if you joined - network ping plus both sides'
+  audio and jitter buffers) and their plain ping. The list scrolls for
+  big rooms.
+- Room limit (Connect screen: the "Size of Room" box next to the group name
+  on PRIVATE GROUP, and next to Create Group on PUBLIC GROUPS): a limit
+  of 1-15 players for a room you create (TW115). The SonoBus server itself has
+  no room size limit, so this is a "soft" limit kept by SonobusTW:
+  - It's used when you're the first one in the room (nobody else there
+    3 seconds after you join). Other SonobusTW users in the room follow
+    it automatically.
+  - It's off ("No limit") unless you pick one. It works only when
+    everyone in the room uses SonobusTW (an orange note under the box
+    says so).
+  - Everyone is put in order of when they joined. The first N are
+    connected. Anyone after that waits in line (in order of arrival),
+    with no audio either way with SonobusTW users. Their name shows
+    "waiting #1", "waiting #2"... (#1 is next), and their own SonobusTW
+    tells them: "This room is full (limit N people). You're welcome to
+    stay: your sound is turned off for now to keep the room's sound
+    steady and the delay low. You're #2 in line, in order of arrival,
+    and you'll be connected automatically when a space opens." It tells
+    them again as they move up ("You're next in line.").
+  - When someone leaves, the next person in line is connected
+    automatically ("A space opened - you're connected now.").
+  - If someone joins on regular SonoBus (or a SonobusTW older than
+    TW107), the limit is turned off for good in that room: everyone
+    waiting is connected, and everyone gets a message that the room's
+    limit was turned off because that person joined on regular SonoBus,
+    which doesn't support room limits. It stays a normal room until
+    everyone has left (a new room with that name starts without it,
+    unless its creator picks a limit again).
+  - The Connect screen shows a room's count against its limit, e.g.
+    "3/6" or "6/6 + 2 waiting", once the room has been checked (Who? /
+    Check all rooms / the automatic check). Regular SonoBus users don't
+    see any of this - the limit isn't in the room's name.
+  - A waiting person may hear a second or two of audio before they're
+    held. To really control who comes in, use a PRIVATE GROUP with a
+    password (the limit works on top of that).
+- Who's here? on the Connect screen (Public Groups tab): the rooms are
+  on the left, the people on the right. Drag the bar between them to give
+  either side more room (double-click it: back to half and half). Each room has a small "Who?"
+  button - it checks just that room (clicking anywhere else on the room
+  still joins it). "Check all rooms" checks every public room once, one
+  after another ("Checking 4 of 15..."), and lists everyone under each
+  room's name; it can be pressed again after 3 minutes. Each room is
+  visited at most once every 30 seconds (TW125) - pressing "Who?" again
+  sooner just shows the last result (sending a message isn't limited).
+  Automatic check (tick box "Check all rooms automatically", off unless
+  you tick it): when
+  you open PUBLIC GROUPS. With "...also when SonobusTW opens" (on) it
+  starts earlier: a few seconds after SonobusTW opens, it quietly
+  connects to the server and
+  checks every room that has people in it (not empty rooms, not your
+  own), one after another, then disconnects again. When you open
+  Connect, it opens on PUBLIC GROUPS and the names are already there,
+  under each room's name, with how old the list is ("just now", "3 min
+  ago"). Lists older than 3 minutes are checked again when you open
+  the tab. It's skipped when SonobusTW starts by joining a room (a link or a
+  room name at start), and it stops when you join a room. Untick the box
+  to only check when you press "Who?" or "Check all rooms". It uses your
+  "Name shown in other rooms" (the box above the people list; it can be
+  anything), and people in each room briefly see that name join and
+  leave. Your Displayed Name is the first, larger box at the top left.
+  A visit is light: about 1-3 seconds, no audio. Players in that room
+  running SonobusTW TW97 or newer recognise the visitor and send it no
+  audio at all; regular SonoBus may send it audio for those seconds,
+  like for anyone who joins. It doesn't change anyone's delay, and a
+  visitor never takes a place in a room with a size limit.
+  Hidden on SonobusTW (TW99 or newer): the visitor - from a room check
+  or a message from another room - isn't shown in the list of people
+  (at most a short flicker as it arrives), gets no "joined group" /
+  "left group" chat lines, and isn't listed in FLW Leader. People on
+  regular SonoBus still briefly see its name ("Name shown in other
+  rooms" - pick something like "SonobusTW check" if you like).
+  To message someone there while you're not in a session: select them
+  and press "Message..." (or double-click them). It's delivered as a
+  private chat message with your name at the end; they can't reply
+  unless you're in the same room.
+  Knowing it arrived (messages to another room, from the Connect screen
+  or the Open Sessions panel):
+  - the status line turns green "Delivered to Bob" (or red "Couldn't
+    send: ..." with the reason) and stays until your next message;
+  - a pop-up in the middle of the window shows the same for 3 seconds;
+  - your chat keeps a record, e.g. 'To Bob (in "Jazz Jam") 9:41 PM:
+    Want to jam? - delivered'.
+  "Delivered" means it reached their app (it was answering), not that
+  they've read it. If they run SonobusTW TW92 or newer, their app also
+  answers automatically and it says "Received by Bob's SonobusTW".
+- Country and instruments: on the Connect screen, under your name, pick
+  your Country (shown as a flag and 2-letter code), your Instrument and,
+  if you play two, a "2nd" instrument (or "None"). Other SonobusTW users
+  then see your flag before your name and your instrument icon(s) right
+  after it - in their room and in their Who's here? list - and you see
+  theirs. It's also shown with your own name at the top.
+  Regular SonoBus users don't see these (nothing changes for them), and
+  SonobusTW versions before TW57 show only the first instrument.
+  Guessed flags: for anyone who didn't pick a country (including regular
+  SonoBus users), SonobusTW guesses one from their internet address and
+  shows it faded (hover over the name: "Flag guessed from their internet
+  address"). A picked country always wins. The guess is looked up on your
+  own computer in a table built into the app - no address is sent
+  anywhere. It can be wrong or missing (VPNs, some mobile networks, newer
+  IPv6 addresses). In the Country list, "None" lets others guess yours,
+  and "Hide my flag" shows no flag at all, not even a guess.
+  IP Geolocation by DB-IP.com (https://db-ip.com, CC BY 4.0).
+  Flags from flag-icons by Panayiotis Lipiridis
+  (https://github.com/lipis/flag-icons, MIT License).
+- Message someone in another room: after "Who's here?", click a
+  person and press Message... (or double-click them). Your "Name shown
+  in other rooms" briefly joins their room, delivers a private chat message to just
+  that person, and leaves. Your name and room are added at the end.
+  It works with regular SonoBus users too. They can't reply to you
+  unless you're in the same room. One message per room every 10 s.
+- Change your name while in a room: click your name at the top of
+  the main window. SonobusTW quickly leaves and rejoins the room under
+  the new name (audio drops out for a moment, and others see you leave
+  and come back). Names are unique on the whole server: if someone
+  else is using that name, " 2" is added.
+- Jamulus Mode (JAMULUS button, top toolbar, next to SOLO): makes the
+  delays work like playing through a Jamulus server. The button turns
+  green and shows when you hear yourself (e.g. "JAM 34ms"). It uses Send
+  Delay, the jitter buffers and Monitor Delay (also for the metronome and
+  file playback), and turns your Monitor on if it was off. It keeps
+  checking every couple of seconds (people joining or leaving) and turns
+  off when you disconnect. To turn it off, click it twice (the first
+  click shows "Click Again to turn OFF" for 3 seconds, so a stray click
+  does nothing): all your previous settings come back.
+  Show player latencies (TW122, in the menu next to the JAMULUS button):
+  a window listing everyone with their times in ms, updated every
+  second - them to you and you to them (the real connection), their time
+  to the server (when there is one; "e" = estimated), when you hear them
+  and they hear you now, and the Send Delay / extra buffer SonobusTW
+  added for each. You can leave it open while playing.
+  SonobusTW users in Jamulus Mode in the same room work together: they
+  all use the same choice (below). People without it (or with regular
+  SonoBus) are fitted in too.
+  The server (the default): like the person who starts a Jamulus server,
+  whoever joined the room first (of the people in Jamulus Mode) is the
+  "server" (hub). Everyone's delay depends on their connection to the
+  server: you hear someone after your trip to the server plus theirs,
+  and yourself after twice your trip. The server hears themselves almost
+  right away. Example: Jack is 25 ms from the server, Jill 50 ms: Jack
+  hears himself after 50 ms, Jill after 100 ms, Jack and Jill hear each
+  other after 75 ms, and the server hears them after 25 and 50 ms.
+  Choosing something else: while it's on, click the small arrow next to
+  the JAM button and VOTE for
+  - another person as the server ("... as the server"). This can also
+    be someone who isn't in Jamulus Mode, e.g. on regular SonoBus
+    (marked "(regular SonoBus)", TW112): they hear themselves right
+    away and hear each of you after your own connection to them, as
+    usual, and the SonobusTW people work it out around them - like a
+    real Jamulus server at their place. The voters need TW112 or later.
+  - a virtual server at the best spot in the middle: SonobusTW works
+    out an imaginary server placed where it's best for everyone - each
+    pair hears each other as soon as their real connection allows (no
+    added delay where possible), and each person hears themselves
+    according to how far they are from the middle (like a well-placed
+    Jamulus server). Example: you-Jack 25 ms, you-Jill 50 ms, Jack-Jill
+    60 ms: every pair hears each other at exactly those times; you hear
+    yourself after 15 ms, Jack after 35 ms, Jill after 85 ms. Or
+  - Everyone equal: everyone hears everyone (and themselves) after the
+    same delay - the slowest connection, a person's delay, or a number
+    ("Custom...", 1-500 ms).
+  A choice other than the default is used only while at least 2 people
+  in Jamulus Mode vote for exactly the same thing (most votes wins; if
+  tied, the most recent). The menu ticks your vote, shows who voted for
+  what and which choice is in use; to agree with someone, just pick the
+  same item. The button shows a * when a voted choice is in use. Picking
+  "Default" again withdraws your vote. With Everyone equal, if the delay
+  is lower than someone's connection, that person falls behind (the menu
+  shows who and by how much) - they hear themselves at their own delay
+  so they stay in time with what they hear.
+  Volunteering: you can take MORE delay so the others get LESS. With
+  Everyone equal anyone can; with a server only the server can (everyone
+  else is held in place by their own connection to the server). While
+  you're doing it, a red * shows on the JAM button; turning Jamulus Mode
+  off also stops it. Click the small arrow
+  and pick "Take extra delay so others have less...". Move the slider
+  (or press Max for the most that helps); the preview shows when you'd
+  hear yourself, when the others would hear each other, and when you and
+  they hear each other. Press "Use it". Example: with 40 ms, volunteering
+  10 ms makes everyone else hear each other (and themselves) at 20 ms,
+  you hear yourself at 60 ms, and you and they still hear each other at
+  40 ms. With a server: if the server takes 10 ms, everyone else hears
+  each other and themselves 20 ms sooner, and the server and they hear
+  each other as before. The others can't go below their own slowest
+  connection, so the slider stops where more delay wouldn't help anyone.
+  Pick "Stop volunteering" to go back.
+  It needs someone else in the room in Jamulus Mode (with SonobusTW):
+  people on regular SonoBus don't use the smaller delay, so on your own
+  it would only make you hear yourself later. It's greyed out then, and
+  if the others leave while you're volunteering, your extra delay pauses
+  until someone in Jamulus Mode is back.
+  Everyone in Jamulus Mode should use SonobusTW TW65 or newer (older
+  versions don't know about the server choice).
+  IMPORTANT: turn off your audio interface's direct monitoring while
+  it's on, or you'll hear yourself twice. Others don't need SonobusTW.
+- FLW Leader (TW123): players are grouped by their latency ("ms" = from
+  the time you play until that person hears you, without Send Delay)
+  compared with the leader's:
+  - "Estimate time to leader" slider (0-100%, or type a number): players
+    up to this % slower than the leader are estimated - SonobusTW works
+    out how long the leader's sound takes to reach them (SonobusTW users'
+    reports, or a guess from where they are) and sets Send Delay so they
+    hear you when they hear the leader; your listening buffer for them
+    is padded so you hear them the way the leader does.
+  - "Match" slider (0-100%): players up to this % slower are matched -
+    they hear you at the same moment the leader does. 100% = everyone.
+  - 0% = no slower than the leader (up to 100% of the leader's latency);
+    5% = up to 105%. Both start at 0%. The ms each slider covers is shown
+    next to it.
+  - "Count players who are": Slower than the leader only (faster players
+    always count), or Faster or slower (5% = 95% to 105%).
+  - "When a player fits both": Match (default) or Estimate.
+  - Anyone outside both is left alone (regular Send Delay). Each name
+    shows (est.), (matched) or "left alone"; Reset/Auto, Max cushion
+    (estimated players only), Guess for people without SonobusTW and Show
+    details work as before. Old ticks carry over (Match everyone -> Match
+    100%, Estimate time to leader -> Estimate 100%).
+  (The description below is the estimate method, TW109.)
+- FLW Leader (button next to JAMULUS): "stand right next to" a person
+  you pick. Click it, then click a name. Your monitor delay is set to
+  the round trip to that person (e.g. 50 ms there + 50 ms back = 100 ms),
+  so lining up with them makes you play ahead - and they and everyone
+  else hear you right when they hear the leader (SonobusTW adds Send
+  Delay toward each person, also for people who join later; re-checked
+  every 2 seconds). You hear the others the way the leader hears them,
+  just a bit later. To avoid hiccups, after the start a delay is only
+  changed when the timing has moved by 5 ms or more for about 6 seconds
+  (the usual small internet wobble is left alone).
+  Extra play-ahead (slider, default 20 ms): only if someone's route to
+  you is slower than going via the leader, SonobusTW adds a little more
+  monitor delay on top of the round trip - just what's needed, never more
+  than the slider. Normally it stays at 0. The pop-up shows when you hear
+  yourself (round trip + extra) and anyone not fully in time.
+  The "Stop following" button turns red-orange while you're following.
+  Name buttons: before you follow anyone, each shows your own numbers,
+  e.g. "Frankie - 49 ms to them, 49 ms back to you" (ms from the time you
+  play until they hear you / from the time they play until you hear
+  them). While following, the leader shows ms from the time the leader
+  plays until you hear it (e.g. "Frankie (leader) - 49 ms"), and everyone
+  else shows how much later (+) or sooner (-) they hear the leader than
+  you do, e.g. "Bob +33 ms (map)" = Bob hears Frankie 33 ms after you do.
+  "Show details" lists each person: ms from the time you play until
+  they hear you (and their listening buffer for you), ms from the time
+  the leader plays until they hear it, your Send Delay to them, and
+  whether they hear you with the leader (or how many ms after/before).
+  Your own tweaks: a Send Delay you change by hand while following
+  (Detailed View, the arrow under Send Quality) is kept on top of
+  SonobusTW's, shown as e.g. "35+5". "Clear my adjustments", Stop
+  following, or picking another leader removes them.
+  "Stop following" puts all your settings back. It can't be on together
+  with Jamulus Mode (turning one on turns the other off) and turns off
+  when you disconnect. It needs to know the leader's connection to each
+  person: ms from the time the leader plays until that person hears it.
+  That's measured when the leader or that person uses SonobusTW TW66 or
+  newer (if the leader does, that's enough for everyone).
+  Guess for people without SonobusTW (tick box, on by default): when
+  neither of them has SonobusTW, SonobusTW makes an educated guess of the
+  internet trip between them, then adds what every SonoBus shares (audio
+  settings, listening buffer):
+    (map)  their internet addresses put both on a rough map (US state or
+           country): about 4 ms + 1 ms for every N km between them. N is
+           worked out each time from your own connections: the distance
+           from San Jose to each person with a known location (500+ km
+           away) and your measured internet trip to them (half the ping);
+           130 if there's nobody to compare with. Show details says which
+           N is used and from whom.
+    (line) location unknown: everyone is assumed to be in a line east of
+           you (west coast), farther east the more ms away - so the trip
+           between them is about the difference of your trips to each of
+           them + 4 ms.
+  Either way it's kept within what your own connections allow (catches a
+  wrong location, e.g. a VPN). These people are marked "(guess)" in the
+  pop-up and (map) or (line) in Show details. A guess can be 5-15 ms off
+  (line speed and the route matter too) - if someone sounds off,
+  fine-tune their Send Delay by ear, or untick the box to leave them as
+  they were.
+- Monitor Delay (in each input's settings) now also shows when you
+  really hear yourself, e.g. "You hear yourself 71 ms after you play
+  (61 ms set here + about 10 ms from your audio interface and SonobusTW)".
+- Now Playing (the "Charts" button next to FLW Leader, TW154): Charts
+  opens the Call a song box right away. The song card at the top shows by
+  itself when anyone calls a song, and its x hides it until the next
+  song is called. Click Charts (or the card, or its "Call song" button)
+  right before a tune, type its title - and its key, tempo and a
+  note if you like - and press Enter or Find. It shows as a card at the top of
+  everyone's window (who called it, and when). People on regular SonoBus
+  see it as a chat line ("Now playing: Blue Bossa (Cm, 140 bpm)").
+  Anyone in the room can call a song; the latest one wins. "Recent
+  picks" lists the songs called this session (since the app opened),
+  the most recent on top - click one to fill in its title, key and
+  tempo again. Whoever called the song sends it to people who join
+  later. Click the card to call the next song; "Clear Chart" takes it
+  away for everyone. "Open song log" shows a file with every song
+  called (date, time, who, room). Seeing the card needs SonobusTW TW95
+  or newer.
+  Link (optional): paste a link to a chart or chart list, e.g. an Ultimate Guitar
+  chart. The card gets an "Open Chart" button (called "Open chords" before TW143) (opens it in your web
+  browser), and the link is at the end of the chat line - clickable on
+  regular SonoBus too. You can paste only the link and leave the title
+  empty: the title is read from the link (".../girl-from-ipanema-chords-
+  12345" shows "Girl From Ipanema"). Recent picks keep the link.
+  Links need TW100 or newer to show on the card.
+  Find Chart: with no link, the card's button says "Find Chart" and
+  searches Ultimate Guitar for the title in your web browser. In the
+  Song window, "Find on Ultimate Guitar" does the same, so you can copy
+  the chart's link from there into the link box (TW101 or newer).
+  The small arrow next to it opens a menu of other song sites (TW134):
+  Sonobus Lounge Songs and 305Keepers. Pick one and it opens in your web
+  browser.
+  Since TW155 Sonobus Lounge Songs and 305Keepers work in any room,
+  with anyone there (before, Lounge Songs only worked in a "Lounge" room
+  and 305Keepers only with John M in the room).
+  Since TW136 Sonobus Lounge Songs opens in its own SonobusTW window.
+  Click a song name there and it's called for everyone (like "Show
+  everyone"): its name shows on everyone's Chart card and in the chat,
+  and its chart opens for everyone - in that window for you, in
+  everyone else's web browser (SonobusTW TW136 or newer, even without
+  "Open charts automatically"; regular SonoBus gets the chat link).
+  "Back to the song list" goes back. Other links on the page (YouTube,
+  Ultimate Guitar, ...) open in your normal web browser.
+  Since TW137 305Keepers opens in its own SonobusTW window too. On the
+  jukebox, clicking a song only previews it;
+  press the red SHARE button and the song is called for everyone, and
+  its chart opens for everyone (in everyone else's web browser; you see
+  it on the jukebox). It's still shared on 305Keepers as usual.
+  NJAMP (TW139) is in the same menu: it opens njamp.us in your web
+  browser, in any room.
+  With no link pasted, the chat line ends with an Ultimate Guitar search
+  link for the title instead, so everyone - regular SonoBus too - can
+  click through to the charts (TW103 or newer).
+  Search in (TW140) - pull-down in the Song window: Ultimate Guitar,
+  Sonobus Lounge Songs, 305Keepers, NJAMP or Real Book (jazz). Type a
+  song title and press Find: SonobusTW looks it up in that list
+  and calls it with its chart - the card and the chat line (with the
+  chart's link) go to everyone, and the chart pops up in everyone's web
+  browser (SonobusTW TW140 or newer). Ultimate Guitar picks the "Chords"
+  version with the most votes. If several songs match (e.g. Hallelujah -
+  Jeff Buckley / Leonard Cohen), you pick the one you mean. Close is fine
+  (TW141): "The" left out or added, capitals, punctuation and small
+  typos don't matter - "boys are back in town" finds "The Boys are Back
+  in Town", "hotel califronia" finds "Hotel California", "rock and roll
+  high school" finds "Rock & roll high school". A song with exactly
+  that name (or that name with/without "The") is called right away. If
+  the name is only close, or several songs are similar, a pop-up offers
+  them, the closest first - pick the one you mean (TW142). If it isn't
+  found, pick another list, or press Find again to call it
+  without a chart. A link you paste still comes first (its chart pops up
+  for everyone too). The list stays on your choice while SonobusTW is
+  open, and starts on Ultimate Guitar each time you open SonobusTW.
+  Since TW146 the chart also pops up for you (before, only
+  everyone else got it).
+  Since TW156 the Call a song box has one main button, "Find on <list>",
+  with a "Show everyone" tick box next to it (ticked at first): ticked,
+  Find calls the song for everyone and its chart pops up for everyone;
+  unticked, Find only shows you the chart. With nothing typed, Find
+  opens the list itself. "Clear card" is now "Clear Chart", and the
+  "Link to chart or chart list" box is at the bottom of the box.
+  Real Book used to be the "Jazz (Real Book)" tick box (TW140: it's in
+  Search in): songs you call link
+  to their lead sheet on realbook.site instead of Ultimate Guitar (the
+  page is worked out from the title: "Blue Bossa" ->
+  realbook.site/scores/blue-bossa/). Once it's ticked, pick YOUR key:
+  C (piano, guitar, voice - the default), Bb (trumpet, tenor sax,
+  clarinet), Eb (alto / baritone sax) or Bass clef (trombone, bass,
+  cello). On a Real Book song's card, everyone gets the same key boxes:
+  clicking one opens the chart in that key right away and remembers it,
+  and "Open Chart" opens it in your key - so each player reads their
+  own transposed chart. The chat line links to the C version (it has
+  the other keys on it). If a title is spelled differently from the
+  site's, you land on its "not found" page - use the site's song list
+  (realbook.site/index/), or paste the right link. (realbook.site turns
+  away automated requests, so SonobusTW doesn't check pages first.)
+  Open charts automatically (tick box, off): when someone else calls a
+  song, its chart opens in your web browser by itself, in your key.
+  Needs TW105 or newer.
+- Hear in sync (ear button at the bottom left, next to the jitter buffer
+  reset arrow): everyone's sound reaches your ears the same number of ms
+  after they play it - the faster connections wait a bit longer in your
+  receive buffer (at most 150 ms extra each). Only what you hear changes.
+  Hover over it to see each person's ms and the added wait. Re-checked
+  every 2 seconds, also for people who join later. Click again to turn it
+  off: every person's receive buffer (and its Auto setting) goes back to
+  what it was. It turns off when you disconnect or turn on JAMULUS or FLW
+  Leader (they change the same buffers).
+It has a green icon and is a separate app from the regular SonoBus.
+Build: version (filled in by package.sh).
+Works on Apple Silicon and Intel Macs.
+
+INSTALLING
+1. Drag "SonobusTW.app" to your Applications folder (or anywhere).
+   It is a separate app, so it will NOT replace the regular SonoBus.
+
+2. The first time, double-click it. macOS will refuse to open it, because
+   it isn't from an identified developer (it was built at home, not
+   signed with a paid Apple account). Click "Done" (or "OK").
+
+3. Open System Settings > Privacy & Security, scroll down to the
+   message about "SonobusTW" and click "Open Anyway".
+   Enter your password if asked, then click "Open Anyway" again.
+   Allow microphone access when asked.
+
+   You only need to do this once.
+
+GOOD TO KNOW
+- Sound quality (TW129): SonobusTW now sends PCM 16 bit (uncompressed, the
+  clearest) by default, instead of SonoBus's starting setting of 96 kbps
+  Opus (compressed, can sound duller). If yours was still on 96 kbps, it
+  switches once, along with people remembered at 96 kbps; anything else
+  you picked is kept. PCM uses more internet (about 1.5 Mbps per person
+  in stereo): on a weak connection pick an Opus quality in Settings >
+  Options > Default Send Quality. What you hear from others is set by
+  their own send quality.
+  Since TW132, everyone remembered at 96 kbps also switches to PCM 16 bit
+  once, even if your default was already PCM. You can still pick another
+  quality for any one person afterwards; it's kept.
+- The song card always starts hidden when SonobusTW opens (TW128); since
+  TW154 it shows by itself when a song is called.
+- Themes (TW126): Settings > Options > Theme changes SonobusTW's colours:
+  Classic (the usual look), Green, Ocean, Shamrock, Christmas Mint, New
+  Year, GTI, Pink Poodle, French, Spring Green, Grey, Evening, Autumn,
+  Earth, Spicy or Purple. It changes right away and is remembered. Only
+  you see your theme. Level meters keep green / yellow / red, and
+  warnings keep their colours, in every theme. Themes don't move or
+  animate, so they don't use extra computer power (that could cause audio
+  drop-outs). Christmas Mint, Pink Poodle and French are white with dark
+  text and icons; GTI has a black background. Classic (the usual dark
+  look) is always there, first in the list.
+  Since TW152: Neon, Funky and Party are gone (if you had one of them,
+  SonobusTW opens in Classic), and some themes have new names - Football
+  is Spring Green, New York is Evening, Halloween is Autumn, Canadian is
+  White Christmas (without the flag), American is GTI, Bass Player is
+  Earth, Guitar Player is Spicy and Drummer is Purple. Their colours are
+  the same, and your choice is kept.
+  Since TW153: Hippie is gone (opens as Classic), there's a new Grey
+  theme, Christmas is now Christmas Mint and White Christmas is now Pink
+  Poodle (same colours, your choice is kept).
+- SonobusTW keeps its own settings, separate from the regular SonoBus.
+  The first time it starts, it copies your regular SonoBus setup on this
+  computer (audio devices, inputs, your name, recent groups), if you've
+  used SonoBus here; otherwise it starts fresh. Settings > Options >
+  "Copy setup from SonoBus..." does the same later (asks first; your
+  SonobusTW extras go back to their defaults). SonoBus isn't changed.
+  Since TW147 it also copies how you have each person set up in SonoBus
+  (their level, buffer, stereo / mono layout and their effects), so the
+  same people sound the same in both apps. Your Send Delay for each
+  person is kept, and sending stays PCM. People connected right now get
+  it the next time they join.
+- No sound? Check Settings > Audio (input and output), and that
+  SonobusTW is ticked in System Settings > Privacy & Security >
+  Microphone (then quit and reopen SonobusTW).
+- You can have the regular SonoBus installed too, and even run both.
+- Automatic update checks are turned off: an official SonoBus update
+  would replace SonobusTW with the regular app.
+- The Send options pop-up (Send Delay) and the Receive options stay open
+  while you use them (TW149). Before, they closed whenever someone joined
+  or left the room, or the window rearranged itself. They still close
+  when you click outside them, or if that person leaves. Since TW150 the
+  pop-up also follows its person when someone above them leaves (it
+  used to close then). Each time it opens or closes, and why, is noted
+  in SonobusTW-popups.log (in Library/Application Support/SonoBus), in
+  case it ever closes too soon again.
+- The chat notes "<name> - joined group" / "- left group" in public groups
+  too, like the Lounge (TW151). Regular SonoBus only does it in private
+  groups. Brief "who's here" visitors aren't noted.
+- SonobusTW connects with regular SonoBus users as normal. Only the
+  person SENDING needs SonobusTW for Send Delay to work; the other
+  person can use regular SonoBus and will still hear the delay.
+
+TESTING ON TWO COMPUTERS
+- Both computers: use headphones, and join the same private group
+  (Connect > Private Group, same group name, different displayed names).
+- On the computer running SonobusTW, open the other person's
+  Send options (click the "Send Quality" area in their row) and set
+  Send Delay. Only that person hears your audio later.
+
+ACKNOWLEDGMENTS
+- Jesse: thank you is not enough, for creating an incredible app.
+- RandomPlanet: for the inspiration, kindness, and knowledge you shared.
+- Kenny: for the ideas about the "load balance" approach to dealing with
+  delay.
+- Mendeni: for the Hear in Sync function.
+- Kyle: for showing me how to "code" :)
+- To all who helped test this: thanks!
