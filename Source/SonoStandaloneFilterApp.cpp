@@ -63,6 +63,7 @@ extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
 #include "SonobusPluginEditor.h"
 #include "SongCardView.h"
+#include "TwAudioTest.h"
 
 #if JUCE_ANDROID
 #include "android/SonoBusActivity.h"
@@ -1001,6 +1002,8 @@ public:
                             }
                             Timer::callAfterDelay(at, [panel] { panel->reset(); });
                         }
+                        // sound comparison test (only with --test-at-... options; same code as in the original 1.7.2 test build)
+                        twAudioTestStart(sonoproc, &mainWindow->pluginHolder->deviceManager);
                         if (testCopyPeople.isNotEmpty()) {
                             auto * proc = sonoproc;
                             const File f(testCopyPeople);
