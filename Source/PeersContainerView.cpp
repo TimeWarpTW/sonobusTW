@@ -345,13 +345,24 @@ void PeersContainerView::resized()
         callout->dismiss();
         pannerCalloutBox = nullptr;
     }
+    // TW149: the Send / Receive options (Send Delay...) stay open while their person is still in
+    // the same row - the rows get resized whenever someone joins or leaves, the Chart card
+    // shows, and so on, which used to close them almost right away
+    const int numpeers = processor.getNumberRemotePeers();
+    auto stillThere = [this, numpeers] (int idx, const String & name) {
+        return idx >= 0 && idx < numpeers && idx < mPeerViews.size() && name.isNotEmpty() && processor.getRemotePeerUserName(idx) == name;
+    };
     if (auto * callout = dynamic_cast<CallOutBox*>(sendOptionsCalloutBox.get())) {
-        callout->dismiss();
-        sendOptionsCalloutBox = nullptr;
+        if (!stillThere(mSendOptIndex, mSendOptName)) {
+            callout->dismiss();
+            sendOptionsCalloutBox = nullptr;
+        }
     }
     if (auto * callout = dynamic_cast<CallOutBox*>(recvOptionsCalloutBox.get())) {
-        callout->dismiss();
-        recvOptionsCalloutBox = nullptr;
+        if (!stillThere(mRecvOptIndex, mRecvOptName)) {
+            callout->dismiss();
+            recvOptionsCalloutBox = nullptr;
+        }
     }
     if (auto * callout = dynamic_cast<CallOutBox*>(effectsCalloutBox.get())) {
         callout->dismiss();
@@ -845,9 +856,14 @@ void PeersContainerView::setPeerDisplayMode(SonobusAudioProcessor::PeerDisplayMo
 void PeersContainerView::rebuildPeerViews()
 {
     int numpeers = processor.getNumberRemotePeers();
-    
-    showSendOptions(0, false);
-    showRecvOptions(0, false);
+
+    // TW149: keep an open Send / Receive options pop-up when its person is still in the same
+    // row (someone briefly visiting the room used to close it right away)
+    auto stillThere = [this, numpeers] (int idx, const String & name) {
+        return idx >= 0 && idx < numpeers && idx < mPeerViews.size() && name.isNotEmpty() && processor.getRemotePeerUserName(idx) == name;
+    };
+    if (!(sendOptionsCalloutBox != nullptr && stillThere(mSendOptIndex, mSendOptName))) showSendOptions(0, false);
+    if (!(recvOptionsCalloutBox != nullptr && stillThere(mRecvOptIndex, mRecvOptName))) showRecvOptions(0, false);
     
     while (mPeerViews.size() < numpeers) {
         mPeerViews.add(createPeerViewInfo());
@@ -2304,6 +2320,8 @@ void PeersContainerView::showRecvOptions(int dindex, bool flag, Component * from
         Rectangle<int> bounds =  dw->getLocalArea(nullptr, fromView ? fromView->getScreenBounds() : pvf->recvOptionsButton->getScreenBounds());
         DBG("callout bounds: " << bounds.toString());
         recvOptionsCalloutBox = & CallOutBox::launchAsynchronously (std::move(wrap), bounds , dw, false);
+        mRecvOptIndex = dindex;
+        mRecvOptName = processor.getRemotePeerUserName(dindex);
         if (CallOutBox * box = dynamic_cast<CallOutBox*>(recvOptionsCalloutBox.get())) {
             box->setDismissalMouseClicksAreAlwaysConsumed(true);
             box->grabKeyboardFocus();
@@ -2363,6 +2381,8 @@ void PeersContainerView::showSendOptions(int dindex, bool flag, Component * from
         Rectangle<int> bounds =  dw->getLocalArea(nullptr, fromView ? fromView->getScreenBounds() : pvf->sendOptionsButton->getScreenBounds());
         DBG("callout bounds: " << bounds.toString());
         sendOptionsCalloutBox = & CallOutBox::launchAsynchronously (std::move(wrap), bounds , dw, false);
+        mSendOptIndex = dindex;
+        mSendOptName = processor.getRemotePeerUserName(dindex);
         if (CallOutBox * box = dynamic_cast<CallOutBox*>(sendOptionsCalloutBox.get())) {
             box->setDismissalMouseClicksAreAlwaysConsumed(true);
         }

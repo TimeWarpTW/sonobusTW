@@ -63,6 +63,7 @@ extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
 #include "SonobusPluginEditor.h"
 #include "SongCardView.h"
+#include "PeersContainerView.h"
 #include "TwAudioTest.h"
 
 #if JUCE_ANDROID
@@ -220,6 +221,7 @@ public:
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
     StringArray testSongSearch;       // --test-song-search "list:title;list:title;...": looks each up like the Song window (list 0-4), then calls it (picks the first if several)
     String testCopyPeople;            // --test-copy-people <settings file>: Copy setup's per-person part, then reports a few people
+    bool testSendPopup = false;       // --test-send-popup: opens the first person's Send options, reports if it stays open
     bool testKeepers = false;         // --test-keepers: opens the 305Keepers window, previews a song, then presses SHARE (its sharing to 305Keepers blocked)
     bool testLounge = false;          // --test-lounge: opens the Lounge Songs window and clicks a chart (with --test-lounge-any: any room is the Lounge)
     String testSongSites;             // --test-song-sites <folder> [theme]: pictures of the Song window and its song-sites menu, then quits
@@ -665,6 +667,7 @@ public:
             if (arglist.containsOption("--test-met")) testMet = true;
             if (arglist.containsOption("--test-lounge")) testLounge = true;
             if (arglist.containsOption("--test-keepers")) testKeepers = true;
+            if (arglist.containsOption("--test-send-popup")) testSendPopup = true;
             if (arglist.containsOption("--test-copy-people")) testCopyPeople = arglist[arglist.indexOfOption("--test-copy-people") + 1].text;
             if (arglist.containsOption("--test-song-search")) {
                 const int idx = arglist.indexOfOption("--test-song-search");
@@ -1015,6 +1018,19 @@ public:
                                 std::cout << "PEOPLE copied: " << ed->copyPeopleFromSettingsFile(f) << std::endl;
                                 for (auto & n : who) std::cout << "PEOPLE after  " << n << ": " << proc->twPeerCacheSummary(n) << std::endl;
                             });
+                        }
+                        if (testSendPopup) {
+                            auto * proc = sonoproc;
+                            Timer::callAfterDelay(9000, [proc] {
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
+                                    if (auto * pc = ed->twTestPeers()) { pc->twTestOpenSendOptions(0); std::cout << "POPUP opened for " << proc->getRemotePeerUserName(0) << std::endl; }
+                            });
+                            for (int t = 10; t <= 40; t += 3)
+                                Timer::callAfterDelay(t * 1000, [proc, t] {
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
+                                        if (auto * pc = ed->twTestPeers())
+                                            std::cout << "POPUP at " << t << " s: " << (pc->twTestSendOptionsOpen() ? "open" : "closed") << ", people " << proc->getNumberRemotePeers() << std::endl;
+                                });
                         }
                         if (testKeepers) {
                             auto * proc = sonoproc;

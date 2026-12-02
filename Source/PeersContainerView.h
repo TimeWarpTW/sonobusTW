@@ -260,6 +260,10 @@ public:
     void setPeerDisplayMode(SonobusAudioProcessor::PeerDisplayMode mode);
 
 
+    // test copies: open a person's Send options pop-up / is one open
+    void twTestOpenSendOptions (int index) { showSendOptions(index, true); }
+    bool twTestSendOptionsOpen() const { return sendOptionsCalloutBox != nullptr; }
+
 protected:
     
     void startLatencyTest(int i);
@@ -322,6 +326,10 @@ protected:
     WeakReference<Component> pannerCalloutBox;
     WeakReference<Component> recvOptionsCalloutBox;
     WeakReference<Component> sendOptionsCalloutBox;
+    // TW149: which person's Send / Receive options pop-up is open, so a rebuild of the rows
+    // (e.g. a brief "who's here" visitor) keeps it open while that person is still there
+    int mSendOptIndex = -1, mRecvOptIndex = -1;
+    String mSendOptName, mRecvOptName;
     WeakReference<Component> effectsCalloutBox;
 
     FlexBox peersBox;
