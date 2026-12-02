@@ -230,9 +230,9 @@ namespace LoungeSongs
             lastChart = url; lastChartAt = now;
             const String name = songName(chartFile(url));
             const String group = proc.getCurrentJoinedGroup();
-            const bool lounge = proc.isConnectedToServer() && group.isNotEmpty()
-                                && (anyRoomIsLounge() || group.trim().equalsIgnoreCase("lounge") || group.trim().equalsIgnoreCase("the lounge"));
-            std::cout << "LOUNGE chart clicked: \"" << name << "\" " << url << (lounge ? " (calling it for everyone)" : " (not in the Lounge: just opening it)") << std::endl;
+            // TW155: any room (before: only "Lounge" / "The Lounge")
+            const bool lounge = proc.isConnectedToServer() && group.isNotEmpty();
+            std::cout << "LOUNGE chart clicked: \"" << name << "\" " << url << (lounge ? " (calling it for everyone)" : " (not in a room: just opening it)") << std::endl;
             if (lounge && name.isNotEmpty()) {
                 SonobusAudioProcessor::SongCard c;
                 c.title = name;
@@ -254,8 +254,8 @@ namespace LoungeSongs
             if (url == lastChart && now - lastChartAt < 2000.0) return;
             lastChart = url; lastChartAt = now;
             const String name = keepersSongName(file);
-            const bool inRoom = johnMHere(proc);
-            std::cout << "KEEPERS shared: \"" << name << "\" (" << artist << ") " << url << (inRoom ? " (John M is here: calling it for everyone)" : " (no John M in the room: nothing called)") << std::endl;
+            const bool inRoom = proc.isConnectedToServer() && proc.getCurrentJoinedGroup().isNotEmpty();   // TW155: no John M needed
+            std::cout << "KEEPERS shared: \"" << name << "\" (" << artist << ") " << url << (inRoom ? " (calling it for everyone)" : " (not in a room: nothing called)") << std::endl;
             if (!inRoom || name.isEmpty()) return;
             SonobusAudioProcessor::SongCard c;
             c.title = name;

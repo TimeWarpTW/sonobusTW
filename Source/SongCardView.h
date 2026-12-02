@@ -414,8 +414,9 @@ public:
     }
     bool siteAllowed (const String & name) const
     {
-        if (name == "Sonobus Lounge Songs") return isLoungeSession(proc.getCurrentJoinedGroup());
-        if (name == "305Keepers") return LoungeSongs::johnMHere(proc);   // TW137: only with John M in the room
+        // TW155: Sonobus Lounge Songs and 305Keepers work in any room, with anyone
+        // (before: Lounge Songs only in "Lounge" / "The Lounge", 305Keepers only with John M there)
+        ignoreUnused(name);
         return true;
     }
     void twTestShowSitesMenu() { showSitesMenu(); }   // test copies
