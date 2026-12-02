@@ -5386,7 +5386,8 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
         else if (ev.type == ClientEvent::PeerJoinEvent) {
             DBG("Peer " << ev.user << "joined doing full update");
 
-            if (!currConnectionInfo.groupIsPublic) {
+            // SonobusTW (TW151): in public groups too (SonoBus only notes joins / leaves in private groups)
+            {
                 // SonobusTW: wait a moment - a brief "who's here" visitor (it says so right after joining) isn't announced
                 Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
                 const String user = ev.user, group = ev.group;
@@ -5395,6 +5396,7 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
                     String mesg;
                     mesg << user << TRANS(" - joined group");
                     safeThis->mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SystemType, group, user, "", "", mesg));
+                    std::cout << "CHATNOTE " << mesg << std::endl;
                 });
             }
 
@@ -5405,10 +5407,11 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
             });
         }
         else if (ev.type == ClientEvent::PeerLeaveEvent) {
-            if (!currConnectionInfo.groupIsPublic && !processor.wasRecentVisitor(ev.user)) {
+            if (!processor.wasRecentVisitor(ev.user)) {   // TW151: public groups too
                 String mesg;
                 mesg << ev.user << TRANS(" - left group");
                 mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SystemType, ev.group, ev.user, "", "", mesg));
+                std::cout << "CHATNOTE " << mesg << std::endl;
             }
 
             mPeerContainer->peerLeftGroup(ev.group, ev.user);
