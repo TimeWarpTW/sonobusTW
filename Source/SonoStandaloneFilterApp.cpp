@@ -1021,15 +1021,24 @@ public:
                         }
                         if (testSendPopup) {
                             auto * proc = sonoproc;
-                            Timer::callAfterDelay(9000, [proc] {
+                            // --test-send-popup [name] [open at s] [watch until s]
+                            const StringArray a = getCommandLineParameterArray();
+                            const int at = a.indexOf("--test-send-popup");
+                            const String who = (at >= 0 && at + 1 < a.size() && !a[at + 1].startsWith("-")) ? a[at + 1] : String();
+                            const int openAt = (at >= 0 && at + 2 < a.size()) ? jmax(5, a[at + 2].getIntValue()) : 9;
+                            const int until = (at >= 0 && at + 3 < a.size()) ? jmax(openAt + 5, a[at + 3].getIntValue()) : 40;
+                            Timer::callAfterDelay(openAt * 1000, [proc, who] {
                                 if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
-                                    if (auto * pc = ed->twTestPeers()) { pc->twTestOpenSendOptions(0); std::cout << "POPUP opened for " << proc->getRemotePeerUserName(0) << std::endl; }
+                                    if (auto * pc = ed->twTestPeers()) {
+                                        if (who.isNotEmpty()) pc->twTestOpenSendOptionsFor(who); else pc->twTestOpenSendOptions(0);
+                                        std::cout << "POPUP opened: " << pc->twTestSendOptionsWho() << std::endl;
+                                    }
                             });
-                            for (int t = 10; t <= 40; t += 3)
+                            for (int t = openAt + 1; t <= until; t += 2)
                                 Timer::callAfterDelay(t * 1000, [proc, t] {
                                     if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
                                         if (auto * pc = ed->twTestPeers())
-                                            std::cout << "POPUP at " << t << " s: " << (pc->twTestSendOptionsOpen() ? "open" : "closed") << ", people " << proc->getNumberRemotePeers() << std::endl;
+                                            std::cout << "POPUP at " << t << " s: " << pc->twTestSendOptionsWho() << ", people " << proc->getNumberRemotePeers() << std::endl;
                                 });
                         }
                         if (testKeepers) {

@@ -6,6 +6,18 @@
 #include <set>
 #include "TWTheme.h"
 
+// TW150: every time the Send / Receive options pop-up opens or closes, and why, goes to a small
+// log file (~/Library/Application Support/SonoBus/SonobusTW-popups.log), so a pop-up closing
+// too soon in a real session can be looked into. Kept under 200 KB.
+static void twPopupLog (const String & line)
+{
+    std::cout << line << std::endl;
+    const File f = File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("Application Support/SonoBus/SonobusTW-popups.log");
+    if (f.getSize() > 200 * 1024) f.deleteFile();
+    f.appendText(Time::getCurrentTime().toString(true, true, true, true) + "  " + line + "\n");
+}
+
+
 using namespace SonoAudio;
 
 PeerViewInfo::PeerViewInfo() : smallLnf(12), medLnf(14), sonoSliderLNF(12), panSliderLNF(12)
@@ -348,22 +360,8 @@ void PeersContainerView::resized()
     // TW149: the Send / Receive options (Send Delay...) stay open while their person is still in
     // the same row - the rows get resized whenever someone joins or leaves, the Chart card
     // shows, and so on, which used to close them almost right away
-    const int numpeers = processor.getNumberRemotePeers();
-    auto stillThere = [this, numpeers] (int idx, const String & name) {
-        return idx >= 0 && idx < numpeers && idx < mPeerViews.size() && name.isNotEmpty() && processor.getRemotePeerUserName(idx) == name;
-    };
-    if (auto * callout = dynamic_cast<CallOutBox*>(sendOptionsCalloutBox.get())) {
-        if (!stillThere(mSendOptIndex, mSendOptName)) {
-            callout->dismiss();
-            sendOptionsCalloutBox = nullptr;
-        }
-    }
-    if (auto * callout = dynamic_cast<CallOutBox*>(recvOptionsCalloutBox.get())) {
-        if (!stillThere(mRecvOptIndex, mRecvOptName)) {
-            callout->dismiss();
-            recvOptionsCalloutBox = nullptr;
-        }
-    }
+    keepOptionsOnTheirPerson(false);
+    reopenOptionsFor();
     if (auto * callout = dynamic_cast<CallOutBox*>(effectsCalloutBox.get())) {
         callout->dismiss();
         effectsCalloutBox = nullptr;
@@ -857,13 +855,9 @@ void PeersContainerView::rebuildPeerViews()
 {
     int numpeers = processor.getNumberRemotePeers();
 
-    // TW149: keep an open Send / Receive options pop-up when its person is still in the same
-    // row (someone briefly visiting the room used to close it right away)
-    auto stillThere = [this, numpeers] (int idx, const String & name) {
-        return idx >= 0 && idx < numpeers && idx < mPeerViews.size() && name.isNotEmpty() && processor.getRemotePeerUserName(idx) == name;
-    };
-    if (!(sendOptionsCalloutBox != nullptr && stillThere(mSendOptIndex, mSendOptName))) showSendOptions(0, false);
-    if (!(recvOptionsCalloutBox != nullptr && stillThere(mRecvOptIndex, mRecvOptName))) showRecvOptions(0, false);
+    // TW149/150: an open Send / Receive options pop-up stays open while its person is still in the
+    // same row; if they moved to another row, it closes now and reopens on their new row after
+    keepOptionsOnTheirPerson(true);
     
     while (mPeerViews.size() < numpeers) {
         mPeerViews.add(createPeerViewInfo());
@@ -1015,6 +1009,8 @@ void PeersContainerView::rebuildPeerViews()
     updatePeerViews();
     updateLayout();
     resized();
+
+    reopenOptionsFor();   // TW150: a pop-up whose person moved rows, on their new row
 }
 
 void PeersContainerView::updatePeerOrdering()
@@ -1695,6 +1691,9 @@ void PeersContainerView::applyToAllSliders(std::function<void(Slider *)> & routi
 
 void PeersContainerView::updatePeerViews(int specific)
 {
+    // TW150: notice a pop-up that closed by itself (logged with the reason)
+    if ((mSendOptOpen && sendOptionsCalloutBox == nullptr) || (mRecvOptOpen && recvOptionsCalloutBox == nullptr))
+        keepOptionsOnTheirPerson(false);
     uint32 nowstampms = Time::getMillisecondCounter();
     bool needsUpdateLayout = false;
 
@@ -2322,6 +2321,8 @@ void PeersContainerView::showRecvOptions(int dindex, bool flag, Component * from
         recvOptionsCalloutBox = & CallOutBox::launchAsynchronously (std::move(wrap), bounds , dw, false);
         mRecvOptIndex = dindex;
         mRecvOptName = processor.getRemotePeerUserName(dindex);
+        mRecvOptOpen = true;
+        twPopupLog("POPUP receive options opened for " + mRecvOptName + " (row " + String(dindex) + "), people " + String(processor.getNumberRemotePeers()));
         if (CallOutBox * box = dynamic_cast<CallOutBox*>(recvOptionsCalloutBox.get())) {
             box->setDismissalMouseClicksAreAlwaysConsumed(true);
             box->grabKeyboardFocus();
@@ -2333,8 +2334,68 @@ void PeersContainerView::showRecvOptions(int dindex, bool flag, Component * from
         if (CallOutBox * box = dynamic_cast<CallOutBox*>(recvOptionsCalloutBox.get())) {
             box->dismiss();
             recvOptionsCalloutBox = nullptr;
+            if (mRecvOptOpen) twPopupLog("POPUP receive options closed on purpose (its button, or a new pop-up)");
+            mRecvOptOpen = false;
         }
     }
+}
+
+int PeersContainerView::findPeerByName (const String & name) const
+{
+    if (name.isEmpty()) return -1;
+    for (int i = 0; i < processor.getNumberRemotePeers() && i < mPeerViews.size(); ++i)
+        if (processor.getRemotePeerUserName(i) == name) return i;
+    return -1;
+}
+
+// An open Send / Receive options pop-up shows the controls of the row it was opened from.
+// If its person is still in that row, it stays open. If they're now in another row (someone
+// above them left), it closes now and reopens on their row afterwards (reopenOptionsFor).
+// If they left, it closes.
+void PeersContainerView::keepOptionsOnTheirPerson (bool beforeRebuild)
+{
+    auto check = [this, beforeRebuild] (WeakReference<Component> & box, bool & openFlag, int idx, const String & name, String & reopenName, const char * what) {
+        if (openFlag && box == nullptr) {
+            openFlag = false;
+            twPopupLog(String("POPUP ") + what + " closed by itself (a click outside it, or the app), people " + String(processor.getNumberRemotePeers()));
+        }
+        auto * callout = dynamic_cast<CallOutBox*>(box.get());
+        if (callout == nullptr) return;
+        const bool sameRow = idx >= 0 && idx < processor.getNumberRemotePeers() && idx < mPeerViews.size() && processor.getRemotePeerUserName(idx) == name;
+        if (sameRow) return;
+        callout->dismiss();
+        box = nullptr;
+        openFlag = false;
+        const int now = findPeerByName(name);
+        if (now >= 0 || beforeRebuild) {
+            reopenName = name;   // reopen on their row once the rows are rebuilt
+            twPopupLog(String("POPUP ") + what + " for " + name + " moving to their new row");
+        }
+        else twPopupLog(String("POPUP ") + what + " closed: " + name + " left");
+    };
+    check(sendOptionsCalloutBox, mSendOptOpen, mSendOptIndex, mSendOptName, mSendReopenName, "send options");
+    check(recvOptionsCalloutBox, mRecvOptOpen, mRecvOptIndex, mRecvOptName, mRecvReopenName, "receive options");
+}
+
+void PeersContainerView::reopenOptionsFor()
+{
+    if (mSendReopenName.isEmpty() && mRecvReopenName.isEmpty()) return;
+    Component::SafePointer<PeersContainerView> safeThis(this);
+    MessageManager::callAsync([safeThis] {
+        if (!safeThis) return;
+        for (int which = 0; which < 2; ++which) {
+            String & name = which == 0 ? safeThis->mSendReopenName : safeThis->mRecvReopenName;
+            if (name.isEmpty()) continue;
+            const int j = safeThis->findPeerByName(name);
+            const String n = name;
+            name.clear();
+            if (j < 0 || !safeThis->isShowing()) { twPopupLog("POPUP closed: " + n + " left"); continue; }
+            auto * pvf = safeThis->mPeerViews.getUnchecked(j);
+            if (which == 0) safeThis->showSendOptions(j, true, pvf->sendOptionsButton.get());
+            else safeThis->showRecvOptions(j, true, pvf->recvOptionsButton.get());
+            twPopupLog("POPUP reopened on " + n + "'s row");
+        }
+    });
 }
 
 void PeersContainerView::showSendOptions(int dindex, bool flag, Component * fromView)
@@ -2383,6 +2444,8 @@ void PeersContainerView::showSendOptions(int dindex, bool flag, Component * from
         sendOptionsCalloutBox = & CallOutBox::launchAsynchronously (std::move(wrap), bounds , dw, false);
         mSendOptIndex = dindex;
         mSendOptName = processor.getRemotePeerUserName(dindex);
+        mSendOptOpen = true;
+        twPopupLog("POPUP send options opened for " + mSendOptName + " (row " + String(dindex) + "), people " + String(processor.getNumberRemotePeers()));
         if (CallOutBox * box = dynamic_cast<CallOutBox*>(sendOptionsCalloutBox.get())) {
             box->setDismissalMouseClicksAreAlwaysConsumed(true);
         }
@@ -2393,6 +2456,8 @@ void PeersContainerView::showSendOptions(int dindex, bool flag, Component * from
         if (CallOutBox * box = dynamic_cast<CallOutBox*>(sendOptionsCalloutBox.get())) {
             box->dismiss();
             sendOptionsCalloutBox = nullptr;
+            if (mSendOptOpen) twPopupLog("POPUP send options closed on purpose (its button, or a new pop-up)");
+            mSendOptOpen = false;
         }
     }
 }

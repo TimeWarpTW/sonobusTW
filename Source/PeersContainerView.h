@@ -262,6 +262,8 @@ public:
 
     // test copies: open a person's Send options pop-up / is one open
     void twTestOpenSendOptions (int index) { showSendOptions(index, true); }
+    void twTestOpenSendOptionsFor (const String & name) { const int i = findPeerByName(name); if (i >= 0) showSendOptions(i, true, mPeerViews.getUnchecked(i)->sendOptionsButton.get()); }
+    String twTestSendOptionsWho() const { return sendOptionsCalloutBox != nullptr ? mSendOptName + " (row " + String(mSendOptIndex) + ")" : String("-"); }
     bool twTestSendOptionsOpen() const { return sendOptionsCalloutBox != nullptr; }
 
 protected:
@@ -330,6 +332,12 @@ protected:
     // (e.g. a brief "who's here" visitor) keeps it open while that person is still there
     int mSendOptIndex = -1, mRecvOptIndex = -1;
     String mSendOptName, mRecvOptName;
+    // TW150: the pop-up follows its person when they move to another row (someone above left)
+    bool mSendOptOpen = false, mRecvOptOpen = false;   // we think it's open (to notice it closing by itself)
+    String mSendReopenName, mRecvReopenName;
+    int findPeerByName (const String & name) const;
+    void keepOptionsOnTheirPerson (bool beforeRebuild);
+    void reopenOptionsFor();
     WeakReference<Component> effectsCalloutBox;
 
     FlexBox peersBox;
