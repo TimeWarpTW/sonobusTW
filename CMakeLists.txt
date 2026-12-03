@@ -88,6 +88,23 @@ if (TW_LOCK_UUID)
     add_compile_definitions(TW_LOCK_UUID_STR="${TW_LOCK_UUID}")
     message(STATUS "SonobusTW locked to Mac ${TW_LOCK_UUID}")
 endif()
+# ---- SonobusTW 2-day trial copy (e.g. SonobusTWv105TM) ----
+# cmake -DTW_EXPIRES_AT=<seconds since 1970> -DTW_TRIAL_OF=<version number> makes a separate
+# app, e.g. "SonobusTWv105TM", that stops working at that moment (by the computer's clock).
+# Normal builds don't set it.
+set(TW_APP_NAME "SonobusTW")
+set(TW_BUNDLE_ID "com.Sonosaurus.SonobusTW")
+if (TW_EXPIRES_AT)
+    if (NOT TW_TRIAL_OF)
+        set(TW_TRIAL_OF ${TW_BUILD_NUMBER})
+    endif()
+    set(TW_APP_NAME "SonobusTWv${TW_TRIAL_OF}TM")
+    set(TW_BUNDLE_ID "com.Sonosaurus.SonobusTWv${TW_TRIAL_OF}TM")
+    set(TW_VERSION_STRING "${PROJECT_VERSION}-TW${TW_TRIAL_OF}-TM")
+    add_compile_definitions(TW_APP_DISPLAY_NAME="${TW_APP_NAME}")
+    add_compile_definitions(TW_EXPIRES_AT_SECS=${TW_EXPIRES_AT})
+    message(STATUS "SonobusTW trial copy: ${TW_APP_NAME}, expires at ${TW_EXPIRES_AT}")
+endif()
 configure_file(Source/TWVersion.h.in ${CMAKE_BINARY_DIR}/generated/TWVersion.h)
 file(WRITE ${CMAKE_BINARY_DIR}/tw-version-string.txt "${TW_VERSION_STRING}")   # for build-windows.bat
 message(STATUS "SonobusTW version: ${TW_VERSION_STRING} (${TW_COMMIT})")
@@ -210,7 +227,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         NEEDS_MIDI_OUTPUT TRUE
         EDITOR_WANTS_KEYBOARD_FOCUS TRUE
         COMPANY_NAME "Sonosaurus"
-        BUNDLE_ID "com.Sonosaurus.SonobusTW"
+        BUNDLE_ID "${TW_BUNDLE_ID}"
         MICROPHONE_PERMISSION_ENABLED TRUE
         
         ICON_BIG "images/sonobus_icon_mac_1024.png"
@@ -729,7 +746,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
 endfunction()
 
 # most of the targets
-sono_add_custom_plugin_target(SonoBus SonobusTW "${FormatsToBuild}" FALSE  "NBus")
+sono_add_custom_plugin_target(SonoBus ${TW_APP_NAME} "${FormatsToBuild}" FALSE  "NBus")
 
 # Mobile targets
 #sono_add_custom_plugin_target(SonoBusMobile "AUv3 Standalone" FALSE "NBus")

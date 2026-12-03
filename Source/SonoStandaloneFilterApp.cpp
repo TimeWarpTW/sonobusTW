@@ -109,6 +109,70 @@ namespace TwLock
 }
 #endif
 
+#ifdef TW_EXPIRES_AT_SECS
+//==============================================================================
+// SonobusTWv<version>TM - a 2-day trial copy. It stops working at TW_EXPIRES_AT_SECS (seconds since
+// 1970, set when it was built): it won't open after that, and if it's open then, it warns
+// 10 minutes before and closes at the deadline. It goes by the computer's clock; it also
+// remembers the latest time it has seen, so setting the clock back doesn't bring it back.
+namespace TwTrial
+{
+    inline int64 expiresMs() { return (int64) TW_EXPIRES_AT_SECS * 1000; }
+
+    inline String expiresText()
+    {
+        return Time(expiresMs()).formatted("%a %b %d, %I:%M %p");
+    }
+
+    inline bool expired (PropertiesFile * props)
+    {
+        const int64 now = Time::currentTimeMillis();
+        int64 lastSeen = 0;
+        if (props) {
+            lastSeen = props->getValue("twTrialLastSeen", "0").getLargeIntValue();
+            if (now > lastSeen) { props->setValue("twTrialLastSeen", String(now)); props->saveIfNeeded(); }
+        }
+        return jmax(now, lastSeen) >= expiresMs();
+    }
+
+    inline void showExpiredAndQuit()
+    {
+        AlertWindow::showAsync(MessageBoxOptions()
+                                   .withIconType(MessageBoxIconType::InfoIcon)
+                                   .withTitle(TRANS("SonobusTW trial ended"))
+                                   .withMessage(TRANS("This ") + String(TW_APP_DISPLAY_NAME) + TRANS(" test copy was a 2-day trial and expired on ") + expiresText()
+                                                + TRANS(".\n\nThanks for trying it!"))
+                                   .withButton(TRANS("Quit")),
+                               [] (int) { JUCEApplication::quit(); });
+        // close anyway if nobody answers
+        Timer::callAfterDelay(60000, [] { JUCEApplication::quit(); });
+    }
+
+    // checks every 15 s while the app is open
+    struct Watch : public Timer
+    {
+        PropertiesFile * props = nullptr;
+        bool warned = false, done = false;
+        void timerCallback() override
+        {
+            if (done) return;
+            if (expired(props)) { done = true; stopTimer(); showExpiredAndQuit(); return; }
+            const int64 left = expiresMs() - Time::currentTimeMillis();
+            if (!warned && left <= 10 * 60 * 1000) {
+                warned = true;
+                AlertWindow::showAsync(MessageBoxOptions()
+                                           .withIconType(MessageBoxIconType::WarningIcon)
+                                           .withTitle(TRANS("SonobusTW trial ending"))
+                                           .withMessage(TRANS("This test copy stops working at ") + Time(expiresMs()).formatted("%I:%M %p")
+                                                        + TRANS(" (in about ") + String(jmax((int64) 1, left / 60000)) + TRANS(" min). It will close then."))
+                                           .withButton(TRANS("OK")),
+                                       nullptr);
+            }
+        }
+    };
+}
+#endif
+
 class SonobusStandaloneFilterApp  : public JUCEApplication, public Timer
 {
 public:
@@ -784,6 +848,18 @@ public:
         }
 #endif
 
+#ifdef TW_EXPIRES_AT_SECS
+        // the trial is over: say so and close (no window)
+        if (TwTrial::expired(appProperties.getUserSettings())) {
+            TwTrial::showExpiredAndQuit();
+            return;
+        }
+        twTrialWatch.props = appProperties.getUserSettings();
+        twTrialWatch.startTimer(15000);
+        twTrialWatch.timerCallback();
+#endif
+
+
         if (!doHeadless) {
             mainWindow.reset (createWindow());
 
@@ -792,6 +868,9 @@ public:
 #endif
 
             mainWindow->setVisible (true);
+#ifdef TW_EXPIRES_AT_SECS
+            mainWindow->setName(getApplicationName() + TRANS(" - 2-day test copy, stops working ") + TwTrial::expiresText());
+#endif
 
             Desktop::getInstance().setScreenSaverEnabled(false);
 
@@ -1688,6 +1767,10 @@ public:
         return retval;
     }
 
+
+#ifdef TW_EXPIRES_AT_SECS
+    TwTrial::Watch twTrialWatch;
+#endif
 
     void timerCallback() override
     {
