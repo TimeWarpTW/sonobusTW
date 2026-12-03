@@ -111,7 +111,7 @@ namespace TwLock
 
 #ifdef TW_EXPIRES_AT_SECS
 //==============================================================================
-// SonobusTWv<version>TM - a 2-day trial copy. It stops working at TW_EXPIRES_AT_SECS (seconds since
+// SonobusTWv<version>TM - a trial copy (TW_TRIAL_LENGTH, e.g. "2-day"). It stops working at TW_EXPIRES_AT_SECS (seconds since
 // 1970, set when it was built): it won't open after that, and if it's open then, it warns
 // 10 minutes before and closes at the deadline. It goes by the computer's clock; it also
 // remembers the latest time it has seen, so setting the clock back doesn't bring it back.
@@ -140,7 +140,7 @@ namespace TwTrial
         AlertWindow::showAsync(MessageBoxOptions()
                                    .withIconType(MessageBoxIconType::InfoIcon)
                                    .withTitle(TRANS("SonobusTW trial ended"))
-                                   .withMessage(TRANS("This ") + String(TW_APP_DISPLAY_NAME) + TRANS(" test copy was a 2-day trial and expired on ") + expiresText()
+                                   .withMessage(TRANS("This ") + String(TW_APP_DISPLAY_NAME) + TRANS(" test copy was a ") + String(TW_TRIAL_LENGTH) + TRANS(" trial and expired on ") + expiresText()
                                                 + TRANS(".\n\nThanks for trying it!"))
                                    .withButton(TRANS("Quit")),
                                [] (int) { JUCEApplication::quit(); });
@@ -856,7 +856,7 @@ public:
 
             mainWindow->setVisible (true);
 #ifdef TW_EXPIRES_AT_SECS
-            mainWindow->setName(getApplicationName() + TRANS(" - 2-day test copy, stops working ") + TwTrial::expiresText());
+            mainWindow->setName(getApplicationName() + TRANS(" - ") + String(TW_TRIAL_LENGTH) + TRANS(" test copy, stops working ") + TwTrial::expiresText());
 #endif
 
             Desktop::getInstance().setScreenSaverEnabled(false);
