@@ -95,6 +95,8 @@ Built on Ubuntu 22.04; it should also run on newer Ubuntu, Debian, Mint, Pop!_OS
 1. Install what it needs (Ubuntu/Debian/Mint):
      sudo apt install libopus0 libjack-jackd2-0 libasound2 libcurl4 libfreetype6
    (on newer Ubuntu some names end in "t64", e.g. libasound2t64 - apt tells you)
+   Only for the Lounge Songs window (everything else works without it), if your Linux has it:
+     sudo apt install libwebkit2gtk-4.0-dev
 
 2. Unpack this folder, open a Terminal in it and run:
      sudo ./install.sh

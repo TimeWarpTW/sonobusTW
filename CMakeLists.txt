@@ -681,6 +681,16 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
          -fPIC
        )
 
+       # SonobusTW: the Lounge Songs window uses JUCE's web browser (JUCE_WEB_BROWSER=1). On Linux,
+       # JUCE needs the GTK/WebKit headers to build it, but loads those libraries only when the
+       # window opens - so we only use the headers here, and the app still starts on PCs without them.
+       find_package(PkgConfig REQUIRED)
+       pkg_check_modules(TW_WEBVIEW_HDRS QUIET webkit2gtk-4.0 gtk+-x11-3.0)
+       if (NOT TW_WEBVIEW_HDRS_FOUND)
+         message(FATAL_ERROR "Please install libwebkit2gtk-4.0-dev and libgtk-3-dev (needed to build the Lounge Songs window)")
+       endif()
+       target_include_directories("${target_name}" PRIVATE ${TW_WEBVIEW_HDRS_INCLUDE_DIRS})
+
        find_library(OPUS_LIB opus)
        if (NOT OPUS_LIB)
 	 message(FATAL_ERROR "opus library not found, please install libopus develop package")
