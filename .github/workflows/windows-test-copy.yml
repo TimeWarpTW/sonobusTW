@@ -60,47 +60,7 @@ jobs:
 
       - name: Make the ZIP and the installer
         shell: bash
-        run: |
-          APP="SonobusTWv${{ inputs.version }}TM"
-          OUT="$APP-Windows-expires-$EXPIRES_FILE"
-          mkdir -p "dist-win/$OUT"
-          cp "build-win/SonoBus_artefacts/Release/Standalone/$APP.exe" "dist-win/$OUT/$APP.exe"
-          cat > "dist-win/$OUT/READ ME FIRST.txt" <<TXT
-          $APP - 2-day test copy for Windows
-          ==================================
-
-          This is a test copy of SonobusTW (a modified SonoBus, version 1.7.2-TW${{ inputs.version }}).
-          It stops working on $EXPIRES_TEXT (UTC - check your own time zone).
-          After that it won't open any more. If it's open then, it warns you 10 minutes
-          before and closes at that time.
-
-          It's a separate program with its own settings: it doesn't change your regular
-          SonoBus or SonobusTW.
-
-          INSTALLING
-          1. Double-click $OUT-Setup.exe.
-             Windows may say "Windows protected your PC": click "More info",
-             then "Run anyway". It installs into Program Files and lets the
-             program through Windows Firewall (it needs that for network audio).
-             (Or use the ZIP: unzip it anywhere and double-click $APP.exe.)
-          2. Use headphones.
-          3. Choose your audio device in the app's Setup Audio. This test copy
-             has Windows Audio only (no ASIO).
-
-          It connects with regular SonoBus and SonobusTW users as normal.
-          Uninstall: Windows Settings > Apps > $APP.
-          TXT
-          sed -i 's/^          //' "dist-win/$OUT/READ ME FIRST.txt"
-          (cd dist-win && 7z a -tzip "$OUT.zip" "./$OUT/*" > /dev/null)
-          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
-          if [ ! -f "$ISCC" ]; then choco install innosetup -y --no-progress > /dev/null; fi
-          ICON=$(find build-win -name icon.ico | head -n 1)
-          ICONARG=""
-          [ -n "$ICON" ] && ICONARG="/DIconFile=$(cygpath -w "$ICON")"
-          "$ISCC" /Q "/DAppName=$APP" "/DOutName=$OUT-Setup" "/DAppVersion=$(cat build-win/tw-version-string.txt)" \
-            "/DSourceDir=$(cygpath -w "$PWD/dist-win/$OUT")" "/DOutDir=$(cygpath -w "$PWD/dist-win")" $ICONARG windows-tw/SonobusTW.iss
-          ls -la dist-win
-          echo "OUT=$OUT" >> "$GITHUB_ENV"
+        run: bash windows-tw/package-test-copy.sh "${{ inputs.version }}"   # the script is in the tw<version>-trial branch
 
       - name: Make it downloadable (for 1 day)
         uses: actions/upload-artifact@v4
