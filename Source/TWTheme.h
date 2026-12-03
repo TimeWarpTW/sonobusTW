@@ -43,10 +43,17 @@ namespace TwTheme
             { "bassplayer",   "Earth",         0xff4a3422, 0xff2a1d14, 0xff5a4430, 0xfff7ead3, 0xfff2b441, 0xff6fbf4a, 0xff6a4a2a, 0xfff2b441 },
             { "guitarplayer", "Spicy",         0xff8a2a0c, 0xff4a1206, 0xff7a2a10, 0xfffff1dc, 0xffffb02e, 0xffe0480f, 0xff9a3a14, 0xffffc14d },
             { "crazydrum",    "Purple",        0xff3a2a6a, 0xff1f1445, 0xff3a2a6a, 0xffffffff, 0xffff2e63, 0xff08d9d6, 0xff4a3a80, 0xffffe600 },
+            // TW161 band themes
+            { "rush",         "Rush",          0xff2a0709, 0xff0c0102, 0xff3a0c10, 0xfff6eee6, 0xffd41f2b, 0xffc9ced8, 0xff4a1418, 0xffff3b45 },   // 2112 starman red
+            { "acdc",         "AC/DC",         0xff141414, 0xff000000, 0xff1c1c1c, 0xfff2f2f2, 0xffd9161f, 0xffffc72c, 0xff303030, 0xffffc72c },   // black, red, lightning gold
+            { "springsteen",  "Springsteen",   0xff35557d, 0xff1d3150, 0xff40618c, 0xfff7f1e4, 0xffc61f30, 0xffeadcbf, 0xff4d72a0, 0xfff7f1e4 },   // denim, red, white
+            { "milesdavis",   "Miles Davis",   0xff0e1f44, 0xff050b1c, 0xff172a55, 0xffe6eefb, 0xff3f86e0, 0xffd6a74a, 0xff23396e, 0xffe2b65a },   // Kind of Blue + trumpet brass
+            { "metallica",    "Metallica",     0xff23262b, 0xff08090a, 0xff2a2e34, 0xffe4e7eb, 0xff2c6bd0, 0xffaeb8c4, 0xff3a3f47, 0xffd9dee5 },   // steel, chrome, lightning blue
+            { "us",           "US",            0xff1b2a5c, 0xff0e1736, 0xff24356c, 0xffffffff, 0xffc8102e, 0xffe9ecf5, 0xff31447e, 0xffffffff },   // red, white and blue
         };
         return list;
     }
-    inline int count() { return 16; }   // TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
+    inline int count() { return 22; }   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
 
     inline int & currentIndex() { static int idx = 0; return idx; }
     inline const Theme & current() { return themes()[jlimit(0, count() - 1, currentIndex())]; }
