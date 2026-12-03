@@ -167,7 +167,7 @@ namespace TwTheme
     // TW162: faint background pictures for the band themes, drawn in code (original designs,
     // not the bands' logos or album covers). Drawn in the main area behind the player rows,
     // kept faint so text stays readable. Other themes draw nothing.
-    inline void boltPath (Path & p, Rectangle<float> b)
+    inline void boltPath (Path & p, juce::Rectangle<float> b)
     {
         const float pts[][2] = { {0.58f,0.0f},{0.18f,0.56f},{0.44f,0.56f},{0.28f,1.0f},{0.84f,0.38f},{0.56f,0.38f},{0.78f,0.0f} };
         p.startNewSubPath(b.getX() + pts[0][0] * b.getWidth(), b.getY() + pts[0][1] * b.getHeight());
@@ -181,7 +181,7 @@ namespace TwTheme
         return id == "rush" || id == "acdc" || id == "springsteen" || id == "milesdavis" || id == "metallica" || id == "us";
     }
 
-    inline void drawArt (Graphics & g, Rectangle<float> r)
+    inline void drawArt (Graphics & g, juce::Rectangle<float> r)
     {
         if (!hasArt() || r.isEmpty()) return;
         const String id = current().id;
@@ -222,7 +222,7 @@ namespace TwTheme
             const float bh = jmin(h * 0.85f, 420.0f), bw = bh * 0.45f;
             const float xs[] = { 0.12f, 0.5f, 0.86f }, ys[] = { 0.08f, 0.2f, 0.04f }, sc[] = { 0.8f, 1.0f, 0.7f };
             for (int i = 0; i < 3; ++i) {
-                Rectangle<float> b(r.getX() + xs[i] * w - bw * sc[i] * 0.5f, r.getY() + ys[i] * h, bw * sc[i], bh * sc[i]);
+                juce::Rectangle<float> b(r.getX() + xs[i] * w - bw * sc[i] * 0.5f, r.getY() + ys[i] * h, bw * sc[i], bh * sc[i]);
                 Path p; boltPath(p, b);
                 g.setColour(Colour(0xffd9161f).withAlpha(0.22f)); g.strokePath(p, PathStrokeType(2.0f), AffineTransform::translation(5, 4));
                 g.setColour(Colour(0xffffc72c).withAlpha(0.13f)); g.fillPath(p);
@@ -285,7 +285,7 @@ namespace TwTheme
                 g.fillRect(r.getX(), y, w, 1.0f);
             }
             const float bh = jmin(h * 0.95f, 480.0f), bw = bh * 0.42f;
-            Rectangle<float> b(r.getRight() - bw - jmin(w * 0.08f, 80.0f), r.getY() + 10, bw, bh);
+            juce::Rectangle<float> b(r.getRight() - bw - jmin(w * 0.08f, 80.0f), r.getY() + 10, bw, bh);
             Path p; boltPath(p, b);
             g.setColour(Colour(0xff2c6bd0).withAlpha(0.13f)); g.fillPath(p);
             g.setColour(Colour(0xff7fb2ff).withAlpha(0.18f)); g.strokePath(p, PathStrokeType(1.5f));
@@ -311,7 +311,7 @@ namespace TwTheme
     inline Colour title() { return Colour(current().title); }
 
     // fills the window background
-    inline void fillBackground (Graphics & g, Rectangle<int> area, Colour classicColour)
+    inline void fillBackground (Graphics & g, juce::Rectangle<int> area, Colour classicColour)
     {
         if (isClassic()) { g.setColour(classicColour); g.fillRect(area); return; }
         const auto & t = current();

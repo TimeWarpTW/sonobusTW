@@ -84,9 +84,9 @@ void PeerViewInfo::resized()
 
         auto arrwidth = 10;
         auto arrheight = 14;
-        auto urect = Rectangle<int>(latencyUpLabel->getX() - arrwidth, latencyUpLabel->getY() + (latencyUpLabel->getHeight() - arrheight)/2, arrwidth, arrheight);
+        auto urect = juce::Rectangle<int>(latencyUpLabel->getX() - arrwidth, latencyUpLabel->getY() + (latencyUpLabel->getHeight() - arrheight)/2, arrwidth, arrheight);
         latUpArrow->setTransformToFit(urect.toFloat(), RectanglePlacement::stretchToFit);
-        auto drect = Rectangle<int>(latencyDownLabel->getX() - arrwidth, latencyDownLabel->getY() + (latencyDownLabel->getHeight() - arrheight)/2, arrwidth, arrheight);
+        auto drect = juce::Rectangle<int>(latencyDownLabel->getX() - arrwidth, latencyDownLabel->getY() + (latencyDownLabel->getHeight() - arrheight)/2, arrwidth, arrheight);
         latDownArrow->setTransformToFit(drect.toFloat(), RectanglePlacement::stretchToFit);
     }
 
@@ -115,11 +115,11 @@ void PeerViewInfo::resized()
         }
 
         if (isNarrow) {
-            auto rect = Rectangle<int>(recvOptionsButton->getX() +  3, recvOptionsButton->getBottom() - recvOptionsButton->getHeight()/2 - triheight + 2, triwidth, triheight);
+            auto rect = juce::Rectangle<int>(recvOptionsButton->getX() +  3, recvOptionsButton->getBottom() - recvOptionsButton->getHeight()/2 - triheight + 2, triwidth, triheight);
             recvButtonImage->setTransformToFit(rect.toFloat(), RectanglePlacement::stretchToFit);
         }
         else {
-            auto rect = Rectangle<int>(recvOptionsButton->getX() +  3, recvOptionsButton->getBottom() - triheight - 1, triwidth, triheight);
+            auto rect = juce::Rectangle<int>(recvOptionsButton->getX() +  3, recvOptionsButton->getBottom() - triheight - 1, triwidth, triheight);
             recvButtonImage->setTransformToFit(rect.toFloat(), RectanglePlacement::stretchToFit);
         }
     }
@@ -131,7 +131,7 @@ void PeerViewInfo::resized()
 
             sendOptionsButton->setBounds(staticSendQualLabel->getX(), staticSendQualLabel->getY(), rightedge - staticSendQualLabel->getX(), sendQualityLabel->getBottom() - staticSendQualLabel->getY());
 
-            auto rect = Rectangle<int>(sendOptionsButton->getX() + 3, sendOptionsButton->getBottom() - sendOptionsButton->getHeight()/2 - triheight + 2, triwidth, triheight);
+            auto rect = juce::Rectangle<int>(sendOptionsButton->getX() + 3, sendOptionsButton->getBottom() - sendOptionsButton->getHeight()/2 - triheight + 2, triwidth, triheight);
             sendButtonImage->setTransformToFit(rect.toFloat(), RectanglePlacement::stretchToFit);
         }
         else {
@@ -139,13 +139,13 @@ void PeerViewInfo::resized()
 
             sendOptionsButton->setBounds(staticSendQualLabel->getX(), staticSendQualLabel->getY(), rightedge - staticSendQualLabel->getX(), sendActualBitrateLabel->getBottom() - staticSendQualLabel->getY());
 
-            auto rect = Rectangle<int>(sendOptionsButton->getX() + 3, sendOptionsButton->getBottom() - triheight - 1, triwidth, triheight);
+            auto rect = juce::Rectangle<int>(sendOptionsButton->getX() + 3, sendOptionsButton->getBottom() - triheight - 1, triwidth, triheight);
             sendButtonImage->setTransformToFit(rect.toFloat(), RectanglePlacement::stretchToFit);
         }
     }
 
 
-    //Rectangle<int> optbounds(staticSendQualLabel->getX(), staticSendQualLabel->getY(), sendQualityLabel->getRight() - staticSendQualLabel->getX(), bufferLabel->getBottom() - sendQualityLabel->getY());
+    //juce::Rectangle<int> optbounds(staticSendQualLabel->getX(), staticSendQualLabel->getY(), sendQualityLabel->getRight() - staticSendQualLabel->getX(), bufferLabel->getBottom() - sendQualityLabel->getY());
     //optionsButton->setBounds(optbounds);
     
     if (jitterBufferMeter) {
@@ -169,9 +169,9 @@ void PeerViewInfo::resized()
     if (!isNarrow) {
         auto arrwidth = 10;
         auto arrheight = 14;
-        auto srect = Rectangle<int>(sendActualBitrateLabel->getX() - arrwidth, sendActualBitrateLabel->getY() + (sendActualBitrateLabel->getHeight() - arrheight)/2, arrwidth, arrheight);
+        auto srect = juce::Rectangle<int>(sendActualBitrateLabel->getX() - arrwidth, sendActualBitrateLabel->getY() + (sendActualBitrateLabel->getHeight() - arrheight)/2, arrwidth, arrheight);
         sendUpArrow->setTransformToFit(srect.toFloat(), RectanglePlacement::stretchToFit);
-        auto rrect = Rectangle<int>(recvActualBitrateLabel->getX() - arrwidth, recvActualBitrateLabel->getY() + (recvActualBitrateLabel->getHeight() - arrheight)/2, arrwidth, arrheight);
+        auto rrect = juce::Rectangle<int>(recvActualBitrateLabel->getX() - arrwidth, recvActualBitrateLabel->getY() + (recvActualBitrateLabel->getHeight() - arrheight)/2, arrwidth, arrheight);
         recvDownArrow->setTransformToFit(rrect.toFloat(), RectanglePlacement::stretchToFit);
     }
 }
@@ -325,7 +325,7 @@ void PeersContainerView::configLabel(Label *label, int ltype)
 
 void PeersContainerView::resized()
 {
-    Rectangle<int> bounds = getLocalBounds().reduced(5, 0);
+    juce::Rectangle<int> bounds = getLocalBounds().reduced(5, 0);
     bounds.removeFromLeft(3);
 
     // if the width has changed, need to rebuild layout potentially
@@ -394,7 +394,7 @@ void PeersContainerView::showPopTip(const String & message, int timeoutMs, Compo
         popTip->showAt(target, text, timeoutMs);
     }
     else {
-        Rectangle<int> topbox(getWidth()/2 - maxwidth/2, 0, maxwidth, 2);
+        juce::Rectangle<int> topbox(getWidth()/2 - maxwidth/2, 0, maxwidth, 2);
         popTip->showAt(topbox, text, timeoutMs);
     }
     popTip->toFront(false);
@@ -409,7 +409,7 @@ void PeersContainerView::showPopTip(const String & message, int timeoutMs, Compo
 void PeersContainerView::paint(Graphics & g)
 {    
     //g.fillAll (Colours::black);
-    Rectangle<int> bounds = getLocalBounds();
+    juce::Rectangle<int> bounds = getLocalBounds();
 
     bounds.reduce(1, 1);
     bounds.removeFromLeft(3);
@@ -1521,7 +1521,7 @@ juce::Rectangle<int> PeersContainerView::getBoundsForPeer(int chgroup)
     // otherwise return a line after the last of them
     if (!mPeerViewBounds.isEmpty()) {
         auto lastone = mPeerViewBounds.getLast();
-        return Rectangle<int>(lastone.getX(), lastone.getBottom(), lastone.getWidth(), 0);
+        return juce::Rectangle<int>(lastone.getX(), lastone.getBottom(), lastone.getWidth(), 0);
     }
     return {};
 }
@@ -1682,9 +1682,9 @@ void PeersContainerView::mouseUp (const MouseEvent& event)
 
 
 
-Rectangle<int> PeersContainerView::getMinimumContentBounds() const
+juce::Rectangle<int> PeersContainerView::getMinimumContentBounds() const
 {
-    return Rectangle<int>(0,0,peersMinWidth, peersMinHeight);
+    return juce::Rectangle<int>(0,0,peersMinWidth, peersMinHeight);
 }
 
 void PeersContainerView::applyToAllSliders(std::function<void(Slider *)> & routine)
@@ -2312,7 +2312,7 @@ void PeersContainerView::showRecvOptions(int dindex, bool flag, Component * from
 
         pvf->addrClicked = false;
         
-        pvf->recvOptionsContainer->setBounds(Rectangle<int>(0,0,defWidth,defHeight));
+        pvf->recvOptionsContainer->setBounds(juce::Rectangle<int>(0,0,defWidth,defHeight));
         
         wrap->setViewedComponent(pvf->recvOptionsContainer.get(), false);
         pvf->recvOptionsContainer->setVisible(true);
@@ -2322,7 +2322,7 @@ void PeersContainerView::showRecvOptions(int dindex, bool flag, Component * from
 
         updatePeerViews(dindex);
         
-        Rectangle<int> bounds =  dw->getLocalArea(nullptr, fromView ? fromView->getScreenBounds() : pvf->recvOptionsButton->getScreenBounds());
+        juce::Rectangle<int> bounds =  dw->getLocalArea(nullptr, fromView ? fromView->getScreenBounds() : pvf->recvOptionsButton->getScreenBounds());
         DBG("callout bounds: " << bounds.toString());
         recvOptionsCalloutBox = & CallOutBox::launchAsynchronously (std::move(wrap), bounds , dw, false);
         mRecvOptIndex = dindex;
@@ -2437,7 +2437,7 @@ void PeersContainerView::showSendOptions(int dindex, bool flag, Component * from
 
         auto * pvf = mPeerViews.getUnchecked(dindex);
         
-        pvf->sendOptionsContainer->setBounds(Rectangle<int>(0,0,defWidth,defHeight));
+        pvf->sendOptionsContainer->setBounds(juce::Rectangle<int>(0,0,defWidth,defHeight));
         
         wrap->setViewedComponent(pvf->sendOptionsContainer.get(), false);
         pvf->sendOptionsContainer->setVisible(true);
@@ -2445,7 +2445,7 @@ void PeersContainerView::showSendOptions(int dindex, bool flag, Component * from
         pvf->sendOptionsBox.performLayout(pvf->sendOptionsContainer->getLocalBounds());
 
         
-        Rectangle<int> bounds =  dw->getLocalArea(nullptr, fromView ? fromView->getScreenBounds() : pvf->sendOptionsButton->getScreenBounds());
+        juce::Rectangle<int> bounds =  dw->getLocalArea(nullptr, fromView ? fromView->getScreenBounds() : pvf->sendOptionsButton->getScreenBounds());
         DBG("callout bounds: " << bounds.toString());
         sendOptionsCalloutBox = & CallOutBox::launchAsynchronously (std::move(wrap), bounds , dw, false);
         mSendOptIndex = dindex;
@@ -2521,7 +2521,7 @@ void PeersContainerView::showPopupMenu(Component * source, int dindex)
         dw = source->findParentComponentOfClass<Component>();        
     }
     
-    Rectangle<int> bounds =  dw->getLocalArea(nullptr, source->getScreenBounds());
+    juce::Rectangle<int> bounds =  dw->getLocalArea(nullptr, source->getScreenBounds());
     
     GenericItemChooser::launchPopupChooser(items, bounds, dw, this, index+1);
 }

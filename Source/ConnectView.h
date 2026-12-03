@@ -172,7 +172,7 @@ private:
     std::unique_ptr<Label> mPublicServerUserStaticLabel;
     std::unique_ptr<GroupComponent> mPublicGroupComponent;
     std::unique_ptr<TwSplitBar> mPublicSplitBar;   // SonobusTW: between the rooms list and Who's here
-    Rectangle<int> mPublicSplitArea;                // the area the two share (in mPublicGroupComponent)
+    juce::Rectangle<int> mPublicSplitArea;                // the area the two share (in mPublicGroupComponent)
     void layoutPublicSplit();
     std::unique_ptr<Label> mPublicServerInfoStaticLabel;
     std::unique_ptr<TextButton> mPublicServerAddGroupButton;
