@@ -52,7 +52,7 @@ public:
         g.drawText(total, width - pingW - pad, 0, pingW, line1, Justification::centredRight, false);
 
         // flag (picked, or guessed = faded), name, instrument icons
-        const int flagW = IdentityBadge::paintFlag(g, Rectangle<int>(pad + 8, 0, 24, line1), p.countryCode);
+        const int flagW = IdentityBadge::paintFlag(g, juce::Rectangle<int>(pad + 8, 0, 24, line1), p.countryCode);
         const int textX = pad + 8 + (flagW > 0 ? flagW + 2 : 0);
         const int iconsW = IdentityBadge::iconsWidth(Instruments::split(p.instrument).size());
         const Font nameFont (14.0f);
@@ -61,7 +61,7 @@ public:
         g.setFont(nameFont);
         g.setColour (TwTheme::fixText(Colours::whitesmoke));
         g.drawFittedText(p.name, textX, 0, maxTextW, line1, Justification::centredLeft, 1, 0.85f);
-        if (iconsW > 0) IdentityBadge::paintIcons(g, Rectangle<int>(textX + textW + 3, 0, iconsW, line1), p.instrument);
+        if (iconsW > 0) IdentityBadge::paintIcons(g, juce::Rectangle<int>(textX + textW + 3, 0, iconsW, line1), p.instrument);
 
         String line2 = p.pingMs >= 0.0f ? TRANS("ping ") + (p.pingMs < 1.0f ? String("<1") : String((int) std::lround(p.pingMs))) + " ms"
                                         : TRANS("no ping reply");

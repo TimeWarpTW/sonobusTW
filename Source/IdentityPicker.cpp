@@ -45,13 +45,13 @@ public:
         const int h = area.getHeight();
         if (image.isValid()) {
             const int fh = jmin(h, 16), fw = fh * 4 / 3;
-            Rectangle<float> fr((float) area.getX(), (float) area.getY() + (h - fh) * 0.5f, (float) fw, (float) fh);
+            juce::Rectangle<float> fr((float) area.getX(), (float) area.getY() + (h - fh) * 0.5f, (float) fw, (float) fh);
             g.drawImage(image, fr, RectanglePlacement::stretchToFit);
             area.removeFromLeft(fw + 6);
         }
         else if (drawable) {
             const int ih = jmin(h, 20);
-            Rectangle<float> ir((float) area.getX(), (float) area.getY() + (h - ih) * 0.5f, (float) ih, (float) ih);
+            juce::Rectangle<float> ir((float) area.getX(), (float) area.getY() + (h - ih) * 0.5f, (float) ih, (float) ih);
             drawable->drawWithin(g, ir, RectanglePlacement::centred, 1.0f);
             area.removeFromLeft(ih + 6);
         }
@@ -117,7 +117,7 @@ void IdentityPicker::resized()
     if (area.getHeight() < 60 && area.getWidth() >= 560) {
         // one row (wide screens): Country | Instrument | 2nd
         const int third = area.getWidth() / 3;
-        auto place = [] (Rectangle<int> r, Label & l, Component & b, int labw) {
+        auto place = [] (juce::Rectangle<int> r, Label & l, Component & b, int labw) {
             l.setBounds(r.removeFromLeft(labw));
             b.setBounds(r.reduced(2, 1));
         };
@@ -289,12 +289,12 @@ void IdentityBadge::updateBounds()
     owner->setBorderSize(BorderSize<int>(1, fw > 0 ? 4 + fw + 2 : 5, 1, 5 + iw));
 }
 
-int IdentityBadge::paintFlag (Graphics & g, Rectangle<int> area, const String & countryCode)
+int IdentityBadge::paintFlag (Graphics & g, juce::Rectangle<int> area, const String & countryCode)
 {
     if (countryCode.isEmpty()) return 0;
     const auto flag = CountryFlags::flagFor(countryCode);
     if (!flag.isValid()) return 0;
-    Rectangle<float> fr((float) area.getX(), area.getCentreY() - 6.5f, 18.0f, 13.0f);
+    juce::Rectangle<float> fr((float) area.getX(), area.getCentreY() - 6.5f, 18.0f, 13.0f);
     // a lower-case code = guessed from their internet address: drawn faded
     const bool guessed = isGuessedCountry(countryCode);
     g.setOpacity(guessed ? 0.45f : 1.0f);
@@ -305,7 +305,7 @@ int IdentityBadge::paintFlag (Graphics & g, Rectangle<int> area, const String & 
     return 18 + 3;
 }
 
-int IdentityBadge::paintIcons (Graphics & g, Rectangle<int> area, const String & instrumentId,
+int IdentityBadge::paintIcons (Graphics & g, juce::Rectangle<int> area, const String & instrumentId,
                                const OwnedArray<Drawable> * iconsIn)
 {
     int x = area.getX();
@@ -318,7 +318,7 @@ int IdentityBadge::paintIcons (Graphics & g, Rectangle<int> area, const String &
         iconsIn = &own;
     }
     for (auto * ic : *iconsIn) {
-        ic->drawWithin(g, Rectangle<float>((float) x, cy - 8.0f, 16.0f, 16.0f), RectanglePlacement::centred, 0.9f);
+        ic->drawWithin(g, juce::Rectangle<float>((float) x, cy - 8.0f, 16.0f, 16.0f), RectanglePlacement::centred, 0.9f);
         x += 16 + 3;
     }
     return x - area.getX();

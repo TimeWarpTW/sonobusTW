@@ -26,9 +26,9 @@ public:
     // "us" (lower case) = guessed from an internet address; "US" = picked by them; "-" = hidden
     static bool isGuessedCountry (const String & cc) { return cc.length() == 2 && cc != cc.toUpperCase(); }
     // paint a flag at the left of an area; returns the width used (0 if none)
-    static int paintFlag (Graphics & g, Rectangle<int> area, const String & countryCode);
+    static int paintFlag (Graphics & g, juce::Rectangle<int> area, const String & countryCode);
     // paint instrument icons ("first,second") from the left of an area; returns the width used
-    static int paintIcons (Graphics & g, Rectangle<int> area, const String & instrumentIds,
+    static int paintIcons (Graphics & g, juce::Rectangle<int> area, const String & instrumentIds,
                            const OwnedArray<Drawable> * icons = nullptr);
     // width needed for the icons
     static int iconsWidth (int numIcons) { return numIcons > 0 ? 3 + numIcons * (16 + 3) : 0; }

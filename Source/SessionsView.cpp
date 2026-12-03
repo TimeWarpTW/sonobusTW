@@ -104,7 +104,7 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
     g.drawText(total, width - pingW - pad, 0, pingW, line1, Justification::centredRight, false);
 
     // their flag (if they use SonobusTW and picked one), the name, then their instrument icons
-    const int flagW = IdentityBadge::paintFlag(g, Rectangle<int>(pad, 0, 24, line1), p.countryCode);
+    const int flagW = IdentityBadge::paintFlag(g, juce::Rectangle<int>(pad, 0, 24, line1), p.countryCode);
     const int textX = pad + (flagW > 0 ? flagW + 2 : 0);
     const int iconsW = IdentityBadge::iconsWidth(Instruments::split(p.instrument).size());
     const Font nameFont (14.0f);
@@ -113,7 +113,7 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
     g.setFont(nameFont);
     g.setColour (TwTheme::fixText(Colours::whitesmoke));
     g.drawFittedText(p.name, textX, 0, maxTextW, line1, Justification::centredLeft, 1, 0.85f);
-    if (iconsW > 0) IdentityBadge::paintIcons(g, Rectangle<int>(textX + textW + 3, 0, iconsW, line1), p.instrument);
+    if (iconsW > 0) IdentityBadge::paintIcons(g, juce::Rectangle<int>(textX + textW + 3, 0, iconsW, line1), p.instrument);
 
     // plain network ping on the second line, e.g. "ping 24 ms"
     String line2;

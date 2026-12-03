@@ -1,12 +1,14 @@
 #!/bin/bash
 # Windows test copy packaging (run by the "Windows test copy" recipe on GitHub, after the build).
-# Usage: windows-tw/package-test-copy.sh <version>   (needs EXPIRES_TEXT, EXPIRES_FILE set)
+# Usage: windows-tw/package-test-copy.sh <version> <hours>   (needs EXPIRES_TEXT, EXPIRES_FILE set)
 # Makes dist-win/SonobusTWv<version>TM-Windows-expires-<date>.zip and ...-Setup.exe
 set -eE
 # on any failure: show which line and command failed at the top of the run's page
 trap 'echo "::error::package-test-copy.sh line $LINENO failed: $BASH_COMMAND"' ERR
 
 VERSION="$1"
+HOURS="${2:-48}"
+if [ $((HOURS % 24)) -eq 0 ]; then LENGTH="$((HOURS / 24))-day"; else LENGTH="${HOURS}-hour"; fi
 APP="SonobusTWv${VERSION}TM"
 OUT="$APP-Windows-expires-$EXPIRES_FILE"
 EXE="$(find build-win -name "$APP.exe" -path '*Standalone*' | head -n 1)"
@@ -18,7 +20,7 @@ mkdir -p "dist-win/$OUT"
 cp "$EXE" "dist-win/$OUT/$APP.exe"
 
 cat > "dist-win/$OUT/READ ME FIRST.txt" <<TXT
-$APP - 2-day test copy for Windows
+$APP - $LENGTH test copy for Windows
 ==================================
 
 This is a test copy of SonobusTW (a modified SonoBus, version 1.7.2-TW$VERSION).
@@ -51,7 +53,8 @@ ICON="$(find build-win -name icon.ico | head -n 1)"
 ARGS=("/DAppName=$APP" "/DOutName=$OUT-Setup" "/DAppVersion=$(cat build-win/tw-version-string.txt)"
       "/DSourceDir=$(cygpath -w "$PWD/dist-win/$OUT")" "/DOutDir=$(cygpath -w "$PWD/dist-win")")
 [ -n "$ICON" ] && ARGS+=("/DIconFile=$(cygpath -w "$PWD/$ICON")")
-if ! "$ISCC" "${ARGS[@]}" "$(cygpath -w "$PWD/windows-tw/SonobusTW.iss")" > iscc.log 2>&1; then
+# MSYS_NO_PATHCONV: stops Git Bash turning the /D... settings into file paths
+if ! MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" "$ISCC" "${ARGS[@]}" "$(cygpath -w "$PWD/windows-tw/SonobusTW.iss")" > iscc.log 2>&1; then
   grep -v "^\s*$" iscc.log | tail -n 8 | while IFS= read -r l; do echo "::error::Inno Setup: $l"; done
   exit 1
 fi
