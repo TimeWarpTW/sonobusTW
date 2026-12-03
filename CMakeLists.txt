@@ -88,7 +88,7 @@ if (TW_LOCK_UUID)
     add_compile_definitions(TW_LOCK_UUID_STR="${TW_LOCK_UUID}")
     message(STATUS "SonobusTW locked to Mac ${TW_LOCK_UUID}")
 endif()
-# ---- SonobusTW 2-day trial copy (e.g. SonobusTWv105TM) ----
+# ---- SonobusTW trial copy (2-day unless -DTW_TRIAL_HOURS says otherwise) (e.g. SonobusTWv105TM) ----
 # cmake -DTW_EXPIRES_AT=<seconds since 1970> -DTW_TRIAL_OF=<version number> makes a separate
 # app, e.g. "SonobusTWv105TM", that stops working at that moment (by the computer's clock).
 # Normal builds don't set it.
@@ -103,6 +103,18 @@ if (TW_EXPIRES_AT)
     set(TW_VERSION_STRING "${PROJECT_VERSION}-TW${TW_TRIAL_OF}-TM")
     add_compile_definitions(TW_APP_DISPLAY_NAME="${TW_APP_NAME}")
     add_compile_definitions(TW_EXPIRES_AT_SECS=${TW_EXPIRES_AT})
+    # how long it lasts, for its messages: -DTW_TRIAL_HOURS=120 -> "5-day", 36 -> "36-hour"
+    if (NOT TW_TRIAL_HOURS)
+        set(TW_TRIAL_HOURS 48)
+    endif()
+    math(EXPR TW_TRIAL_REM "${TW_TRIAL_HOURS} % 24")
+    if (TW_TRIAL_REM EQUAL 0)
+        math(EXPR TW_TRIAL_DAYS "${TW_TRIAL_HOURS} / 24")
+        set(TW_TRIAL_LENGTH "${TW_TRIAL_DAYS}-day")
+    else()
+        set(TW_TRIAL_LENGTH "${TW_TRIAL_HOURS}-hour")
+    endif()
+    add_compile_definitions(TW_TRIAL_LENGTH="${TW_TRIAL_LENGTH}")
     message(STATUS "SonobusTW trial copy: ${TW_APP_NAME}, expires at ${TW_EXPIRES_AT}")
 endif()
 configure_file(Source/TWVersion.h.in ${CMAKE_BINARY_DIR}/generated/TWVersion.h)
