@@ -455,6 +455,11 @@ GOOD TO KNOW
   Since TW153: Hippie is gone (opens as Classic), there's a new Grey
   theme, Christmas is now Christmas Mint and White Christmas is now Pink
   Poodle (same colours, your choice is kept).
+  Since TW161/TW162: six band themes - Rush, AC/DC, Springsteen, Miles
+  Davis, Metallica and US. Each has a faint picture behind the player
+  list (a starburst, lightning bolts, denim, jazz notes, brushed steel,
+  stars and stripes). They're original drawings in the bands' style, not
+  the bands' logos or album covers, and they don't move.
 - SonobusTW keeps its own settings, separate from the regular SonoBus.
   The first time it starts, it copies your regular SonoBus setup on this
   computer (audio devices, inputs, your name, recent groups), if you've

@@ -164,6 +164,149 @@ namespace TwTheme
     // any more (White Christmas, before called Canadian, showed a Canadian flag).
     inline const char * flagSvg() { return ""; }
 
+    // TW162: faint background pictures for the band themes, drawn in code (original designs,
+    // not the bands' logos or album covers). Drawn in the main area behind the player rows,
+    // kept faint so text stays readable. Other themes draw nothing.
+    inline void boltPath (Path & p, Rectangle<float> b)
+    {
+        const float pts[][2] = { {0.58f,0.0f},{0.18f,0.56f},{0.44f,0.56f},{0.28f,1.0f},{0.84f,0.38f},{0.56f,0.38f},{0.78f,0.0f} };
+        p.startNewSubPath(b.getX() + pts[0][0] * b.getWidth(), b.getY() + pts[0][1] * b.getHeight());
+        for (int i = 1; i < 7; ++i) p.lineTo(b.getX() + pts[i][0] * b.getWidth(), b.getY() + pts[i][1] * b.getHeight());
+        p.closeSubPath();
+    }
+
+    inline bool hasArt()
+    {
+        const String id = current().id;
+        return id == "rush" || id == "acdc" || id == "springsteen" || id == "milesdavis" || id == "metallica" || id == "us";
+    }
+
+    inline void drawArt (Graphics & g, Rectangle<float> r)
+    {
+        if (!hasArt() || r.isEmpty()) return;
+        const String id = current().id;
+        Graphics::ScopedSaveState save(g);
+        g.reduceClipRegion(r.toNearestInt());
+        const float w = r.getWidth(), h = r.getHeight();
+        const float s = jmin(w, h);
+        Random rnd(2112);
+
+        if (id == "rush") {
+            // a red starburst with a star in a circle on the right, and a few small stars
+            const Point<float> c(r.getRight() - jmin(w * 0.22f, 260.0f), r.getY() + jmin(h * 0.45f, 260.0f));
+            const float len = std::hypot(w, h);
+            Path rays;
+            for (int i = 0; i < 36; ++i) {
+                const float a = MathConstants<float>::twoPi * i / 36.0f, da = MathConstants<float>::twoPi / 72.0f;
+                rays.startNewSubPath(c);
+                rays.lineTo(c.x + len * std::cos(a - da * 0.5f), c.y + len * std::sin(a - da * 0.5f));
+                rays.lineTo(c.x + len * std::cos(a + da * 0.5f), c.y + len * std::sin(a + da * 0.5f));
+                rays.closeSubPath();
+            }
+            g.setGradientFill(ColourGradient(Colour(0xffff3040).withAlpha(0.12f), c.x, c.y, Colour(0xffff3040).withAlpha(0.0f), c.x + len * 0.6f, c.y, true));
+            g.fillPath(rays);
+            const float rad = jlimit(40.0f, 110.0f, s * 0.2f);
+            g.setColour(Colours::white.withAlpha(0.10f));
+            g.drawEllipse(c.x - rad, c.y - rad, rad * 2, rad * 2, 2.0f);
+            Path star; star.addStar(c, 5, rad * 0.38f, rad * 0.92f, MathConstants<float>::pi);
+            g.setColour(Colour(0xffff3040).withAlpha(0.14f)); g.fillPath(star);
+            g.setColour(Colours::white.withAlpha(0.10f)); g.strokePath(star, PathStrokeType(1.5f));
+            for (int i = 0; i < 40; ++i) {
+                const float x = r.getX() + rnd.nextFloat() * w, y = r.getY() + rnd.nextFloat() * h, sz = 1.0f + rnd.nextFloat() * 2.5f;
+                g.setColour(Colours::white.withAlpha(0.05f + rnd.nextFloat() * 0.08f));
+                Path p; p.addStar({x, y}, 5, sz * 0.45f, sz * 1.2f); g.fillPath(p);
+            }
+        }
+        else if (id == "acdc") {
+            // jagged lightning bolts, gold with a red shadow
+            const float bh = jmin(h * 0.85f, 420.0f), bw = bh * 0.45f;
+            const float xs[] = { 0.12f, 0.5f, 0.86f }, ys[] = { 0.08f, 0.2f, 0.04f }, sc[] = { 0.8f, 1.0f, 0.7f };
+            for (int i = 0; i < 3; ++i) {
+                Rectangle<float> b(r.getX() + xs[i] * w - bw * sc[i] * 0.5f, r.getY() + ys[i] * h, bw * sc[i], bh * sc[i]);
+                Path p; boltPath(p, b);
+                g.setColour(Colour(0xffd9161f).withAlpha(0.22f)); g.strokePath(p, PathStrokeType(2.0f), AffineTransform::translation(5, 4));
+                g.setColour(Colour(0xffffc72c).withAlpha(0.13f)); g.fillPath(p);
+                g.setColour(Colour(0xffffd75a).withAlpha(0.22f)); g.strokePath(p, PathStrokeType(1.2f));
+            }
+        }
+        else if (id == "springsteen") {
+            // denim weave, with a thin stars-and-stripes strip along the bottom
+            g.setColour(Colours::white.withAlpha(0.035f));
+            for (float x = r.getX() - h; x < r.getRight(); x += 5.0f) g.drawLine(x, r.getBottom(), x + h, r.getY(), 1.0f);
+            g.setColour(Colours::black.withAlpha(0.05f));
+            for (float x = r.getX() - h; x < r.getRight(); x += 9.0f) g.drawLine(x, r.getY(), x + h, r.getBottom(), 1.0f);
+            const float sh = 5.0f;
+            for (int i = 0; i < 5; ++i) {
+                g.setColour((i % 2 == 0 ? Colour(0xffc61f30) : Colour(0xfff7f1e4)).withAlpha(0.13f));
+                g.fillRect(r.getX(), r.getBottom() - (i + 1) * sh, w, sh);
+            }
+            const float bandH = 5 * sh;
+            g.setColour(Colour(0xff1d3150).withAlpha(0.35f));
+            g.fillRect(r.getX(), r.getBottom() - bandH, jmin(160.0f, w * 0.3f), bandH);
+            g.setColour(Colours::white.withAlpha(0.22f));
+            for (float x = r.getX() + 10; x < r.getX() + jmin(160.0f, w * 0.3f) - 5; x += 16) {
+                Path p; p.addStar({x, r.getBottom() - bandH * 0.5f}, 5, 2.2f, 5.5f); g.fillPath(p);
+            }
+        }
+        else if (id == "milesdavis") {
+            // smoky blue haze, thin gold swirls and a few music notes
+            const float hz[][3] = { {0.2f,0.3f,0.5f},{0.75f,0.6f,0.6f},{0.5f,0.95f,0.45f} };
+            for (auto & z : hz) {
+                const float cx = r.getX() + z[0] * w, cy = r.getY() + z[1] * h, rr = z[2] * std::hypot(w, h) * 0.5f;
+                g.setGradientFill(ColourGradient(Colour(0xff6fa8ff).withAlpha(0.09f), cx, cy, Colour(0xff6fa8ff).withAlpha(0.0f), cx + rr, cy, true));
+                g.fillRect(r);
+            }
+            for (int i = 0; i < 3; ++i) {
+                Path p;
+                const float y0 = r.getY() + h * (0.25f + 0.25f * i);
+                p.startNewSubPath(r.getX(), y0);
+                p.cubicTo(r.getX() + w * 0.3f, y0 - h * 0.25f, r.getX() + w * 0.6f, y0 + h * 0.3f, r.getRight(), y0 - h * 0.1f);
+                g.setColour(Colour(0xffe2b65a).withAlpha(0.10f - 0.02f * i));
+                g.strokePath(p, PathStrokeType(1.5f));
+            }
+            for (int i = 0; i < 10; ++i) {
+                const float x = r.getX() + 20 + rnd.nextFloat() * (w - 40), y = r.getY() + 30 + rnd.nextFloat() * (h - 50);
+                const float hs = 6.0f + rnd.nextFloat() * 4.0f;
+                g.setColour(Colour(0xffe2b65a).withAlpha(0.14f + rnd.nextFloat() * 0.06f));
+                Path head; head.addEllipse(-hs, -hs * 0.65f, hs * 2, hs * 1.3f);
+                g.fillPath(head, AffineTransform::rotation(-0.35f).translated(x, y));
+                g.fillRect(x + hs * 0.8f, y - hs * 4.0f, 1.6f, hs * 4.0f);
+                if (i % 2 == 0) {   // a flag on every other note
+                    Path f; f.startNewSubPath(x + hs * 0.8f + 1.6f, y - hs * 4.0f);
+                    f.quadraticTo(x + hs * 2.2f, y - hs * 3.0f, x + hs * 1.8f, y - hs * 1.8f);
+                    g.strokePath(f, PathStrokeType(1.6f));
+                }
+            }
+        }
+        else if (id == "metallica") {
+            // brushed steel, with a jagged bolt of electric blue
+            for (float y = r.getY(); y < r.getBottom(); y += 2.0f) {
+                g.setColour(Colours::white.withAlpha(0.008f + rnd.nextFloat() * 0.03f));
+                g.fillRect(r.getX(), y, w, 1.0f);
+            }
+            const float bh = jmin(h * 0.95f, 480.0f), bw = bh * 0.42f;
+            Rectangle<float> b(r.getRight() - bw - jmin(w * 0.08f, 80.0f), r.getY() + 10, bw, bh);
+            Path p; boltPath(p, b);
+            g.setColour(Colour(0xff2c6bd0).withAlpha(0.13f)); g.fillPath(p);
+            g.setColour(Colour(0xff7fb2ff).withAlpha(0.18f)); g.strokePath(p, PathStrokeType(1.5f));
+            g.setColour(Colours::white.withAlpha(0.06f));
+            g.drawLine(r.getX(), r.getY() + h * 0.5f, r.getRight(), r.getY() + h * 0.5f, 1.0f);
+        }
+        else if (id == "us") {
+            // faint red and white stripes, a row of stars across the top
+            const float sh = jmax(14.0f, h / 13.0f);
+            int i = 0;
+            for (float y = r.getY(); y < r.getBottom(); y += sh, ++i) {
+                g.setColour((i % 2 == 0 ? Colour(0xffc8102e).withAlpha(0.06f) : Colours::white.withAlpha(0.025f)));
+                g.fillRect(r.getX(), y, w, sh);
+            }
+            g.setColour(Colours::white.withAlpha(0.16f));
+            for (float x = r.getX() + 18; x < r.getRight() - 8; x += 34) {
+                Path p; p.addStar({x, r.getY() + 16}, 5, 3.0f, 7.5f, MathConstants<float>::pi); g.fillPath(p);
+            }
+        }
+    }
+
     // the title colour (Classic: SonobusTW green)
     inline Colour title() { return Colour(current().title); }
 

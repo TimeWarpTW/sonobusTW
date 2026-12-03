@@ -13,6 +13,11 @@ if (WIN32)
     #set (CMAKE_GENERATOR_TOOLSET ClangCL)
     #static linking in Windows
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    if (MSVC)
+        # SonobusTW: the source files are UTF-8 (e.g. the "≈" and "·" in the Who's here list),
+        # and the editor file is very large
+        add_compile_options(/utf-8 /bigobj)
+    endif()
 endif()
 
 # If we are compiling for Mac OS we want to target OS versions down to 10.9

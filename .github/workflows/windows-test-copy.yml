@@ -1,0 +1,112 @@
+# Builds a Windows TEST COPY of SonobusTW (e.g. "SonobusTWv162TM") that stops working
+# a number of hours (48 unless you change it) after it is built.
+# It only runs when you start it: github.com -> your fork -> Actions -> "Windows test copy"
+# -> Run workflow. The finished files (installer + portable ZIP) appear at the bottom of that
+# run's page (under "Artifacts") and are deleted automatically after 1 day.
+# It builds the "tw<version>-trial" branch (that version plus the expiry code).
+# Built without ASIO (Windows Audio only) - ASIO needs Steinberg's SDK and its license.
+name: Windows test copy
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Which SonobusTW version (uses branch tw<version>-trial)"
+        default: "162"
+        required: true
+      hours:
+        description: "Stops working this many hours after it is built"
+        default: "48"
+        required: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: tw${{ inputs.version }}-trial
+          fetch-depth: 0        # full history, so the TW version number comes out right
+
+      - name: Prepare the build
+        shell: bash
+        run: |
+          EXPIRES=$(( $(date +%s) + ${{ inputs.hours }} * 3600 ))
+          echo "EXPIRES=$EXPIRES" >> "$GITHUB_ENV"
+          echo "EXPIRES_TEXT=$(date -u -d "@$EXPIRES" '+%a %b %d %Y, %H:%M UTC')" >> "$GITHUB_ENV"
+          echo "EXPIRES_FILE=$(date -u -d "@$EXPIRES" '+%Y-%m-%d-%H%M')" >> "$GITHUB_ENV"
+          cmake -S . -B build-win -G "Visual Studio 17 2022" -A x64 -DTW_EXPIRES_AT=$EXPIRES -DTW_TRIAL_OF=${{ inputs.version }}
+
+      - name: Build SonobusTW
+        shell: bash
+        run: |
+          set +e
+          cmake --build build-win --config Release --target SonoBus_Standalone --parallel > build.log 2>&1
+          code=$?
+          tail -n 40 build.log
+          if [ $code -ne 0 ]; then
+            # the first compile errors, shown at the top of the run's page
+            grep -E ": (fatal )?error [A-Z]+[0-9]+" build.log | sed -E 's#^.*[\\/](Source|deps)[\\/]#\1/#' | awk '!seen[$0]++' | head -n 10 | while IFS= read -r l; do echo "::error::$l"; done
+          fi
+          exit $code
+
+      - name: Keep the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 1
+
+      - name: Make the ZIP and the installer
+        shell: bash
+        run: |
+          APP="SonobusTWv${{ inputs.version }}TM"
+          OUT="$APP-Windows-expires-$EXPIRES_FILE"
+          mkdir -p "dist-win/$OUT"
+          cp "build-win/SonoBus_artefacts/Release/Standalone/$APP.exe" "dist-win/$OUT/$APP.exe"
+          cat > "dist-win/$OUT/READ ME FIRST.txt" <<TXT
+          $APP - 2-day test copy for Windows
+          ==================================
+
+          This is a test copy of SonobusTW (a modified SonoBus, version 1.7.2-TW${{ inputs.version }}).
+          It stops working on $EXPIRES_TEXT (UTC - check your own time zone).
+          After that it won't open any more. If it's open then, it warns you 10 minutes
+          before and closes at that time.
+
+          It's a separate program with its own settings: it doesn't change your regular
+          SonoBus or SonobusTW.
+
+          INSTALLING
+          1. Double-click $OUT-Setup.exe.
+             Windows may say "Windows protected your PC": click "More info",
+             then "Run anyway". It installs into Program Files and lets the
+             program through Windows Firewall (it needs that for network audio).
+             (Or use the ZIP: unzip it anywhere and double-click $APP.exe.)
+          2. Use headphones.
+          3. Choose your audio device in the app's Setup Audio. This test copy
+             has Windows Audio only (no ASIO).
+
+          It connects with regular SonoBus and SonobusTW users as normal.
+          Uninstall: Windows Settings > Apps > $APP.
+          TXT
+          sed -i 's/^          //' "dist-win/$OUT/READ ME FIRST.txt"
+          (cd dist-win && 7z a -tzip "$OUT.zip" "./$OUT/*" > /dev/null)
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          if [ ! -f "$ISCC" ]; then choco install innosetup -y --no-progress > /dev/null; fi
+          ICON=$(find build-win -name icon.ico | head -n 1)
+          ICONARG=""
+          [ -n "$ICON" ] && ICONARG="/DIconFile=$(cygpath -w "$ICON")"
+          "$ISCC" /Q "/DAppName=$APP" "/DOutName=$OUT-Setup" "/DAppVersion=$(cat build-win/tw-version-string.txt)" \
+            "/DSourceDir=$(cygpath -w "$PWD/dist-win/$OUT")" "/DOutDir=$(cygpath -w "$PWD/dist-win")" $ICONARG windows-tw/SonobusTW.iss
+          ls -la dist-win
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+
+      - name: Make it downloadable (for 1 day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.OUT }}
+          path: |
+            dist-win/*-Setup.exe
+            dist-win/*.zip
+          retention-days: 1

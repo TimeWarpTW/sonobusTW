@@ -416,6 +416,12 @@ void PeersContainerView::paint(Graphics & g)
     
     g.setColour(TwTheme::tint(bgColor));
     g.fillRoundedRectangle(bounds.toFloat(), 6.0f);
+    if (TwTheme::hasArt()) {   // TW162: band theme background picture
+        Graphics::ScopedSaveState save(g);
+        Path clip; clip.addRoundedRectangle(bounds.toFloat(), 6.0f);
+        g.reduceClipRegion(clip);
+        TwTheme::drawArt(g, bounds.toFloat());
+    }
     g.setColour(outlineColor);
     g.drawRoundedRectangle(bounds.toFloat(), 6.0f, 0.5f);
 

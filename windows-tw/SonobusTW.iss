@@ -1,6 +1,6 @@
 ; SonobusTW Windows installer (Inno Setup 6 script)
 ; Built automatically by build-windows.bat when Inno Setup is installed.
-; build-windows.bat passes:  /DAppVersion=1.7.2-TWnn  /DSourceDir=<folder with SonobusTW.exe + READ ME>
+; build-windows.bat passes:  /DAppVersion=1.7.2-TWnn  /DSourceDir=<folder with {#AppName}.exe + READ ME>
 ;                            /DOutDir=<where to put the Setup.exe>  [/DIconFile=<icon.ico>]
 
 #ifndef AppVersion
@@ -12,21 +12,33 @@
 #ifndef OutDir
   #define OutDir "..\dist-win"
 #endif
+; a test copy passes /DAppName=SonobusTWv<n>TM and /DOutName=<file name>: it installs as a
+; separate program (own folder, own uninstall entry), next to a regular SonobusTW
+#ifndef AppName
+  #define AppName "SonobusTW"
+#endif
+#ifndef OutName
+  #define OutName AppName + "-" + AppVersion + "-Setup"
+#endif
 
 [Setup]
 ; fixed id: lets newer SonobusTW installers update an existing installation
+#if AppName == "SonobusTW"
 AppId={{D172F7E1-7770-4FAB-B6BD-196528AD37DE}
-AppName=SonobusTW
+#else
+AppId=SonobusTW-testcopy-{#AppName}
+#endif
+AppName={#AppName}
 AppVersion={#AppVersion}
-AppVerName=SonobusTW {#AppVersion}
+AppVerName={#AppName} {#AppVersion}
 AppPublisher=SonobusTW (custom build of SonoBus)
-DefaultDirName={autopf}\SonobusTW
-DefaultGroupName=SonobusTW
+DefaultDirName={autopf}\{#AppName}
+DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
-UninstallDisplayIcon={app}\SonobusTW.exe
-UninstallDisplayName=SonobusTW
+UninstallDisplayIcon={app}\{#AppName}.exe
+UninstallDisplayName={#AppName}
 OutputDir={#OutDir}
-OutputBaseFilename=SonobusTW-{#AppVersion}-Setup
+OutputBaseFilename={#OutName}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -46,23 +58,23 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
 
 [Files]
-Source: "{#SourceDir}\SonobusTW.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\{#AppName}.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\READ ME FIRST.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\SonobusTW"; Filename: "{app}\SonobusTW.exe"
-Name: "{group}\SonobusTW - READ ME FIRST"; Filename: "{app}\READ ME FIRST.txt"
-Name: "{group}\Uninstall SonobusTW"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\SonobusTW"; Filename: "{app}\SonobusTW.exe"; Tasks: desktopicon
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppName}.exe"
+Name: "{group}\{#AppName} - READ ME FIRST"; Filename: "{app}\READ ME FIRST.txt"
+Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppName}.exe"; Tasks: desktopicon
 
 [Run]
 ; let SonobusTW through Windows Firewall (it needs incoming network audio)
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""SonobusTW"""; Flags: runhidden waituntilterminated
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""SonobusTW"" dir=in action=allow program=""{app}\SonobusTW.exe"" enable=yes profile=any"; Flags: runhidden waituntilterminated; StatusMsg: "Allowing SonobusTW through Windows Firewall..."
-Filename: "{app}\SonobusTW.exe"; Description: "Start SonobusTW now"; Flags: nowait postinstall skipifsilent
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#AppName}"""; Flags: runhidden waituntilterminated
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#AppName}"" dir=in action=allow program=""{app}\{#AppName}.exe"" enable=yes profile=any"; Flags: runhidden waituntilterminated; StatusMsg: "Allowing {#AppName} through Windows Firewall..."
+Filename: "{app}\{#AppName}.exe"; Description: "Start {#AppName} now"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""SonobusTW"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFirewallRule"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#AppName}"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFirewallRule"
 
 ; Your SonobusTW settings (%APPDATA%\SonoBus\SonobusTW.settings) are kept when uninstalling.

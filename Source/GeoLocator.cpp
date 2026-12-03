@@ -36,7 +36,7 @@ Table & table()
         for (uint32 i = 0; i < numLabels; ++i) {
             const auto len = (uint16) in.readShort();
             MemoryBlock mb;
-            if (len > 0 && in.readIntoMemoryBlock(mb, len) != (ssize_t) len) return;
+            if (len > 0 && (size_t) in.readIntoMemoryBlock(mb, len) != (size_t) len) return;
             t.labels.push_back(String::fromUTF8((const char *) mb.getData(), (int) mb.getSize()));
         }
 
