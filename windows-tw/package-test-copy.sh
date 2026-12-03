@@ -51,7 +51,8 @@ ICON="$(find build-win -name icon.ico | head -n 1)"
 ARGS=("/DAppName=$APP" "/DOutName=$OUT-Setup" "/DAppVersion=$(cat build-win/tw-version-string.txt)"
       "/DSourceDir=$(cygpath -w "$PWD/dist-win/$OUT")" "/DOutDir=$(cygpath -w "$PWD/dist-win")")
 [ -n "$ICON" ] && ARGS+=("/DIconFile=$(cygpath -w "$PWD/$ICON")")
-if ! "$ISCC" "${ARGS[@]}" "$(cygpath -w "$PWD/windows-tw/SonobusTW.iss")" > iscc.log 2>&1; then
+# MSYS_NO_PATHCONV: stops Git Bash turning the /D... settings into file paths
+if ! MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" "$ISCC" "${ARGS[@]}" "$(cygpath -w "$PWD/windows-tw/SonobusTW.iss")" > iscc.log 2>&1; then
   grep -v "^\s*$" iscc.log | tail -n 8 | while IFS= read -r l; do echo "::error::Inno Setup: $l"; done
   exit 1
 fi
