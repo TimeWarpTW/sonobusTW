@@ -435,6 +435,8 @@ private:
     void pickRandom (int list)
     {
         if (searching) return;
+        // TW171: Sonobus Lounge Songs: its Song Wheel picks, and everyone on SonobusTW sees it spin
+        if (list == SongSearch::loungeSongs) { LoungeSongs::startWheel(proc, onCalled); close(); return; }
         searching = true;
         findButton.setEnabled(false);
         previewButton.setEnabled(false);

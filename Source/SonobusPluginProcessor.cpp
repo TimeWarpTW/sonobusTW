@@ -2764,6 +2764,23 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             
             const StringArray tagList = StringArray::fromTokens(tags, ",", "");
             if (tagList.contains("twack")) return false;   // SonobusTW "received" answers aren't shown
+            // TW171: a shared Song Wheel (not shown as a chat line)
+            if (tagList.contains("twwheel")) {
+                if (!isAddressBlocked(endpoint->ipaddr)) {
+                    for (auto & t : tagList) {
+                        if (!t.startsWith("twwheeld=")) continue;
+                        MemoryOutputStream mo;
+                        if (!Base64::convertFromBase64(mo, t.substring(9))) break;
+                        const String json = mo.toUTF8();
+                        if (!JSON::parse(json).isObject()) break;
+                        { const ScopedLock sl(mSongLock); mSongWheelJson = json.substring(0, 20000); }
+                        ++mSongWheelChanges;
+                        std::cout << "WHEEL received from " << from << std::endl;
+                        break;
+                    }
+                }
+                return false;
+            }
 
             if (!isAddressBlocked(endpoint->ipaddr)) {
                 // SonobusTW Now Playing song card (the message itself is still shown as a chat line)
@@ -3223,6 +3240,7 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
     }
     // SonobusTW: the country and instrument they picked (regular SonoBus doesn't send these)
     if (infodata.hasProperty("twcc")) {
+        peer->remoteIsTw = true;   // TW171: also from "twcc" (older SonobusTW without "twjoin")
         peer->remoteTwCountry = infodata.getProperty("twcc", "").toString().trim().toUpperCase().substring(0, 2);
     }
     if (infodata.hasProperty("twinst")) {
@@ -9230,6 +9248,18 @@ double SonobusAudioProcessor::getRemotePeerJoinMs(int index) const
     const ScopedReadLock sl (mCoreLock);
     if (index < 0 || index >= mRemotePeers.size()) return 0.0;
     return mRemotePeers.getUnchecked(index)->remoteTwJoinMs;
+}
+
+// TW171: the shared Song Wheel to everyone on SonobusTW here (hidden; regular SonoBus doesn't get it)
+void SonobusAudioProcessor::sendSongWheel (const String & json)
+{
+    StringArray to;
+    for (int i = 0; i < getNumberRemotePeers(); ++i)
+        if (getRemotePeerConnected(i) && isRemotePeerTw(i)) to.add(getRemotePeerUserName(i));
+    std::cout << "WHEEL sent to " << (to.isEmpty() ? String("nobody (no one else on SonobusTW here)") : to.joinIntoString(", ")) << std::endl;
+    if (to.isEmpty()) return;
+    const String tags = "twwheel,twwheeld=" + Base64::toBase64(json.toRawUTF8(), json.getNumBytesAsUTF8());
+    sendChatEvent(SBChatEvent(SBChatEvent::UserType, getCurrentJoinedGroup(), getCurrentUsername(), to.joinIntoString("|"), tags, ""));
 }
 
 bool SonobusAudioProcessor::getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const

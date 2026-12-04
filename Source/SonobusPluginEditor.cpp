@@ -2470,6 +2470,15 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
 
         if (mStartupCheckState < 3) startupRoomCheckTick();
         updateSongBanner();
+        // TW171: someone's Song Wheel arrived: spin the same wheel here
+        {
+            const int wc = processor.getSongWheelCount();
+            if (mSongWheelShown < 0) mSongWheelShown = wc;
+            else if (wc != mSongWheelShown) {
+                mSongWheelShown = wc;
+                LoungeSongs::playWheel(processor, songCalledHere(), processor.getSongWheel());
+            }
+        }
 
         // SonobusTW: every 2 s share our connection times, and re-check Leader mode
         {

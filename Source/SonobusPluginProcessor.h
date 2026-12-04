@@ -546,6 +546,11 @@ public:
     File getSongLogFile() const;
     void updateSongShare();                    // every 2 s (from the editor)
     int getSongChangeCount() const { return mSongChanges.load(); }
+    // TW171: the shared Song Wheel (Random pick with Sonobus Lounge Songs). The wheel's songs and
+    // winner go only to people on SonobusTW, as a hidden chat message (regular SonoBus never gets it).
+    void sendSongWheel (const String & json);
+    int getSongWheelCount() const { return mSongWheelChanges.load(); }
+    String getSongWheel() { const ScopedLock sl(mSongLock); return mSongWheelJson; }
     void setSongCardShown (bool yes) { mState.state.setProperty("twSongCard", yes, nullptr); }   // the Song button: card on / off
     bool getSongCardShown() const { return (bool) mState.state.getProperty("twSongCard", false); }   // closed until you open it
     void setThemeId (const String & id) { mState.state.setProperty("twTheme", id, nullptr); }   // Options > Theme (TWTheme.h)
@@ -1221,6 +1226,8 @@ private:
     std::set<String> mSongSentTo;
     std::map<String, double> mSongPeerSeenAt;
     std::atomic<int> mSongChanges { 0 };
+    std::atomic<int> mSongWheelChanges { 0 };
+    String mSongWheelJson;
 
     CriticalSection mRecentVisitorsLock;
     std::map<String, double> mRecentVisitors;   // brief "who's here" visitors (name -> when we noticed)
