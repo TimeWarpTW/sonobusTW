@@ -175,8 +175,53 @@ namespace TwTheme
         p.closeSubPath();
     }
 
+    // TW168: your own background picture (Options > Background picture). Only shown on your
+    // screen: it's never sent to anyone or built into SonobusTW. Replaces the theme's picture.
+    struct UserPicture { String path; Image image; float opacity = 0.35f; float size = 1.0f;
+                         float blur = 0.0f; Image blurred; float blurredFor = -1.0f; };
+    // a soft copy of the picture: made smaller, smoothed, then drawn big again (quick, even for photos)
+    inline void makeBlurred (UserPicture & p)
+    {
+        p.blurredFor = p.blur;
+        p.blurred = {};
+        if (!p.image.isValid() || p.blur <= 0.0f) return;
+        const float k = 1.0f + p.blur * 15.0f;   // up to 16 times smaller
+        Image small = p.image.rescaled(jmax(4, roundToInt(p.image.getWidth() / k)), jmax(4, roundToInt(p.image.getHeight() / k)), Graphics::highResamplingQuality);
+        small = small.convertedToFormat(Image::ARGB);
+        ImageConvolutionKernel kernel(5);
+        kernel.createGaussianBlur(1.6f);
+        Image out(Image::ARGB, small.getWidth(), small.getHeight(), true);
+        kernel.applyToImage(out, small, small.getBounds());
+        p.blurred = out;
+    }
+    inline UserPicture & userPicture() { static UserPicture p; return p; }
+    inline void setUserPicture (const String & path, float opacity, float size = 1.0f, float blur = 0.0f)
+    {
+        auto & p = userPicture();
+        p.opacity = jlimit(0.0f, 1.0f, opacity);
+        p.size = jlimit(0.25f, 2.0f, size);
+        p.blur = jlimit(0.0f, 1.0f, blur);
+        if (path == p.path) { if (p.blurredFor != p.blur) makeBlurred(p); return; }
+        p.path = path;
+        p.image = {};
+        if (path.isEmpty()) return;
+        const File f(path);
+        if (!f.existsAsFile()) return;
+        Image im = ImageFileFormat::loadFrom(f);
+        if (!im.isValid()) return;
+        const int maxSide = 2400;   // a huge photo is made smaller once, so drawing stays quick
+        if (jmax(im.getWidth(), im.getHeight()) > maxSide) {
+            const float k = maxSide / (float) jmax(im.getWidth(), im.getHeight());
+            im = im.rescaled(jmax(1, roundToInt(im.getWidth() * k)), jmax(1, roundToInt(im.getHeight() * k)), Graphics::highResamplingQuality);
+        }
+        p.image = im;
+        makeBlurred(p);
+    }
+    inline bool hasUserPicture() { return userPicture().image.isValid(); }
+
     inline bool hasArt()
     {
+        if (hasUserPicture()) return true;
         const String id = current().id;
         return id == "rush" || id == "acdc" || id == "springsteen" || id == "milesdavis" || id == "metallica" || id == "us";
     }
@@ -187,6 +232,25 @@ namespace TwTheme
         const String id = current().id;
         Graphics::ScopedSaveState save(g);
         g.reduceClipRegion(r.toNearestInt());
+        if (hasUserPicture()) {
+            // Picture size (TW168): 100% fills the area (trimmed at the edges, not stretched);
+            // smaller shrinks it toward the whole picture showing (at 25%); bigger zooms in (up to 200%).
+            // Picture strength: how see-through it is.
+            const auto & up = userPicture();
+            const float iw = (float) up.image.getWidth(), ih = (float) up.image.getHeight();
+            const float fill = jmax(r.getWidth() / iw, r.getHeight() / ih);
+            const float fit  = jmin(r.getWidth() / iw, r.getHeight() / ih);
+            const float sc = up.size >= 1.0f ? fill * up.size
+                                             : fit + (fill - fit) * (up.size - 0.25f) / 0.75f;
+            const auto c = r.getCentre();
+            g.setOpacity(up.opacity);
+            // Picture blur: the soft copy, stretched back to the same size
+            const Image & im = up.blurred.isValid() ? up.blurred : up.image;
+            const float bk = iw / (float) im.getWidth(), bk2 = ih / (float) im.getHeight();
+            g.setImageResamplingQuality(Graphics::highResamplingQuality);
+            g.drawImageTransformed(im, AffineTransform::scale(sc * bk, sc * bk2).translated(c.x - iw * sc * 0.5f, c.y - ih * sc * 0.5f));
+            return;
+        }
         const float w = r.getWidth(), h = r.getHeight();
         const float s = jmin(w, h);
         Random rnd(2112);

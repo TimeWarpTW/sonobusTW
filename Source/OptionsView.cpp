@@ -400,6 +400,87 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsComponent->addAndMakeVisible(mOptionsLanguageChoice.get());
     mOptionsComponent->addAndMakeVisible(mOptionsThemeChoice.get());
     mOptionsComponent->addAndMakeVisible(mOptionsThemeLabel.get());
+
+    // TW168: Background picture: [Choose...] [Remove], and how see-through it is
+    mBgPictureLabel = std::make_unique<Label>("", TRANS("Background picture:"));
+    configLabel(mBgPictureLabel.get(), false);
+    mBgPictureLabel->setJustificationType(Justification::centredRight);
+    mBgPictureChooseButton = std::make_unique<TextButton>(TRANS("Choose..."));
+    mBgPictureChooseButton->setTooltip(TRANS("Pick a picture on this computer to show behind the player list. Only you see it - it's never sent to anyone."));
+    mBgPictureChooseButton->onClick = [this] {
+        mBgPictureChooser = std::make_unique<FileChooser>(TRANS("Choose a background picture"),
+                                                          File::getSpecialLocation(File::userPicturesDirectory),
+                                                          "*.jpg;*.jpeg;*.png;*.gif");
+        SafePointer<OptionsView> safeThis(this);
+        mBgPictureChooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [safeThis] (const FileChooser & fc) {
+            if (!safeThis || fc.getResult() == File()) return;
+            safeThis->processor.setBgPicture(fc.getResult().getFullPathName());
+            safeThis->bgPictureChanged();
+        });
+    };
+    mBgPictureRemoveButton = std::make_unique<TextButton>(TRANS("Remove"));
+    mBgPictureRemoveButton->setTooltip(TRANS("Go back to the theme's own background."));
+    mBgPictureRemoveButton->onClick = [this] { processor.setBgPicture({}); bgPictureChanged(); };
+    mBgOpacityLabel = std::make_unique<Label>("", TRANS("Picture strength:"));
+    configLabel(mBgOpacityLabel.get(), false);
+    mBgOpacityLabel->setJustificationType(Justification::centredRight);
+    mBgOpacitySlider = std::make_unique<Slider>(Slider::LinearHorizontal, Slider::TextBoxRight);
+    mBgOpacitySlider->setRange(5.0, 100.0, 1.0);
+    mBgOpacitySlider->setTextValueSuffix("%");
+    mBgOpacitySlider->setTextBoxStyle(Slider::TextBoxRight, true, 50, 18);
+    mBgOpacitySlider->setValue(processor.getBgPictureOpacity() * 100.0, dontSendNotification);
+    mBgOpacitySlider->setScrollWheelEnabled(false);
+    mBgOpacitySlider->setTooltip(TRANS("How strongly your background picture shows: low = faint (names easy to read), 100% = the picture at full strength."));
+    mBgOpacitySlider->onValueChange = [this] {
+        processor.setBgPictureOpacity((float) mBgOpacitySlider->getValue() / 100.0f);
+        TwTheme::setUserPicture(processor.getBgPicture(), processor.getBgPictureOpacity(), processor.getBgPictureSize(), processor.getBgPictureBlur());
+        if (auto * top = getTopLevelComponent()) top->repaint();
+    };
+    mBgOpacitySlider->onDragEnd = [this] { if (saveSettingsIfNeeded) saveSettingsIfNeeded(); };
+    mOptionsComponent->addAndMakeVisible(mBgPictureLabel.get());
+    mOptionsComponent->addAndMakeVisible(mBgPictureChooseButton.get());
+    mOptionsComponent->addAndMakeVisible(mBgPictureRemoveButton.get());
+    mOptionsComponent->addAndMakeVisible(mBgOpacityLabel.get());
+    mOptionsComponent->addAndMakeVisible(mBgOpacitySlider.get());
+    mBgSizeLabel = std::make_unique<Label>("", TRANS("Picture size:"));
+    configLabel(mBgSizeLabel.get(), false);
+    mBgSizeLabel->setJustificationType(Justification::centredRight);
+    mBgSizeSlider = std::make_unique<Slider>(Slider::LinearHorizontal, Slider::TextBoxRight);
+    mBgSizeSlider->setRange(25.0, 200.0, 1.0);
+    mBgSizeSlider->setTextValueSuffix("%");
+    mBgSizeSlider->setTextBoxStyle(Slider::TextBoxRight, true, 50, 18);
+    mBgSizeSlider->setValue(processor.getBgPictureSize() * 100.0, dontSendNotification);
+    mBgSizeSlider->setDoubleClickReturnValue(true, 100.0);
+    mBgSizeSlider->setScrollWheelEnabled(false);
+    mBgSizeSlider->setTooltip(TRANS("100% = the picture fills the background. Smaller: less is trimmed (at 25% the whole picture shows). Bigger: zooms in on the middle. Double-click for 100%."));
+    mBgSizeSlider->onValueChange = [this] {
+        processor.setBgPictureSize((float) mBgSizeSlider->getValue() / 100.0f);
+        TwTheme::setUserPicture(processor.getBgPicture(), processor.getBgPictureOpacity(), processor.getBgPictureSize(), processor.getBgPictureBlur());
+        if (auto * top = getTopLevelComponent()) top->repaint();
+    };
+    mBgSizeSlider->onDragEnd = [this] { if (saveSettingsIfNeeded) saveSettingsIfNeeded(); };
+    mOptionsComponent->addAndMakeVisible(mBgSizeLabel.get());
+    mOptionsComponent->addAndMakeVisible(mBgSizeSlider.get());
+    mBgBlurLabel = std::make_unique<Label>("", TRANS("Picture blur:"));
+    configLabel(mBgBlurLabel.get(), false);
+    mBgBlurLabel->setJustificationType(Justification::centredRight);
+    mBgBlurSlider = std::make_unique<Slider>(Slider::LinearHorizontal, Slider::TextBoxRight);
+    mBgBlurSlider->setRange(0.0, 100.0, 1.0);
+    mBgBlurSlider->setTextValueSuffix("%");
+    mBgBlurSlider->setTextBoxStyle(Slider::TextBoxRight, true, 50, 18);
+    mBgBlurSlider->setValue(processor.getBgPictureBlur() * 100.0, dontSendNotification);
+    mBgBlurSlider->setDoubleClickReturnValue(true, 0.0);
+    mBgBlurSlider->setScrollWheelEnabled(false);
+    mBgBlurSlider->setTooltip(TRANS("0% = sharp. More blur makes the picture soft, so names and meters stand out. Double-click for 0%."));
+    mBgBlurSlider->onValueChange = [this] {
+        processor.setBgPictureBlur((float) mBgBlurSlider->getValue() / 100.0f);
+        TwTheme::setUserPicture(processor.getBgPicture(), processor.getBgPictureOpacity(), processor.getBgPictureSize(), processor.getBgPictureBlur());
+        if (auto * top = getTopLevelComponent()) top->repaint();
+    };
+    mBgBlurSlider->onDragEnd = [this] { if (saveSettingsIfNeeded) saveSettingsIfNeeded(); };
+    mOptionsComponent->addAndMakeVisible(mBgBlurLabel.get());
+    mOptionsComponent->addAndMakeVisible(mBgBlurSlider.get());
+    updateBgPictureControls();
     mOptionsComponent->addAndMakeVisible(mOptionsUnivFontButton.get());
     mOptionsComponent->addAndMakeVisible(mOptionsLanguageLabel.get());
     mOptionsComponent->addAndMakeVisible(mOptionsAutoDropThreshSlider.get());
@@ -858,6 +939,35 @@ void OptionsView::updateLayout()
     optionsThemeBox.items.add(FlexItem(minButtonWidth-10, minitemheight).withMargin(0).withFlex(1.0));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsThemeBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(4, 4));
+    // TW168: Background picture: [Choose...] [Remove] / Picture strength: ----o---- 35%
+    optionsBgPictureBox.items.clear();
+    optionsBgPictureBox.flexDirection = FlexBox::Direction::row;
+    optionsBgPictureBox.items.add(FlexItem(minButtonWidth-10, minitemheight, *mBgPictureLabel).withMargin(0).withFlex(0.5f));
+    optionsBgPictureBox.items.add(FlexItem(90, minitemheight, *mBgPictureChooseButton).withMargin(0).withFlex(1.5f));
+    optionsBgPictureBox.items.add(FlexItem(6, 6));
+    optionsBgPictureBox.items.add(FlexItem(80, minitemheight, *mBgPictureRemoveButton).withMargin(0).withFlex(1.0f));
+    optionsBgPictureBox.items.add(FlexItem(minButtonWidth-10, minitemheight).withMargin(0).withFlex(1.0f));
+    optionsBox.items.add(FlexItem(100, minitemheight, optionsBgPictureBox).withMargin(2).withFlex(0));
+    optionsBox.items.add(FlexItem(4, 2));
+    optionsBgOpacityBox.items.clear();
+    optionsBgOpacityBox.flexDirection = FlexBox::Direction::row;
+    optionsBgOpacityBox.items.add(FlexItem(minButtonWidth-10, minitemheight, *mBgOpacityLabel).withMargin(0).withFlex(0.5f));
+    optionsBgOpacityBox.items.add(FlexItem(minButtonWidth, minitemheight, *mBgOpacitySlider).withMargin(0).withFlex(3));
+    optionsBgOpacityBox.items.add(FlexItem(minButtonWidth-10, minitemheight).withMargin(0).withFlex(1.0));
+    optionsBox.items.add(FlexItem(100, minitemheight, optionsBgOpacityBox).withMargin(2).withFlex(0));
+    optionsBgSizeBox.items.clear();
+    optionsBgSizeBox.flexDirection = FlexBox::Direction::row;
+    optionsBgSizeBox.items.add(FlexItem(minButtonWidth-10, minitemheight, *mBgSizeLabel).withMargin(0).withFlex(0.5f));
+    optionsBgSizeBox.items.add(FlexItem(minButtonWidth, minitemheight, *mBgSizeSlider).withMargin(0).withFlex(3));
+    optionsBgSizeBox.items.add(FlexItem(minButtonWidth-10, minitemheight).withMargin(0).withFlex(1.0));
+    optionsBox.items.add(FlexItem(100, minitemheight, optionsBgSizeBox).withMargin(2).withFlex(0));
+    optionsBgBlurBox.items.clear();
+    optionsBgBlurBox.flexDirection = FlexBox::Direction::row;
+    optionsBgBlurBox.items.add(FlexItem(minButtonWidth-10, minitemheight, *mBgBlurLabel).withMargin(0).withFlex(0.5f));
+    optionsBgBlurBox.items.add(FlexItem(minButtonWidth, minitemheight, *mBgBlurSlider).withMargin(0).withFlex(3));
+    optionsBgBlurBox.items.add(FlexItem(minButtonWidth-10, minitemheight).withMargin(0).withFlex(1.0));
+    optionsBox.items.add(FlexItem(100, minitemheight, optionsBgBlurBox).withMargin(2).withFlex(0));
+    optionsBox.items.add(FlexItem(4, 4));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsSendQualBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(100, minitemheight - 10, optionsChangeAllQualBox).withMargin(1).withFlex(0));
     optionsBox.items.add(FlexItem(4, 4));
@@ -1261,6 +1371,31 @@ void OptionsView::buttonClicked (Button* buttonThatWasClicked)
 
 }
 
+
+// TW168: a picture chosen or removed: show it (or the theme's own background) right away
+void OptionsView::bgPictureChanged()
+{
+    TwTheme::setUserPicture(processor.getBgPicture(), processor.getBgPictureOpacity(), processor.getBgPictureSize(), processor.getBgPictureBlur());
+    if (processor.getBgPicture().isNotEmpty() && !TwTheme::hasUserPicture())
+        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon, TRANS("Background picture"),
+                                         TRANS("That file couldn't be opened as a picture. Try a JPG or PNG."));
+    updateBgPictureControls();
+    if (themeChanged) themeChanged();
+    if (saveSettingsIfNeeded) saveSettingsIfNeeded();
+}
+
+void OptionsView::updateBgPictureControls()
+{
+    const String path = processor.getBgPicture();
+    mBgPictureChooseButton->setButtonText(path.isEmpty() ? TRANS("Choose...") : File(path).getFileName());
+    mBgPictureRemoveButton->setEnabled(path.isNotEmpty());
+    mBgOpacitySlider->setEnabled(path.isNotEmpty());
+    mBgOpacityLabel->setEnabled(path.isNotEmpty());
+    mBgSizeSlider->setEnabled(path.isNotEmpty());
+    mBgSizeLabel->setEnabled(path.isNotEmpty());
+    mBgBlurSlider->setEnabled(path.isNotEmpty());
+    mBgBlurLabel->setEnabled(path.isNotEmpty());
+}
 
 void OptionsView::choiceButtonSelected(SonoChoiceButton *comp, int index, int ident)
 {

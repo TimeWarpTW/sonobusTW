@@ -229,6 +229,7 @@ public:
     String testSongSites;             // --test-song-sites <folder> [theme]: pictures of the Song window and its song-sites menu, then quits
     bool testMet = false;             // --test-met: metronome on at 100 BPM, synced to host (there is none), checks the tempo stays put
     bool testChartOpenQuit = false;   // --test-chart-open-quit: opens the Chart card, saves and quits (the next start should have it closed)
+    String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testThemeScreens;     // --test-theme-screens <folder> <id,id,...>: pictures of the main window, Settings and Leader in those themes
     String testThemes;           // --test-themes <folder>: shows every theme in turn and saves a picture of each (theme-<id>.png)
     struct TwRepeat : public Timer { std::function<void()> f; void timerCallback() override { if (f) f(); } };
@@ -688,6 +689,12 @@ public:
                 if (idx >= 0 && idx + 2 < arglist.size()) testThemeScreens = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
             }
             if (arglist.containsOption("--test-themes"))     testThemes = optValue("--test-themes");
+            if (arglist.containsOption("--test-bg-picture")) {
+                const int idx = arglist.indexOfOption("--test-bg-picture");
+                if (idx >= 0 && idx + 2 < arglist.size()) testBgPicture = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
+                if (idx >= 0 && idx + 3 < arglist.size() && !arglist[idx + 3].text.startsWith("-")) testBgPicture << "|" << arglist[idx + 3].text.trim();
+                if (idx >= 0 && idx + 4 < arglist.size() && !arglist[idx + 4].text.startsWith("-")) testBgPicture << "|" << arglist[idx + 4].text.trim();
+            }
         }
         if (arglist.containsOption("--test-ear")) testEar = true;
         if (arglist.containsOption("--test-lead-adjust")) {
@@ -1201,6 +1208,22 @@ public:
                                 std::cout << "CHART card opened: " << (proc->getSongCardShown() ? "open" : "closed") << ", saving and quitting" << std::endl;
                                 if (mainWindow && mainWindow->pluginHolder) mainWindow->pluginHolder->savePluginState();
                                 Timer::callAfterDelay(500, [] { JUCEApplication::quit(); });
+                            });
+                        }
+                        if (testBgPicture.isNotEmpty()) {
+                            auto * proc = sonoproc;
+                            const String file = testBgPicture.upToFirstOccurrenceOf("|", false, false);
+                            const StringArray bgParts = StringArray::fromTokens(testBgPicture, "|", "");
+                            const float pct = bgParts[1].getFloatValue();
+                            const float sizePct = bgParts.size() > 2 ? bgParts[2].getFloatValue() : 100.0f;
+                            const float blurPct = bgParts.size() > 3 ? bgParts[3].getFloatValue() : 0.0f;
+                            Timer::callAfterDelay(3000, [proc, file, pct, sizePct, blurPct] {
+                                proc->setBgPicture(file);
+                                proc->setBgPictureOpacity(pct / 100.0f);
+                                proc->setBgPictureSize(sizePct / 100.0f);
+                                proc->setBgPictureBlur(blurPct / 100.0f);
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->applyTheme();
+                                std::cout << "BGPICTURE " << file << " at " << pct << "%: " << (TwTheme::hasUserPicture() ? "showing" : "NOT loaded") << std::endl;
                             });
                         }
                         if (testThemeScreens.isNotEmpty()) {

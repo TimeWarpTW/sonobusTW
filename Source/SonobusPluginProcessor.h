@@ -550,6 +550,15 @@ public:
     bool getSongCardShown() const { return (bool) mState.state.getProperty("twSongCard", false); }   // closed until you open it
     void setThemeId (const String & id) { mState.state.setProperty("twTheme", id, nullptr); }   // Options > Theme (TWTheme.h)
     String getThemeId() const { return mState.state.getProperty("twTheme", "classic").toString(); }
+    // TW168: your own background picture (a file on this computer) and how see-through it is (0..1)
+    void setBgPicture (const String & path) { mState.state.setProperty("twBgPicture", path, nullptr); }
+    String getBgPicture() const { return mState.state.getProperty("twBgPicture", "").toString(); }
+    void setBgPictureOpacity (float v) { mState.state.setProperty("twBgPictureOpacity", jlimit(0.0f, 1.0f, v), nullptr); }
+    float getBgPictureOpacity() const { return (float) mState.state.getProperty("twBgPictureOpacity", 0.35f); }
+    void setBgPictureSize (float v) { mState.state.setProperty("twBgPictureSize", jlimit(0.25f, 2.0f, v), nullptr); }   // 1 = fills the area
+    float getBgPictureSize() const { return (float) mState.state.getProperty("twBgPictureSize", 1.0f); }
+    void setBgPictureBlur (float v) { mState.state.setProperty("twBgPictureBlur", jlimit(0.0f, 1.0f, v), nullptr); }   // 0 = sharp
+    float getBgPictureBlur() const { return (float) mState.state.getProperty("twBgPictureBlur", 0.0f); }
     // Jazz (Real Book): charts from realbook.site, in your key (0 = C, 1 = Bb, 2 = Eb, 3 = bass clef)
     void setSongJazz (bool yes) { mState.state.setProperty("twJazz", yes, nullptr); }
     bool getSongJazz() const { return (bool) mState.state.getProperty("twJazz", false); }
