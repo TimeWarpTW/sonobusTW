@@ -99,6 +99,33 @@ namespace SongSearch
     // a title close enough to use its chart when nothing has exactly that name (a typo, a word off)
     constexpr float closeEnough = 0.75f;
 
+    // TW173: the words of a name, lower case, without "the" / "a" / "an" ("The Boys - Air Supply" -> boys, air, supply)
+    inline StringArray wordsOf (const String & s)
+    {
+        StringArray w;
+        String cur;
+        for (auto ch : s.toLowerCase() + " ") {
+            if (CharacterFunctions::isLetterOrDigit(ch)) { cur << ch; continue; }
+            if (cur.isNotEmpty() && cur != "the" && cur != "a" && cur != "an") w.add(cur);
+            cur.clear();
+        }
+        return w;
+    }
+    // TW173: how well the typed words show up in a name, word by word: typos allowed, any order,
+    // song or artist ("hotel califronia" vs "Hotel California - Eagles" ~ 0.95). 0..1
+    inline float wordLikeness (const StringArray & typed, const StringArray & name)
+    {
+        if (typed.isEmpty() || name.isEmpty()) return 0.0f;
+        float total = 0.0f, weight = 0.0f;
+        for (auto & t : typed) {
+            float best = 0.0f;
+            for (auto & n : name) best = jmax(best, likeness(t, n));
+            total += best * (float) t.length();
+            weight += (float) t.length();
+        }
+        return weight > 0.0f ? total / weight : 0.0f;
+    }
+
     inline String fetchText (const String & url)
     {
         auto opts = URL::InputStreamOptions(URL::ParameterHandling::inAddress)
@@ -126,6 +153,7 @@ namespace SongSearch
         Result r;
         const String q = norm(query);
         if (q.length() < 2) return r;
+        const StringArray qWords = wordsOf(query);
         Array<Match> exact, partial;
         struct Scored { Match m; float score; };
         Array<Scored> scored;
@@ -133,7 +161,7 @@ namespace SongSearch
             const String t = norm(titlePartOf(m.title));
             const String whole = simplify(m.title);
             if (t == q || norm(m.title) == q) { exact.add(m); continue; }
-            float score = likeness(q, t);
+            float score = jmax(likeness(q, t), 0.95f * wordLikeness(qWords, wordsOf(m.title)));   // TW173: word by word too
             if (whole.contains(q)) {
                 partial.add(m);
                 // a name with the words you typed in it ranks above one that's only spelled alike
@@ -150,10 +178,14 @@ namespace SongSearch
             r.closest = !scored.isEmpty() && likeness(q, norm(titlePartOf(scored.getReference(0).m.title))) >= closeEnough;
             for (auto & sc : scored)
                 if (sc.score >= 0.6f || partial.contains(sc.m)) r.matches.add(sc.m);
+            // TW173: nothing that close: still offer the closest few (a bad misspelling)
+            if (r.matches.isEmpty())
+                for (auto & sc : scored)
+                    if (sc.score >= 0.4f && r.matches.size() < 6) r.matches.add(sc.m);
         }
         else
             for (auto & m : partial) if (!r.matches.contains(m)) r.matches.add(m);
-        if (r.matches.size() > 12) r.matches.removeRange(12, r.matches.size() - 12);
+        if (r.matches.size() > 10) r.matches.removeRange(10, r.matches.size() - 10);
         return r;
     }
 
@@ -334,20 +366,81 @@ namespace SongSearch
         return r;
     }
 
-    // looks the title up in a list (in the background); done is called on the message thread
-    inline void find (int list, const String & title, std::function<void (const Result &)> done)
+    // TW173: a better spelling of a title, from your song history and the Lounge Songs / 305Keepers
+    // lists ("Wondrwall" -> "Wonderwall"); empty if nothing is close. (Off the message thread: may download.)
+    inline String spellingFor (const String & title, const Array<Match> & history)
+    {
+        Array<Match> words;
+        words.addArray(history);
+        words.addArray(wholeList(loungeSongs));
+        words.addArray(wholeList(keepers305));
+        const String q = norm(title);
+        const StringArray qWords = wordsOf(title);
+        String best;
+        float bestScore = 0.0f;
+        for (auto & m : words) {
+            const String t = titlePartOf(m.title);
+            if (norm(t) == q) return {};   // spelled like a known song already
+            const float sc = jmax(likeness(q, norm(t)), wordLikeness(qWords, wordsOf(t)));
+            if (sc > bestScore) { bestScore = sc; best = t; }
+        }
+        return bestScore >= 0.7f ? best : String();
+    }
+
+    // TW173: Ultimate Guitar / NJAMP found nothing (a typo): try a better spelling, then the longer
+    // words one by one, and offer what comes back, the closest first
+    inline Result retrySearch (const String & title, const Array<Match> & history, std::function<Result (const String &)> search)
+    {
+        Result r;
+        const String better = spellingFor(title, history);
+        if (better.isNotEmpty()) {
+            std::cout << "SONGSEARCH trying the spelling \"" << better << "\"" << std::endl;
+            r = search(better);
+            if (!r.matches.isEmpty()) { r.exact = 0; return r; }
+        }
+        StringArray longWords;
+        for (auto & w : wordsOf(title)) if (w.length() >= 4) longWords.add(w);
+        std::stable_sort(longWords.begin(), longWords.end(), [] (const String & x, const String & y) { return x.length() > y.length(); });
+        Array<Match> all;
+        for (int i = 0; i < jmin(3, longWords.size()); ++i) {
+            const Result one = search(longWords[i]);
+            for (auto & m : one.matches) if (!all.contains(m)) all.add(m);
+        }
+        if (all.isEmpty()) return r;
+        r = matchNames(all, title);
+        if (r.matches.isEmpty()) { r.matches = all; if (r.matches.size() > 10) r.matches.removeRange(10, r.matches.size() - 10); }
+        r.exact = jmin(r.exact, 1);
+        return r;
+    }
+
+    // looks the title up in a list (in the background); done is called on the message thread.
+    // history: songs called before (TW173: used for spelling and Real Book suggestions)
+    inline void find (int list, const String & title, std::function<void (const Result &)> done, Array<Match> history = {})
     {
         if (list == realBook) {
+            // realbook.site turns away automated lookups: suggest close names from your song history
             Result r;
-            RealBook::resolve(title, 0, [&r, title] (const String & url) { r.matches.add({ title.trim(), url }); });
-            r.exact = 1;
+            const Result near = matchNames(history, title);
+            if (near.exact >= 1) {
+                r.matches.add({ near.matches.getReference(0).title, {} });
+                r.exact = 1;
+            }
+            else {
+                for (auto & m : near.matches)
+                    if (jmax(likeness(norm(title), norm(m.title)), wordLikeness(wordsOf(title), wordsOf(m.title))) >= 0.6f)
+                        r.matches.add({ m.title, {} });
+                if (r.matches.isEmpty()) { r.matches.add({ title.trim(), {} }); r.exact = 1; }   // nothing to suggest: as typed
+            }
+            for (auto & m : r.matches) RealBook::resolve(m.title, 0, [&m] (const String & url) { m.url = url; });
             done(r);
             return;
         }
-        Thread::launch([list, title, done] {
+        Thread::launch([list, title, done, history] {
             Result r = list == ultimateGuitar ? searchUltimateGuitar(title)
                      : list == njamp ? searchNjamp(title)
                      : searchWholeList(list, title);
+            if ((list == ultimateGuitar || list == njamp) && r.matches.isEmpty() && !r.failed)
+                r = retrySearch(title, history, [list] (const String & t) { return list == ultimateGuitar ? searchUltimateGuitar(t) : searchNjamp(t); });
             MessageManager::callAsync([r, done] { done(r); });
         });
     }

@@ -639,7 +639,7 @@ private:
         SafePointer<SongPanel> safeThis(this);
         SongSearch::find(list, c.title, [safeThis, list, c] (const SongSearch::Result & r) {
             if (safeThis) safeThis->searchDone(list, c, r);
-        });
+        }, historyMatches());
     }
 
     // the lookup's answer
@@ -675,6 +675,30 @@ private:
         showMatchesPopup(r);
     }
 
+    // TW173: songs called before (any session), for spelling and Real Book suggestions
+    Array<SongSearch::Match> historyMatches()
+    {
+        Array<SongSearch::Match> h;
+        for (auto & c : proc.getSongHistory()) if (c.title.trim().isNotEmpty()) h.add({ c.title.trim(), c.link });
+        return h;
+    }
+    // TW173: "Use what I typed": call the title as typed, without a chart (the chat gets a search link)
+    void useTyped()
+    {
+        if (matchCard.title.trim().isEmpty()) return;
+        std::cout << "SONGSEARCH using what was typed: \"" << matchCard.title << "\"" << std::endl;
+        auto c = matchCard;
+        if (matchList == SongSearch::realBook) {   // Real Book: everyone opens it in their own key
+            c.jazz = true;
+            RealBook::resolve(c.title, 0, [&c] (const String & url) { c.chartUrl = url; });
+            c.openAll = true;
+        }
+        PopupMenu::dismissAllActiveMenus();
+        proc.callSong(c);
+        if (onCalled) onCalled();
+        close();
+    }
+
     // TW142: a pop-up offering the similar songs (the closest first); picking one calls it
     void showMatchesPopup (const SongSearch::Result & r)
     {
@@ -682,6 +706,13 @@ private:
         m.addSectionHeader(r.exact > 1 ? TRANS("Which one?") : TRANS("Did you mean:"));
         for (int i = 0; i < matches.size() && i < 10; ++i)
             m.addItem(i + 1, matches.getReference(i).title + ((i == 0 && r.closest) ? TRANS("   (closest)") : String()));
+        // TW173: or none of them
+        m.addSeparator();
+        if (!onlyFinding) m.addItem(900, TRANS("Use what I typed: \"") + matchCard.title + "\"");
+        if (matchList == SongSearch::realBook) {
+            const String slug = RealBook::slugFor(matchCard.title);
+            m.addItem(901, TRANS("Open the Real Book list at \"") + (slug.isNotEmpty() ? slug.substring(0, 1).toUpperCase() : String("A")) + "\"");
+        }
         std::cout << "SONGSEARCH pop-up offers:";
         for (int i = 0; i < matches.size() && i < 10; ++i) std::cout << (i ? " | " : " ") << matches.getReference(i).title << ((i == 0 && r.closest) ? " (closest)" : "");
         std::cout << std::endl;
@@ -689,7 +720,10 @@ private:
         SafePointer<SongPanel> safeThis(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&findButton).withMinimumWidth(260),
                         [safeThis] (int picked) {
-                            if (safeThis && picked > 0) safeThis->twTestPickMatch(picked - 1);
+                            if (safeThis == nullptr) return;
+                            if (picked == 900) { safeThis->useTyped(); return; }
+                            if (picked == 901) { LoungeSongs::openInBrowser(RealBook::indexFor(RealBook::slugFor(safeThis->matchCard.title))); return; }
+                            if (picked > 0) safeThis->twTestPickMatch(picked - 1);
                         });
     }
 
@@ -745,7 +779,7 @@ private:
         SafePointer<SongPanel> safeThis(this);
         SongSearch::find(list, title, [safeThis, list, c] (const SongSearch::Result & r) {
             if (safeThis) safeThis->searchDone(list, c, r);
-        });
+        }, historyMatches());
     }
 
 public:
