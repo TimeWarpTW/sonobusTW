@@ -1162,7 +1162,7 @@ public:
                                         snap(cb, dir.getChildFile("song-window.png"));
                                         for (auto * ch : cb->getChildren())
                                             if (auto * sp = dynamic_cast<SongPanel*>(ch)) {
-                                                std::cout << "SITES (TW165: the sites menu is now Browse this list)" << std::endl;
+                                                std::cout << "SITES (TW165: the sites menu is now Browse this Songlist)" << std::endl;
                                                 for (auto & site : songSites())
                                                     std::cout << "SITES " << site.first << ": " << (sp->siteAllowed(site.first) ? "works" : "greyed out") << std::endl;
                                             }

@@ -228,7 +228,7 @@ public:
         previewButton.setButtonText(TRANS("Just show me"));
         previewButton.onClick = [this] { go(false); };
         addAndMakeVisible(previewButton);
-        browseButton.setButtonText(TRANS("Browse this list"));
+        browseButton.setButtonText(TRANS("Browse this Songlist"));
         browseButton.onClick = [this] { browseList(); };
         addAndMakeVisible(browseButton);
 
@@ -370,7 +370,7 @@ public:
         recentList.setBounds(r.reduced(0, 2));
     }
 
-    // TW165: Browse this list - opens the list chosen in "Get Charts From" (Lounge Songs and
+    // TW165: Browse this Songlist - opens the list chosen in "Get Charts From" (Lounge Songs and
     // 305Keepers in their own SonobusTW window, so a song picked there is called for everyone)
     void browseList()
     {
