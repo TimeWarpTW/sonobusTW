@@ -49,6 +49,8 @@ public:
         callButton.setButtonText(TRANS("Call song"));
         callButton.setTooltip(TRANS("Type the song you're about to play - everyone in the room sees it."));
         callButton.onClick = [this] { if (onClick) onClick(); };
+        callButton.setColour(TextButton::buttonColourId, Colour(0xff48f773).withAlpha(0.85f));   // green, like Jamulus Mode
+        callButton.setColour(TextButton::textColourOffId, Colours::black);
         addAndMakeVisible(callButton);
 
         // Real Book key (your own): picking one opens the chart in that key
@@ -220,7 +222,7 @@ public:
         // "Just show me" only opens the chart for you.
         findButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + TRANS("Play for everyone"));
         findButton.onClick = [this] { go(true); };
-        findButton.setColour(TextButton::buttonColourId, Colour(0xffe8a33d));
+        findButton.setColour(TextButton::buttonColourId, Colour(0xff48f773).withAlpha(0.85f));   // green, like Jamulus Mode
         findButton.setColour(TextButton::textColourOffId, Colours::black);
         addAndMakeVisible(findButton);
         previewButton.setButtonText(TRANS("Just show me"));
