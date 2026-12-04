@@ -550,6 +550,9 @@ public:
     bool getSongCardShown() const { return (bool) mState.state.getProperty("twSongCard", false); }   // closed until you open it
     void setThemeId (const String & id) { mState.state.setProperty("twTheme", id, nullptr); }   // Options > Theme (TWTheme.h)
     String getThemeId() const { return mState.state.getProperty("twTheme", "classic").toString(); }
+    // TW169: Theme color - degrees around the colour wheel (-180..180, 0 = the theme's own colours)
+    void setThemeHue (float deg) { mState.state.setProperty("twThemeHue", jlimit(-180.0f, 180.0f, deg), nullptr); }
+    float getThemeHue() const { return (float) mState.state.getProperty("twThemeHue", 0.0f); }
     // TW168: your own background picture (a file on this computer) and how see-through it is (0..1)
     void setBgPicture (const String & path) { mState.state.setProperty("twBgPicture", path, nullptr); }
     String getBgPicture() const { return mState.state.getProperty("twBgPicture", "").toString(); }

@@ -720,6 +720,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     LookAndFeel::setDefaultLookAndFeel(&sonoLookAndFeel);
     // SonobusTW: your theme (Options > Theme)
     TwTheme::setCurrent(processor.getThemeId());
+    TwTheme::hueShift() = processor.getThemeHue() / 360.0f;
     TwTheme::setUserPicture(processor.getBgPicture(), processor.getBgPictureOpacity(), processor.getBgPictureSize(), processor.getBgPictureBlur());
     SonoLookAndFeel::applyThemeToAll();
     
@@ -5850,6 +5851,7 @@ void SonobusAudioProcessorEditor::twTestShowPanels(bool show)
 void SonobusAudioProcessorEditor::applyTheme()
 {
     TwTheme::setCurrent(processor.getThemeId());
+    TwTheme::hueShift() = processor.getThemeHue() / 360.0f;
     TwTheme::setUserPicture(processor.getBgPicture(), processor.getBgPictureOpacity(), processor.getBgPictureSize(), processor.getBgPictureBlur());
     SonoLookAndFeel::applyThemeToAll();
     if (mTitleLabel) mTitleLabel->setColour(Label::textColourId, TwTheme::title());

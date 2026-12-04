@@ -56,7 +56,28 @@ namespace TwTheme
     inline int count() { return 22; }   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
 
     inline int & currentIndex() { static int idx = 0; return idx; }
-    inline const Theme & current() { return themes()[jlimit(0, count() - 1, currentIndex())]; }
+    // TW169: Options > Theme color - turns all of a theme's colours around the colour wheel
+    // (0 = the theme's own colours; -0.5..0.5 = a half turn either way). Classic isn't changed.
+    inline float & hueShift() { static float h = 0.0f; return h; }
+    inline const Theme & current()
+    {
+        const Theme & base = themes()[jlimit(0, count() - 1, currentIndex())];
+        if (currentIndex() == 0 || hueShift() == 0.0f) return base;
+        static Theme shifted = base;
+        static int forIndex = -1;
+        static float forShift = 0.0f;
+        if (forIndex != currentIndex() || forShift != hueShift()) {
+            auto turn = [] (uint32 c) { return Colour(c).withRotatedHue(hueShift()).getARGB(); };
+            shifted = base;
+            shifted.bgTop = turn(base.bgTop);     shifted.bgBottom = turn(base.bgBottom);
+            shifted.panel = turn(base.panel);     shifted.text = turn(base.text);
+            shifted.accent = turn(base.accent);   shifted.accent2 = turn(base.accent2);
+            shifted.button = turn(base.button);   shifted.title = turn(base.title);
+            forIndex = currentIndex();
+            forShift = hueShift();
+        }
+        return shifted;
+    }
     inline bool isClassic() { return currentIndex() == 0; }
 
     inline int indexOf (const String & id)

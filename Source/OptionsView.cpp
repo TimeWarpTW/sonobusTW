@@ -401,6 +401,28 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsComponent->addAndMakeVisible(mOptionsThemeChoice.get());
     mOptionsComponent->addAndMakeVisible(mOptionsThemeLabel.get());
 
+    // TW169: Theme color: turns the theme's colours around the colour wheel
+    mThemeHueLabel = std::make_unique<Label>("", TRANS("Theme color:"));
+    configLabel(mThemeHueLabel.get(), false);
+    mThemeHueLabel->setJustificationType(Justification::centredRight);
+    mThemeHueSlider = std::make_unique<Slider>(Slider::LinearHorizontal, Slider::TextBoxRight);
+    mThemeHueSlider->setRange(-180.0, 180.0, 1.0);
+    mThemeHueSlider->setTextValueSuffix(String(CharPointer_UTF8("\xc2\xb0")));
+    mThemeHueSlider->setTextBoxStyle(Slider::TextBoxRight, true, 50, 18);
+    mThemeHueSlider->setValue(processor.getThemeHue(), dontSendNotification);
+    mThemeHueSlider->setDoubleClickReturnValue(true, 0.0);
+    mThemeHueSlider->setScrollWheelEnabled(false);
+    mThemeHueSlider->setTooltip(TRANS("Turns all the theme's colours around the colour wheel. 0 = the theme's own colours (double-click for 0). Level meters and warnings keep their colours. Doesn't change Classic."));
+    mThemeHueSlider->onValueChange = [this] {
+        processor.setThemeHue((float) mThemeHueSlider->getValue());
+        if (themeChanged) themeChanged();
+    };
+    mThemeHueSlider->onDragEnd = [this] { if (saveSettingsIfNeeded) saveSettingsIfNeeded(); };
+    mThemeHueSlider->setEnabled(TwTheme::indexOf(processor.getThemeId()) != 0);
+    mThemeHueLabel->setEnabled(TwTheme::indexOf(processor.getThemeId()) != 0);
+    mOptionsComponent->addAndMakeVisible(mThemeHueLabel.get());
+    mOptionsComponent->addAndMakeVisible(mThemeHueSlider.get());
+
     // TW168: Background picture: [Choose...] [Remove], and how see-through it is
     mBgPictureLabel = std::make_unique<Label>("", TRANS("Background picture:"));
     configLabel(mBgPictureLabel.get(), false);
@@ -938,6 +960,12 @@ void OptionsView::updateLayout()
     optionsThemeBox.items.add(FlexItem(minButtonWidth, minitemheight, *mOptionsThemeChoice).withMargin(0).withFlex(3));
     optionsThemeBox.items.add(FlexItem(minButtonWidth-10, minitemheight).withMargin(0).withFlex(1.0));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsThemeBox).withMargin(2).withFlex(0));
+    optionsThemeHueBox.items.clear();
+    optionsThemeHueBox.flexDirection = FlexBox::Direction::row;
+    optionsThemeHueBox.items.add(FlexItem(minButtonWidth-10, minitemheight, *mThemeHueLabel).withMargin(0).withFlex(0.5f));
+    optionsThemeHueBox.items.add(FlexItem(minButtonWidth, minitemheight, *mThemeHueSlider).withMargin(0).withFlex(3));
+    optionsThemeHueBox.items.add(FlexItem(minButtonWidth-10, minitemheight).withMargin(0).withFlex(1.0));
+    optionsBox.items.add(FlexItem(100, minitemheight, optionsThemeHueBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(4, 4));
     // TW168: Background picture: [Choose...] [Remove] / Picture strength: ----o---- 35%
     optionsBgPictureBox.items.clear();
@@ -1402,6 +1430,8 @@ void OptionsView::choiceButtonSelected(SonoChoiceButton *comp, int index, int id
     if (comp == mOptionsThemeChoice.get()) {
         const int idx = jlimit(0, TwTheme::count() - 1, ident - 1);
         processor.setThemeId(TwTheme::themes()[idx].id);
+        mThemeHueSlider->setEnabled(idx != 0);   // Classic keeps the original colours
+        mThemeHueLabel->setEnabled(idx != 0);
         if (themeChanged) themeChanged();
         if (saveSettingsIfNeeded) saveSettingsIfNeeded();
         return;

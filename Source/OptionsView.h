@@ -132,6 +132,10 @@ protected:
     std::unique_ptr<SonoChoiceButton> mOptionsThemeChoice;   // SonobusTW: Theme
     std::unique_ptr<Label> mOptionsThemeLabel;
     FlexBox optionsThemeBox;
+    // TW169: Theme color
+    std::unique_ptr<Label> mThemeHueLabel;
+    std::unique_ptr<Slider> mThemeHueSlider;
+    FlexBox optionsThemeHueBox;
     // TW168: your own background picture
     std::unique_ptr<Label> mBgPictureLabel, mBgOpacityLabel, mBgSizeLabel, mBgBlurLabel;
     std::unique_ptr<TextButton> mBgPictureChooseButton, mBgPictureRemoveButton;

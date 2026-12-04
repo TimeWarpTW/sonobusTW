@@ -229,6 +229,7 @@ public:
     String testSongSites;             // --test-song-sites <folder> [theme]: pictures of the Song window and its song-sites menu, then quits
     bool testMet = false;             // --test-met: metronome on at 100 BPM, synced to host (there is none), checks the tempo stays put
     bool testChartOpenQuit = false;   // --test-chart-open-quit: opens the Chart card, saves and quits (the next start should have it closed)
+    float testThemeHue = 0.0f;   // --test-theme-hue <degrees>: Theme color (TW169)
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testThemeScreens;     // --test-theme-screens <folder> <id,id,...>: pictures of the main window, Settings and Leader in those themes
     String testThemes;           // --test-themes <folder>: shows every theme in turn and saves a picture of each (theme-<id>.png)
@@ -689,6 +690,7 @@ public:
                 if (idx >= 0 && idx + 2 < arglist.size()) testThemeScreens = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
             }
             if (arglist.containsOption("--test-themes"))     testThemes = optValue("--test-themes");
+            if (arglist.containsOption("--test-theme-hue")) testThemeHue = optValue("--test-theme-hue").getFloatValue();
             if (arglist.containsOption("--test-bg-picture")) {
                 const int idx = arglist.indexOfOption("--test-bg-picture");
                 if (idx >= 0 && idx + 2 < arglist.size()) testBgPicture = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
@@ -1208,6 +1210,15 @@ public:
                                 std::cout << "CHART card opened: " << (proc->getSongCardShown() ? "open" : "closed") << ", saving and quitting" << std::endl;
                                 if (mainWindow && mainWindow->pluginHolder) mainWindow->pluginHolder->savePluginState();
                                 Timer::callAfterDelay(500, [] { JUCEApplication::quit(); });
+                            });
+                        }
+                        if (testThemeHue != 0.0f) {
+                            auto * proc = sonoproc;
+                            const float deg = testThemeHue;
+                            Timer::callAfterDelay(3000, [proc, deg] {
+                                proc->setThemeHue(deg);
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->applyTheme();
+                                std::cout << "THEMEHUE " << deg << " degrees" << std::endl;
                             });
                         }
                         if (testBgPicture.isNotEmpty()) {
