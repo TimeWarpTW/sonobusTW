@@ -540,6 +540,8 @@ public:
         static String cleanLink (const String & text);      // "" if it isn't a web link
     };
     SongCard getNowPlaying() const { const ScopedLock sl(mSongLock); return mSongNow; }
+    // TW172: the song that was showing when someone pressed Stop showing song (empty if none)
+    SongCard getLastStoppedSong() const { const ScopedLock sl(mSongLock); return mSongLastStopped; }
     void callSong (SongCard card);             // you call a song (an empty title clears the card)
     Array<SongCard> getSongLog() const { const ScopedLock sl(mSongLock); return mSongLog; }   // songs called since the app opened
     Array<SongCard> getSongHistory();          // songs called before (any session), most-called first
@@ -1218,7 +1220,7 @@ private:
     void loadSongHistory();
     void saveSongHistory();
     CriticalSection mSongLock;
-    SongCard mSongNow;
+    SongCard mSongNow, mSongLastStopped;
     Array<SongCard> mSongLog, mSongHistory;
     bool mSongHistoryLoaded = false, mSongHistoryDirty = false;
     StringArray mSongPendingLogLines;

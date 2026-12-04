@@ -302,6 +302,23 @@ public:
             close();
         };
         clearButton.setEnabled(!now.isEmpty());
+        // TW172: no song showing because someone stopped it: bring that one back for everyone
+        // (its card and chat line again, without popping its chart up again)
+        if (now.isEmpty() && !proc.getLastStoppedSong().isEmpty()) {
+            const auto last = proc.getLastStoppedSong();
+            clearButton.setButtonText(TRANS("Show song again"));
+            clearButton.setTooltip(TRANS("Bring back \"") + last.title + TRANS("\" for everyone (its chart doesn't pop up again)."));
+            clearButton.setEnabled(true);
+            clearButton.onClick = [this] {
+                auto c = proc.getLastStoppedSong();
+                if (c.isEmpty()) return;
+                c.openAll = false;
+                std::cout << "SONGSEARCH showing again: \"" << c.title << "\"" << std::endl;
+                proc.callSong(c);
+                if (onCalled) onCalled();
+                close();
+            };
+        }
         addAndMakeVisible(clearButton);
 
         recentLabel.setText(recent.isEmpty() ? TRANS("Recent picks - songs called this session show up here.")
@@ -740,6 +757,7 @@ public:
         findButton.triggerClick();         // Play for everyone
     }
     void twTestRandom (int list) { randomPick() = true; listChoice.setSelectedId(list + 1, sendNotification); findButton.triggerClick(); }
+    void twTestStop() { clearButton.triggerClick(); }   // TW172: Stop showing song / Show song again
     void twTestPickMatch (int row) { if (showingMatches && isPositiveAndBelow(row, matches.size())) pickMatch(matchList, matchCard, matches.getReference(row)); }
     void twTestFind (int list, const String & title)
     {

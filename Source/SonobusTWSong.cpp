@@ -115,6 +115,7 @@ void SonobusAudioProcessor::callSong (SongCard card)
 
     {
         const ScopedLock sl(mSongLock);
+        if (card.isEmpty() && !mSongNow.isEmpty()) mSongLastStopped = mSongNow;   // TW172: for Show song again
         mSongNow = card;
         mSongGroup = card.room;
         // everyone here now just got it
@@ -159,6 +160,7 @@ bool SonobusAudioProcessor::handleSongChat (const String & group, const String &
             // an older card than the one showing (e.g. resent by someone who missed a newer one)? keep ours
             if (!mSongNow.isEmpty() && mSongNow.room == group && card.at != 0 && card.at < mSongNow.at - 5000 && card.by != mSongNow.by)
                 return true;
+            if (card.isEmpty() && !mSongNow.isEmpty()) mSongLastStopped = mSongNow;   // TW172: for Show song again
             mSongNow = card;
             mSongGroup = group;
             mSongSentTo.clear();
@@ -182,6 +184,7 @@ void SonobusAudioProcessor::updateSongShare()
             // left the room (or joined another): the card belonged to that room
             if (!mSongNow.isEmpty()) ++mSongChanges;
             mSongNow = SongCard();
+            mSongLastStopped = SongCard();   // (it belonged to that room)
             mSongGroup = group;
             mSongSentTo.clear();
             mSongPeerSeenAt.clear();
