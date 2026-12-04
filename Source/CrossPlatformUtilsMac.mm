@@ -23,6 +23,20 @@ bool twRunJavascript (void * nsview, const char * js)
 }
 
 
+// SonobusTW (TW174b): keep a web page drawing while its window is covered by other windows
+// (otherwise the page counts as hidden and the Lounge chart viewer waits to draw); true if done
+bool twKeepWebViewAwake (void * nsview)
+{
+    id v = (__bridge id) nsview;
+    if (v == nil || ! [v isKindOfClass: [WKWebView class]]) return false;
+    SEL sel = NSSelectorFromString(@"_setWindowOcclusionDetectionEnabled:");
+    if (! [v respondsToSelector: sel]) return false;
+    void (*setter)(id, SEL, BOOL) = (void (*)(id, SEL, BOOL)) [v methodForSelector: sel];
+    setter(v, sel, NO);
+    return true;
+}
+
+
 void getSafeAreaInsets(void * component, float & top, float & bottom, float & left, float & right)
 {
     top = bottom = left = right = 0;

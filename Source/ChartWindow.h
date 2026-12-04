@@ -7,6 +7,7 @@
 
 #include <JuceHeader.h>
 #include "TWTheme.h"
+#include "CrossPlatformUtils.h"
 
 namespace ChartView
 {
@@ -32,20 +33,74 @@ namespace ChartView
     class Browser : public WebBrowserComponent
     {
     public:
-        Browser() : WebBrowserComponent(WebBrowserComponent::Options{}) {}
+        Browser() : WebBrowserComponent(WebBrowserComponent::Options{}.withKeepPageLoadedWhenBrowserIsHidden()) {}   // Open Chart: as you left it
         void show (const String & url)
         {
             // JUCE re-escapes every "%" in an address it loads (that breaks some chart
             // addresses), so jump there from a tiny page instead (its text arrives unchanged)
             goToURL("data:text/html,<script>location.replace(" + JSON::toString(var(url)) + ")</script>");
         }
+        void show (const String & url, double shownAt)
+        {
+            startedAt = shownAt;
+            show(url);
+        }
         void pageFinishedLoading (const String & url) override
         {
             if (url.startsWithIgnoreCase("http")) {
                 last().url = url;   // "Open in web browser" opens what you're looking at
-                std::cout << "CHART window loaded: " << url << std::endl;
+                std::cout << "CHART window loaded after " << String((Time::getMillisecondCounterHiRes() - startedAt) / 1000.0, 1) << " s: " << url << std::endl;
+                if (noBrowser()) probe(0);   // test copies: how the chart page is doing
             }
         }
+        bool pageAboutToLoad (const String & url) override
+        {
+            if (url.startsWithIgnoreCase("sonobustw://chartstate")) {
+                std::cout << "CHART page at " << String((Time::getMillisecondCounterHiRes() - startedAt) / 1000.0, 1) << " s: "
+                          << URL::removeEscapeChars(url.fromFirstOccurrenceOf("?s=", false, false)) << std::endl;
+                return false;
+            }
+            return true;
+        }
+        // TW174b: keep drawing even when the window is covered (the web view is made when shown)
+        void visibilityChanged() override
+        {
+            WebBrowserComponent::visibilityChanged();
+            if (awake || !isShowing()) return;
+           #if JUCE_MAC
+            for (auto * ch : getChildren())
+                if (auto * nv = dynamic_cast<NSViewComponent*>(ch))
+                    awake = twKeepWebViewAwake(nv->getView());
+            std::cout << "CHART window keeps drawing when covered: " << (awake ? "yes" : "no") << std::endl;
+           #endif
+        }
+        bool awake = false;
+        // runs a script in the page (Mac); false if it couldn't
+        bool runJavascript (const String & js)
+        {
+           #if JUCE_MAC
+            for (auto * ch : getChildren())
+                if (auto * nv = dynamic_cast<NSViewComponent*>(ch))
+                    return twRunJavascript(nv->getView(), js.toRawUTF8());
+           #endif
+            ignoreUnused(js);
+            return false;
+        }
+        double startedAt = 0.0;
+    private:
+        void probe (int n)
+        {
+            if (n > 20) return;
+            runJavascript("(function(){ var m = document.getElementById('message'); var c = document.querySelectorAll('canvas');"
+                          " var s = 'message=' + (m ? JSON.stringify(m.textContent) + (m.hidden ? '(hidden)' : '') : 'none') + ' canvases=' + c.length"
+                          " + ' size=' + innerWidth + 'x' + innerHeight + ' hidden=' + document.hidden + ' files=' + performance.getEntriesByType('resource')"
+                          ".map(function(e){ return e.name.split('/').pop().split('?')[0].slice(0,24) + ':' + Math.round(e.duration); }).join(',');"
+                          " var f = document.createElement('iframe'); f.style.display = 'none'; f.src = 'sonobustw://chartstate?s=' + encodeURIComponent(s);"
+                          " document.body.appendChild(f); setTimeout(function(){ f.remove(); }, 500); })();");
+            Component::SafePointer<Browser> safeThis(this);
+            Timer::callAfterDelay(1000, [safeThis, n] { if (safeThis) safeThis->probe(n + 1); });
+        }
+    public:
         // links that want a new tab/window open in your web browser
         void newWindowAttemptingToLoad (const String & url) override { openInBrowser(url); }
     };
@@ -68,7 +123,7 @@ namespace ChartView
         void show (const String & url, const String & songTitle)
         {
             title.setText(songTitle, dontSendNotification);
-            browser.show(url);
+            browser.show(url, Time::getMillisecondCounterHiRes());
         }
         void resized() override
         {
@@ -107,15 +162,29 @@ namespace ChartView
     };
 
     inline std::unique_ptr<Window> & window() { static std::unique_ptr<Window> w; return w; }
-    inline bool isOpen() { return window() != nullptr; }
+    // TW174b: closing only hides the window - its page stays alive. (A brand-new web view could get
+    // stuck on "Loading song..." with Lounge charts after the old one was thrown away.)
+    inline bool isOpen() { return window() != nullptr && window()->isVisible(); }
 
     inline void close()
     {
         if (!isOpen()) return;
         std::cout << "CHART window closed" << std::endl;
-        MessageManager::callAsync([] { window().reset(); changed(); });
+        window()->setVisible(false);
+        changed();
     }
     inline void Window::closeButtonPressed() { close(); }
+
+    // shows the Chart window again as it was (no reload); false if there's nothing to show
+    inline bool reshow()
+    {
+        if (window() == nullptr || last().url.isEmpty()) return false;
+        std::cout << "CHART window shown again: \"" << last().title << "\"" << std::endl;
+        window()->setVisible(true);
+        window()->toFront(true);
+        changed();
+        return true;
+    }
 
     // shows a chart in the Chart window (opening it), whatever the setting
     inline void showInWindow (const String & url, const String & songTitle)
@@ -125,9 +194,11 @@ namespace ChartView
         last().url = url;
         last().title = songTitle;
         const bool wasOpen = isOpen();
-        if (!wasOpen) window() = std::make_unique<Window>();
+        if (window() == nullptr) window() = std::make_unique<Window>();
         window()->setName(songTitle.isNotEmpty() ? TRANS("SonobusTW Chart") + " - " + songTitle : TRANS("SonobusTW Chart"));
         if (auto * c = window()->content()) c->show(url, songTitle);
+        window()->setVisible(true);
+        if (!noBrowser() && !Process::isForegroundProcess()) Process::makeForegroundProcess();   // (not test copies)
         window()->toFront(true);
         if (!wasOpen) changed();
     }

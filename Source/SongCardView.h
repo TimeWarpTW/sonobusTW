@@ -79,10 +79,7 @@ public:
     void chartButtonClicked()
     {
         if (ChartView::isOpen()) { ChartView::close(); return; }
-        if (ChartView::inApp() && chartWindowShowsCard() && ChartView::last().url.isNotEmpty()) {
-            ChartView::showInWindow(ChartView::last().url, card.title);
-            return;
-        }
+        if (ChartView::inApp() && chartWindowShowsCard() && ChartView::reshow()) return;
         openChart();
     }
     String chartButtonText() const { return linkButton.getButtonText(); }

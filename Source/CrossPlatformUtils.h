@@ -14,6 +14,8 @@ void disableAppNap();
 // SonobusTW (TW137): run a script in a web page shown by WebBrowserComponent
 // (nsview = its NSViewComponent's getView()); false if it isn't a web view
 bool twRunJavascript (void * nsview, const char * js);
+// SonobusTW (TW174b): keep the page drawing while its window is covered; false if it couldn't
+bool twKeepWebViewAwake (void * nsview);
 
 #endif
 
