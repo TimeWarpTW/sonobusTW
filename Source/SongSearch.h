@@ -202,7 +202,9 @@ namespace SongSearch
         return all;
     }
 
-    inline Result searchWholeList (int list, const String & title)
+    // the whole song list (Lounge Songs or 305Keepers), downloaded or from the 10-minute cache.
+    // (call it off the message thread: it may download)
+    inline Array<Match> wholeList (int list)
     {
         auto & c = cacheFor(list);
         Array<Match> all;
@@ -216,6 +218,14 @@ namespace SongSearch
             c.items = all;
             c.at = Time::getMillisecondCounterHiRes();
         }
+        return all;
+    }
+    // TW170: Random pick works with the lists that can be downloaded whole
+    inline bool canPickRandom (int list) { return list == loungeSongs || list == keepers305; }
+
+    inline Result searchWholeList (int list, const String & title)
+    {
+        const Array<Match> all = wholeList(list);
         Result r = matchNames(all, title);
         r.failed = all.isEmpty();
         return r;

@@ -224,7 +224,16 @@ public:
         findButton.onClick = [this] { go(true); };
         findButton.setColour(TextButton::buttonColourId, Colour(0xff48f773).withAlpha(0.85f));   // green, like Jamulus Mode
         findButton.setColour(TextButton::textColourOffId, Colours::black);
+        findButton.setConnectedEdges(Button::ConnectedOnRight);
         addAndMakeVisible(findButton);
+        // TW170: the arrow on Play for everyone: a menu with "Random pick"
+        playArrow.setButtonText(String(CharPointer_UTF8("\xe2\x96\xbe")));
+        playArrow.setTooltip(TRANS("More: Random pick"));
+        playArrow.setColour(TextButton::buttonColourId, Colour(0xff48f773).withAlpha(0.85f));
+        playArrow.setColour(TextButton::textColourOffId, Colours::black);
+        playArrow.setConnectedEdges(Button::ConnectedOnLeft);
+        playArrow.onClick = [this] { showPlayMenu(); };
+        addAndMakeVisible(playArrow);
         previewButton.setButtonText(TRANS("Just show me"));
         previewButton.onClick = [this] { go(false); };
         addAndMakeVisible(previewButton);
@@ -354,7 +363,9 @@ public:
         r.removeFromTop(6);
         {
             auto buttons = r.removeFromTop(36);
-            findButton.setBounds(buttons.removeFromLeft(220));
+            auto play = buttons.removeFromLeft(250);
+            playArrow.setBounds(play.removeFromRight(28));
+            findButton.setBounds(play);
             buttons.removeFromLeft(10);
             previewButton.setBounds(buttons.removeFromLeft(140).reduced(0, 2));
         }
@@ -402,12 +413,69 @@ private:
 
     void textEditorReturnKeyPressed (TextEditor &) override { go(true); }
 
+    // TW170: Random pick (stays on while SonobusTW is open)
+    static bool & randomPick() { static bool on = false; return on; }
+
+    void showPlayMenu()
+    {
+        const bool canRandom = SongSearch::canPickRandom(selectedList());
+        PopupMenu m;
+        m.addItem(1, canRandom ? TRANS("Random pick") : TRANS("Random pick (only with Sonobus Lounge Songs and 305Keepers)"),
+                  canRandom, randomPick() && canRandom);
+        SafePointer<SongPanel> safeThis(this);
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&playArrow).withMinimumWidth(200),
+                        [safeThis] (int r) {
+                            if (safeThis == nullptr || r != 1) return;
+                            randomPick() = !randomPick();
+                            safeThis->updateJazzControls();
+                        });
+    }
+
+    // TW170: a random song from the whole list, called for everyone (one not called yet this session, if any)
+    void pickRandom (int list)
+    {
+        if (searching) return;
+        searching = true;
+        findButton.setEnabled(false);
+        previewButton.setEnabled(false);
+        setStatus(TRANS("Picking a random song from ") + SongSearch::listName(list) + "...");
+        StringArray played;
+        for (auto & s : recent) played.add(s.title.trim());
+        SafePointer<SongPanel> safeThis(this);
+        Thread::launch([safeThis, list, played] {
+            const Array<SongSearch::Match> all = SongSearch::wholeList(list);
+            MessageManager::callAsync([safeThis, list, played, all] {
+                if (safeThis) safeThis->randomPicked(list, played, all);
+            });
+        });
+    }
+    void randomPicked (int list, const StringArray & played, const Array<SongSearch::Match> & all)
+    {
+        searching = false;
+        findButton.setEnabled(true);
+        previewButton.setEnabled(true);
+        if (all.isEmpty()) { setStatus(TRANS("Couldn't reach ") + SongSearch::listName(list) + "."); return; }
+        Array<SongSearch::Match> fresh;
+        for (auto & m : all) if (!played.contains(m.title.trim(), true)) fresh.add(m);
+        const auto & pool = fresh.isEmpty() ? all : fresh;
+        const auto & m = pool.getReference(Random::getSystemRandom().nextInt(pool.size()));
+        std::cout << "SONGSEARCH random pick from " << SongSearch::listName(list) << " (" << pool.size() << " of " << all.size() << " not called yet): \"" << m.title << "\"" << std::endl;
+        titleEdit.setText(m.title, false);
+        SonobusAudioProcessor::SongCard c;
+        c.key = keyEdit.getText().trim();
+        c.tempo = tempoEdit.getText().trim();
+        c.notes = notesEdit.getText().trim();
+        callMatch(list, c, m);
+    }
+
     // TW165: Play for everyone (and Enter) calls it for everyone; Just show me shows it just to you
     void go (bool everyone)
     {
         const String t = titleEdit.getText().trim();
         const int list = selectedList();
         const bool link = linkEdit.getText().trim().isNotEmpty() && !(prefillLink.isNotEmpty() && linkEdit.getText().trim() == prefillLink && t != prefillTitle.trim());
+        // TW170: Random pick - whatever is typed, a random song from the list is called for everyone
+        if (everyone && randomPick() && SongSearch::canPickRandom(list)) { pickRandom(list); return; }
         if (t.isEmpty() && !link) {
             // nothing typed: the list's own page (Lounge Songs and 305Keepers in their SonobusTW window)
             if (list == SongSearch::loungeSongs) { LoungeSongs::open(proc, onCalled, LoungeSongs::lounge); close(); return; }
@@ -475,6 +543,11 @@ private:
         }
         keyLabel.setVisible(jazz);
         const int list = selectedList();
+        // TW170: Random pick (only with a list that can be downloaded whole)
+        const bool random = randomPick() && SongSearch::canPickRandom(list);
+        findButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + (random ? TRANS("Random song for everyone") : TRANS("Play for everyone")));
+        playArrow.setTooltip(randomPick() && !random ? TRANS("Random pick is on, but only works with Sonobus Lounge Songs and 305Keepers")
+                                                     : TRANS("More: Random pick"));
         browseButton.setTooltip(TRANS("Open the whole ") + SongSearch::listName(list) + TRANS(" list to look through it."));
         findButton.setTooltip(TRANS("Looks the song up in ") + SongSearch::listName(list)
                               + TRANS(" and calls it for everyone in the room: they see it, and its chart pops up for them. With nothing typed, opens the list itself. (Enter does this too.)"));
@@ -664,6 +737,7 @@ public:
         titleEdit.setText(title, true);   // as if typed
         findButton.triggerClick();         // Play for everyone
     }
+    void twTestRandom (int list) { randomPick() = true; listChoice.setSelectedId(list + 1, sendNotification); findButton.triggerClick(); }
     void twTestPickMatch (int row) { if (showingMatches && isPositiveAndBelow(row, matches.size())) pickMatch(matchList, matchCard, matches.getReference(row)); }
     void twTestFind (int list, const String & title)
     {
@@ -725,6 +799,7 @@ private:
     ListBox recentList;
     TextButton clearButton, logButton, findButton;
     TextButton previewButton;    // TW165: Just show me (was Find with "Show everyone" unticked)
+    TextButton playArrow;        // TW170: the arrow on Play for everyone (Random pick)
     TextButton browseButton;     // TW165: Browse a list... (was the small arrow next to Find)
     Label keyLabel;
     ToggleButton autoToggle;

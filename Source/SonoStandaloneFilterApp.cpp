@@ -994,7 +994,8 @@ public:
                                     if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
                                         *panel = std::make_unique<SongPanel>(*proc, ed->songCalledHere());
                                     // "find:" = Just show me, otherwise Play for everyone
-                                    if (*panel && title.startsWith("find:")) (*panel)->twTestFind(list, title.substring(5));
+                                    if (*panel && title == "random") (*panel)->twTestRandom(list);   // TW170: Random pick
+                                    else if (*panel && title.startsWith("find:")) (*panel)->twTestFind(list, title.substring(5));
                                     else if (*panel) (*panel)->twTestSearch(list, title);
                                 });
                                 Timer::callAfterDelay(at + 5500, [panel, at] {
