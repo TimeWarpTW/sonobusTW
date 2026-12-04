@@ -21,9 +21,11 @@ inline URL songSearchUrl (const String & title)
 // otherwise a search on Ultimate Guitar.
 inline void openSongChart (const SonobusAudioProcessor::SongCard & card, int key)
 {
-    if (card.link.isNotEmpty()) LoungeSongs::openInBrowser(card.link);
-    else if (card.jazz) RealBook::resolve(card.title, key, [] (const String & url) { LoungeSongs::openInBrowser(url); });
-    else if (card.title.isNotEmpty()) LoungeSongs::openInBrowser(songSearchUrl(card.title).toString(true));
+    // TW174: in your web browser or the SonobusTW Chart window (the setting)
+    const String t = card.title;
+    if (card.link.isNotEmpty()) ChartView::open(card.link, t);
+    else if (card.jazz) RealBook::resolve(card.title, key, [t] (const String & url) { ChartView::open(url, t); });
+    else if (card.title.isNotEmpty()) ChartView::open(songSearchUrl(card.title).toString(true), t);
 }
 
 // The card shown at the top of the window.
@@ -43,7 +45,7 @@ public:
 
         linkButton.setColour(TextButton::buttonColourId, Colour(0xffe8a33d));
         linkButton.setColour(TextButton::textColourOffId, Colours::black);
-        linkButton.onClick = [this] { openChart(); };
+        linkButton.onClick = [this] { chartButtonClicked(); };
         addChildComponent(linkButton);
 
         callButton.setButtonText(TRANS("Call song"));
@@ -71,15 +73,44 @@ public:
 
     void openChart() { openSongChart(card, proc ? proc->getSongJazzKey() : 0); }
 
+    // TW174: the orange button - with the SonobusTW Chart window open: Close Chart; after closing
+    // it: Open Chart (the same page again); otherwise open/find the chart
+    bool chartWindowShowsCard() const { return ChartView::last().title == card.title && card.title.isNotEmpty(); }
+    void chartButtonClicked()
+    {
+        if (ChartView::isOpen()) { ChartView::close(); return; }
+        if (ChartView::inApp() && chartWindowShowsCard() && ChartView::last().url.isNotEmpty()) {
+            ChartView::showInWindow(ChartView::last().url, card.title);
+            return;
+        }
+        openChart();
+    }
+    String chartButtonText() const { return linkButton.getButtonText(); }
+    void updateChartButton()
+    {
+        const auto & c = card;
+        if (ChartView::isOpen()) {
+            linkButton.setButtonText(TRANS("Close Chart"));
+            linkButton.setTooltip(TRANS("Close the SonobusTW Chart window"));
+        }
+        else if (ChartView::inApp() && chartWindowShowsCard()) {
+            linkButton.setButtonText(TRANS("Open Chart"));
+            linkButton.setTooltip(TRANS("Show the chart again in the SonobusTW Chart window"));
+        }
+        else {
+            // a link: open it; jazz: the Real Book page; otherwise search Ultimate Guitar for the title
+            linkButton.setButtonText(c.link.isNotEmpty() || c.jazz ? TRANS("Open Chart") : TRANS("Find Chart"));
+            linkButton.setTooltip(c.link.isNotEmpty() ? c.link
+                                  : c.jazz ? TRANS("The Real Book chart (realbook.site) in your key")
+                                  : TRANS("Search Ultimate Guitar for \"") + c.title + "\"");
+        }
+    }
+
     void setCard (const SonobusAudioProcessor::SongCard & c)
     {
         card = c;
         setTooltip(c.isEmpty() ? TRANS("Click to call a song") : TRANS("Click to call the next song"));
-        // a link: open it; jazz: the Real Book page; otherwise search Ultimate Guitar for the title
-        linkButton.setButtonText(c.link.isNotEmpty() || c.jazz ? TRANS("Open Chart") : TRANS("Find Chart"));
-        linkButton.setTooltip(c.link.isNotEmpty() ? c.link
-                              : c.jazz ? TRANS("The Real Book chart (realbook.site) in your key")
-                              : TRANS("Search Ultimate Guitar for \"") + c.title + "\"");
+        updateChartButton();
         linkButton.setVisible(!c.isEmpty());
         updateKeyButtons();
         resized();
@@ -274,10 +305,26 @@ public:
         keyLabel.setFont(Font(13.0f));
         addChildComponent(keyLabel);
         autoToggle.setButtonText(TRANS("Open charts others call"));
-        autoToggle.setTooltip(TRANS("When someone calls a song, its chart opens in your web browser by itself (in your key for Real Book songs)."));
+        autoToggle.setTooltip(TRANS("When someone calls a song, its chart opens by itself (in your key for Real Book songs)."));
         autoToggle.setToggleState(proc.getSongAutoCharts(), dontSendNotification);
         autoToggle.onClick = [this] { proc.setSongAutoCharts(autoToggle.getToggleState()); };
         addAndMakeVisible(autoToggle);
+        // TW174: where charts show up
+        chartWhereLabel.setText(TRANS("Show charts in:"), dontSendNotification);
+        chartWhereLabel.setFont(Font(13.0f));
+        addAndMakeVisible(chartWhereLabel);
+        chartWhere.addItem(TRANS("My web browser"), 1);
+        chartWhere.addItem(TRANS("A SonobusTW Chart window"), 2);
+        chartWhere.setSelectedId(proc.getChartsInApp() ? 2 : 1, dontSendNotification);
+        chartWhere.setTooltip(TRANS("Where song charts open: your normal web browser, or a SonobusTW window (its \"Open in web browser\" button moves it to your browser)."));
+        chartWhere.onChange = [this] {
+            const bool inApp = chartWhere.getSelectedId() == 2;
+            proc.setChartsInApp(inApp);
+            ChartView::inApp() = inApp;
+            std::cout << "CHART setting: " << (inApp ? "SonobusTW Chart window" : "web browser") << std::endl;
+            ChartView::changed();
+        };
+        addAndMakeVisible(chartWhere);
         updateJazzControls();
 
         // start from the song that's showing, so a small change (new key) is easy
@@ -340,7 +387,7 @@ public:
         };
         addAndMakeVisible(logButton);
 
-        setSize(480, 550);
+        setSize(480, 584);
     }
 
     void resized() override
@@ -389,6 +436,12 @@ public:
         r.removeFromTop(10);
         // the bottom: Open charts others call, Song history, and Stop showing song (away from Play)
         auto bottom = r.removeFromBottom(28);
+        {
+            r.removeFromBottom(4);
+            auto crow = r.removeFromBottom(28);
+            chartWhereLabel.setBounds(crow.removeFromLeft(108));
+            chartWhere.setBounds(crow.removeFromLeft(220).reduced(0, 2));
+        }
         autoToggle.setBounds(bottom.removeFromLeft(190));
         clearButton.setBounds(bottom.removeFromRight(130).reduced(0, 2));
         bottom.removeFromRight(6);
@@ -756,11 +809,12 @@ private:
         close();
     }
 
-    // the chart in your web browser (Real Book in your key)
+    // the chart in your web browser or the Chart window (Real Book in your key)
     void showChart (int list, const SongSearch::Match & m)
     {
-        if (list == SongSearch::realBook) RealBook::resolve(m.title, proc.getSongJazzKey(), [] (const String & url) { LoungeSongs::openInBrowser(url); });
-        else LoungeSongs::openInBrowser(m.url);
+        const String t = m.title;
+        if (list == SongSearch::realBook) RealBook::resolve(m.title, proc.getSongJazzKey(), [t] (const String & url) { ChartView::open(url, t); });
+        else ChartView::open(m.url, t);
     }
 
     // the Find button with a title typed: look it up, show it just to you
@@ -857,6 +911,8 @@ private:
     TextButton browseButton;     // TW165: Browse a list... (was the small arrow next to Find)
     Label keyLabel;
     ToggleButton autoToggle;
+    Label chartWhereLabel;
+    ComboBox chartWhere;
     Label listLabel;
     ComboBox listChoice;
     bool searching = false;

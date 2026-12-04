@@ -940,6 +940,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         mSongShownChange = -1;   // redo the card
         updateSongBanner();
     };
+    // TW174: charts in your web browser or the SonobusTW Chart window; the card's button follows the window
+    ChartView::inApp() = processor.getChartsInApp();
+    ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };
 
     mJamulusMenuButton = std::make_unique<TextButton>(CharPointer_UTF8("\xe2\x96\xbe"));   // small down arrow
     mJamulusMenuButton->setTitle(TRANS("Jamulus Mode delay set by"));
@@ -1990,6 +1993,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
 {
     LoungeSongs::close();   // SonobusTW: the Lounge Songs window goes with it
+    ChartView::onChanged() = nullptr;
+    ChartView::window().reset();   // TW174: and the Chart window
     if (menuBarModel) {
         menuBarModel->setApplicationCommandManagerToWatch(nullptr);
 #if JUCE_MAC
@@ -3607,6 +3612,18 @@ bool SonobusAudioProcessorEditor::twTestCallBoxOpen()
 }
 bool SonobusAudioProcessorEditor::twTestCardShown() const { return mSongBanner && mSongBanner->isVisible(); }
 void SonobusAudioProcessorEditor::twTestCloseCard() { if (mSongBanner && mSongBanner->onClose) mSongBanner->onClose(); }
+void SonobusAudioProcessorEditor::twTestChartButton()
+{
+    if (!mSongBanner) return;
+    std::cout << "CHART card button \"" << mSongBanner->chartButtonText() << "\" pressed" << std::endl;
+    mSongBanner->chartButtonClicked();
+    Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+    Timer::callAfterDelay(1500, [safeThis] {
+        if (safeThis && safeThis->mSongBanner)
+            std::cout << "CHART card button now \"" << safeThis->mSongBanner->chartButtonText() << "\", Chart window "
+                      << (ChartView::isOpen() ? "open" : "closed") << std::endl;
+    });
+}
 
 std::function<void()> SonobusAudioProcessorEditor::songCalledHere()
 {

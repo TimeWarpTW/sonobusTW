@@ -994,6 +994,9 @@ public:
                                     if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
                                         *panel = std::make_unique<SongPanel>(*proc, ed->songCalledHere());
                                     // "find:" = Just show me, otherwise Play for everyone
+                                    // TW174: "inapp" = charts in the SonobusTW Chart window; "cardbutton" = press the card's orange button
+                                    if (title == "inapp") { proc->setChartsInApp(true); ChartView::inApp() = true; std::cout << "CHART setting: SonobusTW Chart window" << std::endl; return; }
+                                    if (title == "cardbutton") { if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestChartButton(); return; }
                                     if (*panel && title == "stop") (*panel)->twTestStop();   // TW172: Stop showing song / Show song again
                                     else if (*panel && title == "random") {
                                         (*panel)->twTestRandom(list);   // TW170: Random pick

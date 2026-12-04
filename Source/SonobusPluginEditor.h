@@ -196,6 +196,7 @@ public:
     bool twTestCallBoxOpen();
     bool twTestCardShown() const;
     void twTestCloseCard();
+    void twTestChartButton();   // TW174: press the song card's orange chart button
     class PeersContainerView * twTestPeers() { return mPeerContainer.get(); }
     std::function<void()> songCalledHere();
     int copyPeopleFromSettingsFile (const File & file);   // TW147: per-person settings from regular SonoBus   // after you call a song: your chat line + the card

@@ -13,6 +13,7 @@
 #include "SonobusPluginProcessor.h"
 #include "TWTheme.h"
 #include "CrossPlatformUtils.h"
+#include "ChartWindow.h"
 
 namespace LoungeSongs
 {
@@ -61,12 +62,8 @@ namespace LoungeSongs
     }
 
     // test copies: never open a real web browser, just say what would open
-    inline bool & noBrowser() { static bool b = false; return b; }
-    inline void openInBrowser (const String & url)
-    {
-        if (noBrowser()) { std::cout << "BROWSER would open: " << URL(url).toString(true) << std::endl; return; }   // (what launchInDefaultBrowser hands over)
-        URL(url).launchInDefaultBrowser();
-    }
+    inline bool & noBrowser() { return ChartView::noBrowser(); }
+    inline void openInBrowser (const String & url) { ChartView::openInBrowser(url); }
 
     // 305Keepers only works with "John M" in the room (TW138: only John M himself): the name is
     // "John M" once capitals, spaces, punctuation and anything in brackets are left out
@@ -472,7 +469,7 @@ namespace LoungeSongs
             std::cout << "WHEEL calling \"" << name << "\" " << link << std::endl;
             r.proc->callSong(c);
             if (r.onCalled) r.onCalled();
-            openInBrowser(link);   // your chart (everyone else's pops up from the call)
+            ChartView::open(link, name);   // your chart (everyone else's pops up from the call)
         }
     }
 
