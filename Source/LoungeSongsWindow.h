@@ -2,7 +2,7 @@
 // SonobusTW (TW136): the Sonobus Lounge Songs page in its own SonobusTW window.
 //
 // Clicking a song name on the page (it opens that song's PDF chart) calls the song for
-// everyone in the room, like "Show everyone" in the Song window, and the chart opens for
+// everyone in the room, like "Play for everyone" in the Song window, and the chart opens for
 // everyone: here in this window for you, and in everyone else's web browser (SonobusTW
 // TW136 or newer, even without "Open charts automatically"). Other links on the page
 // (YouTube, Ultimate Guitar, ...) open in your normal web browser and call nothing.

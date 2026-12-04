@@ -221,6 +221,7 @@ public:
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
     StringArray testSongSearch;       // --test-song-search "list:title;list:title;...": looks each up like the Song window (list 0-4), then calls it (picks the first if several)
     String testCopyPeople;            // --test-copy-people <settings file>: Copy setup's per-person part, then reports a few people
+    int testChatDumpMs = 0;           // --test-chat-dump <ms>: lists everything in the chat at that time
     bool testCharts = false;          // --test-charts: presses Charts, reports the song card as songs get called, then presses its x
     bool testSendPopup = false;       // --test-send-popup: opens the first person's Send options, reports if it stays open
     bool testKeepers = false;         // --test-keepers: opens the 305Keepers window, previews a song, then presses SHARE (its sharing to 305Keepers blocked)
@@ -670,6 +671,7 @@ public:
             if (arglist.containsOption("--test-keepers")) testKeepers = true;
             if (arglist.containsOption("--test-send-popup")) testSendPopup = true;
             if (arglist.containsOption("--test-charts")) testCharts = true;
+            if (arglist.containsOption("--test-chat-dump")) testChatDumpMs = optValue("--test-chat-dump").getIntValue();
             if (arglist.containsOption("--test-copy-people")) testCopyPeople = arglist[arglist.indexOfOption("--test-copy-people") + 1].text;
             if (arglist.containsOption("--test-song-search")) {
                 const int idx = arglist.indexOfOption("--test-song-search");
@@ -982,7 +984,7 @@ public:
                                     std::cout << "SONGSEARCH test: \"" << title << "\" in " << SongSearch::listName(list) << std::endl;
                                     if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
                                         *panel = std::make_unique<SongPanel>(*proc, ed->songCalledHere());
-                                    // "find:" = the Find button (show it just to you), otherwise Show everyone
+                                    // "find:" = Just show me, otherwise Play for everyone
                                     if (*panel && title.startsWith("find:")) (*panel)->twTestFind(list, title.substring(5));
                                     else if (*panel) (*panel)->twTestSearch(list, title);
                                 });
@@ -1019,6 +1021,17 @@ public:
                                 for (auto & n : who) std::cout << "PEOPLE before " << n << ": " << proc->twPeerCacheSummary(n) << std::endl;
                                 std::cout << "PEOPLE copied: " << ed->copyPeopleFromSettingsFile(f) << std::endl;
                                 for (auto & n : who) std::cout << "PEOPLE after  " << n << ": " << proc->twPeerCacheSummary(n) << std::endl;
+                            });
+                        }
+                        if (testChatDumpMs > 0) {
+                            auto * proc = sonoproc;
+                            Timer::callAfterDelay(testChatDumpMs, [proc] {
+                                auto & all = proc->getAllChatEvents();
+                                std::cout << "CHATDUMP " << all.size() << " lines" << std::endl;
+                                for (int i = 0; i < all.size(); ++i) {
+                                    const auto e = all[i];
+                                    std::cout << "CHATDUMP " << (e.type == SBChatEvent::SelfType ? "(me) " : "") << e.from << ": " << e.message << std::endl;
+                                }
                             });
                         }
                         if (testCharts) {
@@ -1149,8 +1162,7 @@ public:
                                         snap(cb, dir.getChildFile("song-window.png"));
                                         for (auto * ch : cb->getChildren())
                                             if (auto * sp = dynamic_cast<SongPanel*>(ch)) {
-                                                sp->twTestShowSitesMenu();
-                                                std::cout << "SITES menu opened" << std::endl;
+                                                std::cout << "SITES (TW165: the sites menu is now Browse this list)" << std::endl;
                                                 for (auto & site : songSites())
                                                     std::cout << "SITES " << site.first << ": " << (sp->siteAllowed(site.first) ? "works" : "greyed out") << std::endl;
                                             }
