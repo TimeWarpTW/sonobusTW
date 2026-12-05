@@ -243,7 +243,7 @@ public:
         keyEdit.setInputRestrictions(20);
         titleEdit.setInputRestrictions(120);
         notesEdit.setInputRestrictions(200);
-        setupEditor(linkEdit, String(CharPointer_UTF8("\xe2\x80\xa6")) + TRANS("or paste a chart link"));
+        setupEditor(linkEdit, String(CharPointer_UTF8("\xe2\x80\xa6")) + TRANS("or paste a chart or Google folder link"));
         linkEdit.setInputRestrictions(300);
         // TW165: two buttons instead of Find + a "Show everyone" tick box:
         // "Play for everyone" calls the song for the room (its chart pops up for everyone),
