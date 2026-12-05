@@ -301,7 +301,7 @@ public:
         keyLabel.setText(TRANS("Your key:"), dontSendNotification);
         keyLabel.setFont(Font(13.0f));
         addChildComponent(keyLabel);
-        autoToggle.setButtonText(TRANS("Open charts others call"));
+        autoToggle.setButtonText(TRANS("Open chart that was called"));
         autoToggle.setTooltip(TRANS("When someone calls a song, its chart opens by itself (in your key for Real Book songs)."));
         autoToggle.setToggleState(proc.getSongAutoCharts(), dontSendNotification);
         autoToggle.onClick = [this] { proc.setSongAutoCharts(autoToggle.getToggleState()); };
@@ -431,7 +431,7 @@ public:
             previewButton.setBounds(buttons.removeFromLeft(140).reduced(0, 2));
         }
         r.removeFromTop(10);
-        // the bottom: Open charts others call, Song history, and Stop showing song (away from Play)
+        // the bottom: Open chart that was called, Song history, and Stop showing song (away from Play)
         auto bottom = r.removeFromBottom(28);
         {
             r.removeFromBottom(4);
@@ -439,7 +439,7 @@ public:
             chartWhereLabel.setBounds(crow.removeFromLeft(108));
             chartWhere.setBounds(crow.removeFromLeft(220).reduced(0, 2));
         }
-        autoToggle.setBounds(bottom.removeFromLeft(190));
+        autoToggle.setBounds(bottom.removeFromLeft(210));
         clearButton.setBounds(bottom.removeFromRight(130).reduced(0, 2));
         bottom.removeFromRight(6);
         logButton.setBounds(bottom.removeFromRight(110).reduced(0, 2));
