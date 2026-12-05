@@ -229,8 +229,10 @@ namespace LoungeSongs
                 const auto names = u.getParameterNames();
                 const auto values = u.getParameterValues();
                 for (int i = 0; i < names.size(); ++i) {
-                    if (names[i] == "d" && onWheelSongs) onWheelSongs(values[i]);
-                    if (names[i] == "open") { std::cout << "WHEEL Open song pressed" << std::endl; if (onWheelOpen) onWheelOpen(); }
+                    // TW180: run these after this page event has finished - Open song can close this
+                    // window, and closing it while it's still handling the page's message could crash
+                    if (names[i] == "d" && onWheelSongs) MessageManager::callAsync([f = onWheelSongs, d = values[i]] { f(d); });
+                    if (names[i] == "open") { std::cout << "WHEEL Open song pressed" << std::endl; if (onWheelOpen) MessageManager::callAsync([f = onWheelOpen] { f(); }); }
                     if (names[i] == "t") std::cout << "WHEEL shows winner: " << values[i] << std::endl;
                 }
                 return false;
