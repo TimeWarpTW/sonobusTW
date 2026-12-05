@@ -577,6 +577,9 @@ public:
     // Song window "Search in" list (SongSearch.h): stays while SonobusTW is open, Ultimate Guitar (0) at each start (TW140)
     void setSongSearchList (int list) { mSongSearchList = list; }
     int getSongSearchList() const { return mSongSearchList; }
+    // TW182: the Google Drive folder used as a song list ("<folder id>|<folder name>", saved)
+    void setSongDriveFolder (const String & idAndName) { mState.state.setProperty("twDriveFolder", idAndName, nullptr); }
+    String getSongDriveFolder() const { return mState.state.getProperty("twDriveFolder", "").toString(); }
     void setSongAutoCharts (bool yes) { mState.state.setProperty("twAutoCharts", yes, nullptr); }
     bool getSongAutoCharts() const { return (bool) mState.state.getProperty("twAutoCharts", false); }
     // TW174: charts show in a SonobusTW Chart window (true) or your web browser (false)

@@ -275,9 +275,14 @@ public:
         listLabel.setText(TRANS("Get Charts From:"), dontSendNotification);
         listLabel.setFont(Font(13.0f));
         addAndMakeVisible(listLabel);
+        {   // TW182: the Google Drive folder you used last
+            const String f = proc.getSongDriveFolder();
+            if (f.isNotEmpty() && SongSearch::driveFolder().id.isEmpty())
+                SongSearch::driveFolder() = { f.upToFirstOccurrenceOf("|", false, false), f.fromFirstOccurrenceOf("|", false, false) };
+        }
         for (int l = 0; l < SongSearch::numLists; ++l) {
             String name = SongSearch::listName(l);
-            if (!listAllowed(l)) name << (l == SongSearch::keepers305 ? TRANS(" (only with John M in the room)") : TRANS(" (only in the Lounge)"));
+            if (!listAllowed(l) && l != SongSearch::googleDrive) name << (l == SongSearch::keepers305 ? TRANS(" (only with John M in the room)") : TRANS(" (only in the Lounge)"));
             listChoice.addItem(name, l + 1);
             listChoice.setItemEnabled(l + 1, listAllowed(l));
         }
@@ -456,6 +461,7 @@ public:
         std::cout << "SONGSEARCH browse " << SongSearch::listName(list) << std::endl;
         if (list == SongSearch::loungeSongs) { LoungeSongs::open(proc, onCalled, LoungeSongs::lounge); close(); return; }
         if (list == SongSearch::keepers305) { LoungeSongs::open(proc, onCalled, LoungeSongs::keepers); close(); return; }
+        if (list == SongSearch::googleDrive) { openDriveFolder(SongSearch::driveFolder().id); return; }   // TW182: its songs, right here
         LoungeSongs::openInBrowser(list == SongSearch::njamp ? String("https://njamp.us/")
                                    : list == SongSearch::realBook ? String("https://realbook.site/index/")
                                    : String("https://www.ultimate-guitar.com/explore"));
@@ -467,6 +473,59 @@ public:
         ignoreUnused(name);
         return true;
     }
+    // TW182: read a Google Drive folder, make it the Google Drive song list (remembered), and show
+    // its songs here - click one to call it for everyone
+    void openDriveFolder (const String & id)
+    {
+        if (id.isEmpty() || readingDrive) return;
+        readingDrive = true;
+        std::cout << "DRIVE reading folder " << id << std::endl;
+        setStatus(TRANS("Reading the Google Drive folder..."));
+        SafePointer<SongPanel> safeThis(this);
+        Thread::launch([safeThis, id] {
+            const auto d = SongSearch::driveListing(id);
+            MessageManager::callAsync([safeThis, id, d] { if (safeThis) safeThis->driveFolderRead(id, d); });
+        });
+    }
+    void driveFolderRead (const String & id, const SongSearch::DriveListing & d)
+    {
+        readingDrive = false;
+        std::cout << "DRIVE folder \"" << d.name << "\": " << (d.ok ? String(d.files.size()) + " songs, " + String(d.folders.size()) + " folders" : String("couldn't read it")) << std::endl;
+        if (!d.ok) {
+            setStatus(TRANS("Couldn't read that Google Drive folder. It needs to be shared as \"Anyone with the link\"."));
+            return;
+        }
+        SongSearch::driveFolder() = { id, d.name.isNotEmpty() ? d.name : TRANS("folder") };
+        proc.setSongDriveFolder(id + "|" + SongSearch::driveFolder().name);
+        {
+            auto & c = SongSearch::cacheFor(SongSearch::googleDrive);
+            const ScopedLock sl(c.lock);
+            c.items = d.files;
+            c.at = Time::getMillisecondCounterHiRes();
+            c.of = id;
+        }
+        listChoice.changeItemText(SongSearch::googleDrive + 1, SongSearch::listName(SongSearch::googleDrive));
+        listChoice.setItemEnabled(SongSearch::googleDrive + 1, true);
+        listChoice.setSelectedId(SongSearch::googleDrive + 1, dontSendNotification);
+        proc.setSongSearchList(SongSearch::googleDrive);
+        updateJazzControls();
+        if (SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) linkEdit.clear();
+        // its folders first, then its songs
+        matches.clear();
+        for (auto & f : d.folders) matches.add({ TRANS("Folder: ") + f.title, f.url });
+        matches.addArray(d.files);
+        matchList = SongSearch::googleDrive;
+        matchCard = {};
+        matchCard.key = keyEdit.getText().trim();
+        matchCard.tempo = tempoEdit.getText().trim();
+        matchCard.notes = notesEdit.getText().trim();
+        onlyFinding = false;
+        showingMatches = true;
+        setStatus(TRANS("Google Drive: ") + SongSearch::driveFolder().name + " - " + String(d.files.size()) + TRANS(" songs. Click one to call it for everyone:"));
+        recentList.updateContent();
+        recentList.repaint();
+    }
+    void twTestPaste (const String & text) { titleEdit.setText(text, true); }   // test copies: as if pasted in the title box
     void twTestBrowse (int list) { listChoice.setSelectedId(list + 1, sendNotification); browseButton.triggerClick(); }   // test copies
 
 private:
@@ -487,7 +546,7 @@ private:
     {
         const bool canRandom = SongSearch::canPickRandom(selectedList());
         PopupMenu m;
-        m.addItem(1, canRandom ? TRANS("Random pick") : TRANS("Random pick (only with Sonobus Lounge Songs and 305Keepers)"),
+        m.addItem(1, canRandom ? TRANS("Random pick") : TRANS("Random pick (only with Sonobus Lounge Songs, 305Keepers and Google Drive)"),
                   canRandom, randomPick() && canRandom);
         SafePointer<SongPanel> safeThis(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&playArrow).withMinimumWidth(200),
@@ -553,6 +612,8 @@ private:
             titleEdit.grabKeyboardFocus();
             return;
         }
+        // TW182: a Google Drive folder link: show its songs to pick from
+        if (link && SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) { openDriveFolder(SongSearch::driveFolderId(linkEdit.getText())); return; }
         if (everyone) { callNow(); return; }
         // just you: a pasted link opens; a title is looked up and its chart shown to you
         if (link) { LoungeSongs::openInBrowser(SonobusAudioProcessor::SongCard::cleanLink(linkEdit.getText().trim())); return; }
@@ -579,6 +640,11 @@ private:
             titleEdit.clear();
             titleEdit.grabKeyboardFocus();
         }
+        // TW182: a Google Drive folder link: its songs become a song list
+        if (&e == &titleEdit || &e == &linkEdit) {
+            const String id = SongSearch::driveFolderId(linkEdit.getText());
+            if (id.isNotEmpty()) openDriveFolder(id);
+        }
     }
     void textEditorEscapeKeyPressed (TextEditor &) override { close(); }
 
@@ -587,6 +653,7 @@ private:
     {
         if (list == SongSearch::loungeSongs) return siteAllowed("Sonobus Lounge Songs");
         if (list == SongSearch::keepers305) return siteAllowed("305Keepers");
+        if (list == SongSearch::googleDrive) return SongSearch::driveFolder().id.isNotEmpty();   // TW182
         return true;
     }
     void setStatus (const String & text)
@@ -615,7 +682,7 @@ private:
         // TW170: Random pick (only with a list that can be downloaded whole)
         const bool random = randomPick() && SongSearch::canPickRandom(list);
         findButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + (random ? TRANS("Random song for everyone") : TRANS("Play for everyone")));
-        playArrow.setTooltip(randomPick() && !random ? TRANS("Random pick is on, but only works with Sonobus Lounge Songs and 305Keepers")
+        playArrow.setTooltip(randomPick() && !random ? TRANS("Random pick is on, but only works with Sonobus Lounge Songs, 305Keepers and Google Drive")
                                                      : TRANS("More: Random pick"));
         browseButton.setTooltip(TRANS("Open the whole ") + SongSearch::listName(list) + TRANS(" list to look through it."));
         findButton.setTooltip(TRANS("Looks the song up in ") + SongSearch::listName(list)
@@ -780,6 +847,8 @@ private:
     // a found song picked: called for everyone - or, from the Find button, just shown to you
     void pickMatch (int list, const SonobusAudioProcessor::SongCard & c, const SongSearch::Match & m)
     {
+        // TW182: a folder inside the Google Drive folder: show its songs
+        if (list == SongSearch::googleDrive && SongSearch::driveFolderId(m.url).isNotEmpty()) { openDriveFolder(SongSearch::driveFolderId(m.url)); return; }
         if (onlyFinding) {
             PopupMenu::dismissAllActiveMenus();
             onlyFinding = false;
@@ -919,6 +988,7 @@ private:
     bool showingMatches = false;            // the list shows songs found (to pick from), not recent picks
     Array<SongSearch::Match> matches;
     int matchList = 0;
+    bool readingDrive = false;   // TW182
     SonobusAudioProcessor::SongCard matchCard;
     OwnedArray<TextButton> keyButtons;
 };

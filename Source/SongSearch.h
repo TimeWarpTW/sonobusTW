@@ -16,7 +16,12 @@
 
 namespace SongSearch
 {
-    enum List { ultimateGuitar = 0, loungeSongs = 1, keepers305 = 2, njamp = 3, realBook = 4, numLists = 5 };
+    enum List { ultimateGuitar = 0, loungeSongs = 1, keepers305 = 2, njamp = 3, realBook = 4, googleDrive = 5, numLists = 6 };
+
+    // TW182: a Google Drive folder (shared "Anyone with the link") used as a song list.
+    // Pasting a folder link in the Song window makes it the Google Drive list (remembered).
+    struct DriveFolder { String id, name; };
+    inline DriveFolder & driveFolder() { static DriveFolder f; return f; }
 
     inline String listName (int list)
     {
@@ -25,6 +30,7 @@ namespace SongSearch
             case keepers305:  return "305Keepers";
             case njamp:       return "NJAMP";
             case realBook:    return "Real Book (jazz)";
+            case googleDrive: return "Google Drive: " + (driveFolder().name.isNotEmpty() ? driveFolder().name : String("(paste a folder link)"));
             default:          return "Ultimate Guitar";
         }
     }
@@ -190,7 +196,7 @@ namespace SongSearch
     }
 
     // the song lists that are downloaded whole: kept for 10 minutes
-    struct ListCache { CriticalSection lock; Array<Match> items; double at = 0.0; };
+    struct ListCache { CriticalSection lock; Array<Match> items; double at = 0.0; String of; };   // of: which Drive folder (TW182)
     inline ListCache & cacheFor (int list) { static ListCache c[numLists]; return c[jlimit(0, numLists - 1, list)]; }
 
     // ---- Sonobus Lounge Songs: the PDFs in its Songs folder (the page opens them with pdfview.html) ----
@@ -234,6 +240,9 @@ namespace SongSearch
         return all;
     }
 
+    struct DriveListing { String name; Array<Match> files, folders; bool ok = false; };
+    inline DriveListing driveListing (const String & folderId);
+
     // the whole song list (Lounge Songs or 305Keepers), downloaded or from the 10-minute cache.
     // (call it off the message thread: it may download)
     inline Array<Match> wholeList (int list)
@@ -242,18 +251,19 @@ namespace SongSearch
         Array<Match> all;
         {
             const ScopedLock sl(c.lock);
-            if (c.items.size() > 0 && Time::getMillisecondCounterHiRes() - c.at < 600000.0) all = c.items;
+            if (c.items.size() > 0 && Time::getMillisecondCounterHiRes() - c.at < 600000.0 && c.of == driveFolder().id) all = c.items;
         }
         if (all.isEmpty()) {
-            all = list == loungeSongs ? loungeAll() : keepersAll();
+            all = list == loungeSongs ? loungeAll() : list == googleDrive ? driveListing(driveFolder().id).files : keepersAll();
             const ScopedLock sl(c.lock);
             c.items = all;
             c.at = Time::getMillisecondCounterHiRes();
+            c.of = list == googleDrive ? driveFolder().id : String();
         }
         return all;
     }
     // TW170: Random pick works with the lists that can be downloaded whole
-    inline bool canPickRandom (int list) { return list == loungeSongs || list == keepers305; }
+    inline bool canPickRandom (int list) { return list == loungeSongs || list == keepers305 || list == googleDrive; }
 
     inline Result searchWholeList (int list, const String & title)
     {
@@ -411,6 +421,64 @@ namespace SongSearch
         if (r.matches.isEmpty()) { r.matches = all; if (r.matches.size() > 10) r.matches.removeRange(10, r.matches.size() - 10); }
         r.exact = jmin(r.exact, 1);
         return r;
+    }
+
+    // ---- TW182: Google Drive folders ----
+    // the folder in a Drive link ("" if it isn't a folder link):
+    // drive.google.com/drive/folders/<id>, .../drive/u/0/folders/<id>, ...?id=<id> (open / embeddedfolderview)
+    inline String driveFolderId (const String & link)
+    {
+        const String l = link.trim();
+        if (!l.containsIgnoreCase("drive.google.com")) return {};
+        String id;
+        if (l.contains("/folders/")) id = l.fromFirstOccurrenceOf("/folders/", false, false);
+        else if (l.containsIgnoreCase("folderview") || l.containsIgnoreCase("/open")) id = l.fromFirstOccurrenceOf("id=", false, false);
+        id = id.upToFirstOccurrenceOf("?", false, false).upToFirstOccurrenceOf("&", false, false)
+               .upToFirstOccurrenceOf("/", false, false).upToFirstOccurrenceOf("#", false, false).trim();
+        return id.containsOnly("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") && id.length() >= 10 ? id : String();
+    }
+    inline String driveFolderUrl (const String & id) { return "https://drive.google.com/drive/folders/" + id; }
+
+    // a Drive file name as a song: "(#3) Downside Up.pdf" -> "Downside Up"
+    inline String driveSongName (const String & file)
+    {
+        String n = file.trim();
+        const String ext = n.fromLastOccurrenceOf(".", false, false);
+        if (n.contains(".") && ext.length() >= 2 && ext.length() <= 5 && ext.containsOnly("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
+            n = n.upToLastOccurrenceOf(".", false, false);
+        if (n.startsWith("(#") && n.contains(")")) n = n.fromFirstOccurrenceOf(")", false, false);   // a set-list number
+        while (n.contains("  ")) n = n.replace("  ", " ");
+        n = n.trim();
+        return n.isNotEmpty() ? n.substring(0, 120) : file.trim().substring(0, 120);
+    }
+
+    // a folder's songs (files) and folders, from Google's simple folder page (no sign-in).
+    // Files are in the folder's own order, numbers sorted as numbers ("(#2)" before "(#10)").
+    inline DriveListing driveListing (const String & folderId)
+    {
+        DriveListing d;
+        if (folderId.isEmpty()) return d;
+        const String page = fetchText("https://drive.google.com/embeddedfolderview?id=" + folderId);
+        if (!page.contains("flip-entry")) return d;
+        d.ok = true;
+        d.name = unescapeHtml(page.fromFirstOccurrenceOf("<title>", false, false).upToFirstOccurrenceOf("</title>", false, false).replace("&#39;", "'")).trim().substring(0, 60);
+        struct Entry { String raw; Match m; };
+        std::vector<Entry> files;
+        int pos = 0;
+        while ((pos = page.indexOf(pos, "class=\"flip-entry\"")) >= 0) {
+            const int next = page.indexOf(pos + 10, "class=\"flip-entry\"");
+            const String entry = page.substring(pos, next < 0 ? page.length() : next);
+            pos = next < 0 ? page.length() : next;
+            const String href = entry.fromFirstOccurrenceOf("href=\"", false, false).upToFirstOccurrenceOf("\"", false, false).replace("&amp;", "&");
+            const String raw = unescapeHtml(entry.fromFirstOccurrenceOf("flip-entry-title\">", false, false).upToFirstOccurrenceOf("<", false, false).replace("&#39;", "'")).trim();
+            if (raw.isEmpty() || !href.startsWithIgnoreCase("http")) continue;
+            const String sub = driveFolderId(href);
+            if (sub.isNotEmpty()) { d.folders.add({ raw.substring(0, 120), driveFolderUrl(sub) }); continue; }
+            files.push_back({ raw, { driveSongName(raw), href.upToFirstOccurrenceOf("?usp=", false, false) } });
+        }
+        std::stable_sort(files.begin(), files.end(), [] (const Entry & a, const Entry & b) { return a.raw.compareNatural(b.raw) < 0; });
+        for (auto & e : files) d.files.add(e.m);
+        return d;
     }
 
     // looks the title up in a list (in the background); done is called on the message thread.

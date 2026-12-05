@@ -1013,6 +1013,7 @@ public:
                                                     }
                                             });
                                     }
+                                    else if (*panel && title.startsWith("paste:")) (*panel)->twTestPaste(title.substring(6));   // TW182: e.g. a Google Drive folder link
                                     else if (*panel && title.startsWith("find:")) (*panel)->twTestFind(list, title.substring(5));
                                     else if (*panel) (*panel)->twTestSearch(list, title);
                                 });
