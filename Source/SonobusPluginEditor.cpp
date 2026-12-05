@@ -943,6 +943,27 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     // TW174: charts in your web browser or the SonobusTW Chart window; the card's button follows the window
     ChartView::inApp() = processor.getChartsInApp();
     ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };
+    // TW179: lots of chart tabs piling up in the web browser: offer the Chart window (once a session)
+    ChartView::onManyTabs() = [this]() {
+        if (ChartView::inApp()) return;
+        auto opts = MessageBoxOptions().withIconType(MessageBoxIconType::InfoIcon)
+            .withTitle(TRANS("Lots of chart tabs"))
+            .withMessage(TRANS("10 song charts have opened in your web browser this session - each one in its own tab, and they stay open until you close them. "
+                               "Many open tabs can slow your computer down.\n\n"
+                               "Close the old chart tabs, or switch to the SonobusTW Chart window: it shows each new chart in the same window, so nothing piles up. "
+                               "(You can change this any time in the Song window: \"Show charts in\".)"))
+            .withButton(TRANS("Use the Chart window"))
+            .withButton(TRANS("Keep my web browser"))
+            .withAssociatedComponent(this);
+        Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+        AlertWindow::showAsync(opts, [safeThis] (int result) {
+            std::cout << "CHART tabs reminder answered: " << (result == 1 ? "Use the Chart window" : "Keep my web browser") << std::endl;
+            if (result != 1 || !safeThis) return;
+            safeThis->processor.setChartsInApp(true);
+            ChartView::inApp() = true;
+            ChartView::changed();
+        });
+    };
 
     mJamulusMenuButton = std::make_unique<TextButton>(CharPointer_UTF8("\xe2\x96\xbe"));   // small down arrow
     mJamulusMenuButton->setTitle(TRANS("Jamulus Mode delay set by"));
@@ -1994,6 +2015,7 @@ SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
 {
     LoungeSongs::close();   // SonobusTW: the Lounge Songs window goes with it
     ChartView::onChanged() = nullptr;
+    ChartView::onManyTabs() = nullptr;
     ChartView::window().reset();   // TW174: and the Chart window
     if (menuBarModel) {
         menuBarModel->setApplicationCommandManagerToWatch(nullptr);

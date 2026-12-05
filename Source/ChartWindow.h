@@ -203,10 +203,20 @@ namespace ChartView
         if (!wasOpen) changed();
     }
 
+    // TW179: charts opened in your web browser this session (each one is a new tab there). At 10,
+    // onManyTabs runs once (the editor offers to switch to the Chart window)
+    inline int & browserCharts() { static int n = 0; return n; }
+    inline std::function<void()> & onManyTabs() { static std::function<void()> f; return f; }
+    constexpr int manyTabs = 10;
+
     // opens a song's chart: in the Chart window or your web browser (the setting)
     inline void open (const String & url, const String & songTitle)
     {
-        if (inApp()) showInWindow(url, songTitle);
-        else openInBrowser(url);
+        if (inApp()) { showInWindow(url, songTitle); return; }
+        openInBrowser(url);
+        if (++browserCharts() == manyTabs) {
+            std::cout << "CHART " << manyTabs << " charts opened in the web browser this session: reminder" << std::endl;
+            MessageManager::callAsync([] { if (auto & f = onManyTabs()) f(); });
+        }
     }
 }

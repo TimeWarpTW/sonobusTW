@@ -581,7 +581,7 @@ public:
     bool getSongAutoCharts() const { return (bool) mState.state.getProperty("twAutoCharts", false); }
     // TW174: charts show in a SonobusTW Chart window (true) or your web browser (false)
     void setChartsInApp (bool yes) { mState.state.setProperty("twChartsInApp", yes, nullptr); }
-    bool getChartsInApp() const { return (bool) mState.state.getProperty("twChartsInApp", false); }
+    bool getChartsInApp() const { return (bool) mState.state.getProperty("twChartsInApp", true); }   // TW179: the Chart window unless you chose your browser
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)
     // what any SonoBus shares about its own audio: input / output block (ms); false = nothing shared yet
     bool getRemotePeerAudioLatencies(int index, float & inLatMs, float & outLatMs) const;
