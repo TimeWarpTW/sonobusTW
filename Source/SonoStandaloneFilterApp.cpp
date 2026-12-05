@@ -221,6 +221,7 @@ public:
     bool testRoomLog = false;    // --test-room-log: print the room limit state at 20, 30, 40 s
     StringArray testSongSearch;       // --test-song-search "list:title;list:title;...": looks each up like the Song window (list 0-4), then calls it (picks the first if several)
     String testCopyPeople;            // --test-copy-people <settings file>: Copy setup's per-person part, then reports a few people
+    int testHeartbeatSec = 0;         // --test-heartbeat <sec>: a line from the main (window) thread every <sec> s - stops if the window freezes
     int testChatDumpMs = 0;           // --test-chat-dump <ms>: lists everything in the chat at that time
     bool testCharts = false;          // --test-charts: presses Charts, reports the song card as songs get called, then presses its x
     bool testSendPopup = false;       // --test-send-popup: opens the first person's Send options, reports if it stays open
@@ -673,6 +674,7 @@ public:
             if (arglist.containsOption("--test-keepers")) testKeepers = true;
             if (arglist.containsOption("--test-send-popup")) testSendPopup = true;
             if (arglist.containsOption("--test-charts")) testCharts = true;
+            if (arglist.containsOption("--test-heartbeat")) testHeartbeatSec = optValue("--test-heartbeat").getIntValue();
             if (arglist.containsOption("--test-chat-dump")) testChatDumpMs = optValue("--test-chat-dump").getIntValue();
             if (arglist.containsOption("--test-copy-people")) testCopyPeople = arglist[arglist.indexOfOption("--test-copy-people") + 1].text;
             if (arglist.containsOption("--test-song-search")) {
@@ -1047,6 +1049,18 @@ public:
                                 std::cout << "PEOPLE copied: " << ed->copyPeopleFromSettingsFile(f) << std::endl;
                                 for (auto & n : who) std::cout << "PEOPLE after  " << n << ": " << proc->twPeerCacheSummary(n) << std::endl;
                             });
+                        }
+                        if (testHeartbeatSec > 0) {
+                            auto * proc = sonoproc;
+                            const int sec = testHeartbeatSec;
+                            const double started = Time::getMillisecondCounterHiRes();
+                            auto beat = std::make_shared<std::function<void()>>();
+                            *beat = [proc, sec, started, beat] {
+                                std::cout << "HEARTBEAT " << String((Time::getMillisecondCounterHiRes() - started) / 60000.0, 1) << " min, "
+                                          << proc->getNumberRemotePeers() << " others in the room" << std::endl;
+                                Timer::callAfterDelay(sec * 1000, [beat] { (*beat)(); });
+                            };
+                            Timer::callAfterDelay(sec * 1000, [beat] { (*beat)(); });
                         }
                         if (testChatDumpMs > 0) {
                             auto * proc = sonoproc;
