@@ -420,13 +420,13 @@ namespace SongSearch
         if (list == realBook) {
             // realbook.site turns away automated lookups: suggest close names from your song history
             Result r;
-            const Result near = matchNames(history, title);
-            if (near.exact >= 1) {
-                r.matches.add({ near.matches.getReference(0).title, {} });
+            const Result fromHistory = matchNames(history, title);
+            if (fromHistory.exact >= 1) {
+                r.matches.add({ fromHistory.matches.getReference(0).title, {} });
                 r.exact = 1;
             }
             else {
-                for (auto & m : near.matches)
+                for (auto & m : fromHistory.matches)
                     if (jmax(likeness(norm(title), norm(m.title)), wordLikeness(wordsOf(title), wordsOf(m.title))) >= 0.6f)
                         r.matches.add({ m.title, {} });
                 if (r.matches.isEmpty()) { r.matches.add({ title.trim(), {} }); r.exact = 1; }   // nothing to suggest: as typed

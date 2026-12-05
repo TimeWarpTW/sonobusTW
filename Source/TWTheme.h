@@ -207,12 +207,12 @@ namespace TwTheme
         p.blurred = {};
         if (!p.image.isValid() || p.blur <= 0.0f) return;
         const float k = 1.0f + p.blur * 15.0f;   // up to 16 times smaller
-        Image small = p.image.rescaled(jmax(4, roundToInt(p.image.getWidth() / k)), jmax(4, roundToInt(p.image.getHeight() / k)), Graphics::highResamplingQuality);
-        small = small.convertedToFormat(Image::ARGB);
+        Image smallImage = p.image.rescaled(jmax(4, roundToInt(p.image.getWidth() / k)), jmax(4, roundToInt(p.image.getHeight() / k)), Graphics::highResamplingQuality);
+        smallImage = smallImage.convertedToFormat(Image::ARGB);
         ImageConvolutionKernel kernel(5);
         kernel.createGaussianBlur(1.6f);
-        Image out(Image::ARGB, small.getWidth(), small.getHeight(), true);
-        kernel.applyToImage(out, small, small.getBounds());
+        Image out(Image::ARGB, smallImage.getWidth(), smallImage.getHeight(), true);
+        kernel.applyToImage(out, smallImage, smallImage.getBounds());
         p.blurred = out;
     }
     inline UserPicture & userPicture() { static UserPicture p; return p; }
