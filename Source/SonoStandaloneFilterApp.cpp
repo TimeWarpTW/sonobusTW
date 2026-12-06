@@ -1001,6 +1001,23 @@ public:
                                     if (title == "browser") { proc->setChartsInApp(false); ChartView::inApp() = false; std::cout << "CHART setting: web browser" << std::endl; return; }   // TW179
                                     if (title == "cardbutton") { if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestChartButton(); return; }
                                     if (title == "wait") return;   // (just a pause)
+                                    // TW195: the Requests box above the chat
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) {
+                                        if (title.startsWith("boxreq:")) { ed->twTestBoxRequest(title.substring(7)); return; }
+                                        if (title.startsWith("boxpick:")) { ed->twTestBoxPick(title.substring(8).getIntValue()); return; }
+                                        if (title == "chatlit") { std::cout << "CHAT button lit: " << (ed->twTestChatButtonLit() ? "yes" : "no") << std::endl; return; }
+                                        if (title == "openchat" || title == "closechat") { ed->twTestShowChat(title == "openchat"); std::cout << "CHAT panel " << (title == "openchat" ? "opened" : "closed") << std::endl; return; }
+                                        if (title == "mainpic") {
+                                            const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+                                            if (dir.isEmpty()) return;
+                                            Image img = ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+                                            File png = File(dir).getChildFile("main-" + String(Time::getMillisecondCounter() / 1000) + ".png");
+                                            FileOutputStream out(png);
+                                            PNGImageFormat fmt;
+                                            if (out.openedOk()) fmt.writeImageToStream(img, out);
+                                            return;
+                                        }
+                                    }
                                     if (title.startsWith("takereq:")) { proc->setTakingRequests(title.endsWith("1")); std::cout << "REQUESTS test: Take requests " << (title.endsWith("1") ? "ticked" : "unticked") << std::endl; return; }   // TW193
                                     if (title == "requests") {   // TW190: the leader's request list
                                         const auto reqs = proc->getSongRequests();

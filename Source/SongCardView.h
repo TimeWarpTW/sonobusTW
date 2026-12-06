@@ -1133,6 +1133,24 @@ public:
     }
     void twTestRandom (int list) { randomPick() = true; listChoice.setSelectedId(list + 1, sendNotification); findButton.triggerClick(); }
     void twTestStop() { clearButton.triggerClick(); }
+    String twTestTitle() const { return titleEdit.getText() + (linkEdit.getText().isNotEmpty() ? "  (link " + linkEdit.getText() + ")" : String()); }
+    // TW195: the leader picked a request: it goes in the song box; Play for everyone calls it
+    void fillFromRequest (const SonobusAudioProcessor::SongRequest & r)
+    {
+        titleEdit.setText(r.song.title, false);
+        linkEdit.setText(r.song.link, false);
+        keyEdit.clear();
+        tempoEdit.clear();
+        notesEdit.clear();
+        prefillTitle.clear();
+        prefillLink.clear();
+        pendingNoChart.clear();
+        showingMatches = false;
+        recentList.updateContent();
+        setStatus(TRANS("Requested by ") + r.from.joinIntoString(", ") + TRANS(" - press Play for everyone to call it."));
+        titleEdit.grabKeyboardFocus();
+        titleEdit.selectAll();
+    }
     void twTestRequest (int list, const String & title)   // TW190: Request
     {
         listChoice.setSelectedId(list + 1, sendNotification);

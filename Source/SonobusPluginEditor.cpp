@@ -24,6 +24,7 @@
 #include "SuggestNewGroupView.h"
 #include "SonoCallOutBox.h"
 #include "SongCardView.h"
+#include "SongRequestBox.h"
 #include <sstream>
 
 #if JUCE_ANDROID
@@ -1335,11 +1336,33 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mChatView = std::make_unique<ChatView>(processor, currConnectionInfo);
     mChatView->setVisible(false);
     mChatView->addComponentListener(this);
+    // TW195: the Requests box at the top of the chat panel
+    mSongRequestBox = std::make_unique<SongRequestBox>(processor);
+    mSongRequestBox->getList().onPick = [this] (const SonobusAudioProcessor::SongRequest & r) { showSongPanelWithRequest(r); };
+    mChatView->setRequestBox(mSongRequestBox.get(), 190);
 
     mChatButton = std::make_unique<SonoDrawableButton>("chat", DrawableButton::ButtonStyle::ImageOnButtonBackground);
     std::unique_ptr<Drawable> chatdotsimg(Drawable::createFromImageData(BinaryData::chat_dots_svg, BinaryData::chat_dots_svgSize));
     std::unique_ptr<Drawable> chatimg(Drawable::createFromImageData(BinaryData::chat_svg, BinaryData::chat_svgSize));
-    mChatButton->setImages(chatimg.get(), nullptr, nullptr, nullptr, chatdotsimg.get());
+    // TW195: the button opens the chat and the song requests: the chat bubble plus a note with a "+"
+    auto withRequests = [] (Drawable * chat) {
+        Image img(Image::ARGB, 200, 100, true);
+        {
+            Graphics g(img);
+            chat->drawWithin(g, Rectangle<float>(0, 0, 100, 100), RectanglePlacement::centred, 1.0f);
+            g.setColour(Colour(0xffe8a33d));
+            g.setFont(Font(80.0f, Font::bold));
+            g.drawText(String(CharPointer_UTF8("\xe2\x99\xab")), Rectangle<int>(102, 6, 70, 94), Justification::centred);
+            g.setFont(Font(52.0f, Font::bold));
+            g.drawText("+", Rectangle<int>(158, -4, 42, 56), Justification::centred);
+        }
+        auto d = std::make_unique<DrawableImage>();
+        d->setImage(img);
+        return d;
+    };
+    auto chatreqimg = withRequests(chatimg.get());
+    auto chatreqdotsimg = withRequests(chatdotsimg.get());
+    mChatButton->setImages(chatreqimg.get(), nullptr, nullptr, nullptr, chatreqdotsimg.get());
     mChatButton->onClick = [this]() {
         bool newshown = !mChatView->isVisible();
         // hide soundboard if shown, if the window is already small
@@ -1355,7 +1378,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     //mChatButton->setColour(SonoTextButton::outlineColourId, Colours::transparentBlack);
     mChatButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.7));
     //mChatButton->setColour(DrawableButton::backgroundColourId, Colours::transparentBlack);
-    mChatButton->setTooltip(TRANS("Show/Hide Chat"));
+    mChatButton->setTooltip(TRANS("Show/Hide Chat and Song Requests"));
 
     // SonobusTW: open sessions side panel
     mSessionsView = std::make_unique<SessionsView>(processor, currConnectionInfo);
@@ -2584,7 +2607,13 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
             resized();
         }
 
-        mChatButton->setToggleState(mChatView->haveNewSinceLastView(), dontSendNotification);
+        // TW195: new chat, or a new request since you last had the chat open
+        {
+            const int rc = processor.getSongRequests().size();
+            if (mChatView->isVisible() || mRequestsSeenCount < 0) mRequestsSeenCount = rc;
+            else if (rc < mRequestsSeenCount) mRequestsSeenCount = rc;
+            mChatButton->setToggleState(mChatView->haveNewSinceLastView() || rc > mRequestsSeenCount, dontSendNotification);
+        }
 
         auto anyrec = processor.isAnyRemotePeerRecording() || processor.isRecordingToFile();
         if (mPeerRecImage->isVisible() != anyrec) {
@@ -3661,6 +3690,19 @@ std::function<void()> SonobusAudioProcessorEditor::songCalledHere()
         safeThis->updateSongBanner();
     };
 }
+
+void SonobusAudioProcessorEditor::showSongPanelWithRequest (const SonobusAudioProcessor::SongRequest & r)
+{
+    auto panel = std::make_unique<SongPanel>(processor, songCalledHere());
+    panel->fillFromRequest(r);
+    if (ChartView::noBrowser()) {   // (test copies: no pop-up)
+        std::cout << "SONGSEARCH title box now: \"" << panel->twTestTitle() << "\"" << std::endl; return; }
+    CallOutBox::launchAsynchronously(std::move(panel), mSongBanner->isVisible() ? mSongBanner->getScreenBounds().withWidth(200) : mSongButton->getScreenBounds(), nullptr);
+}
+
+void SonobusAudioProcessorEditor::twTestBoxRequest (const String & t) { if (mSongRequestBox) mSongRequestBox->twTestRequest(t); }
+void SonobusAudioProcessorEditor::twTestBoxPick (int row) { if (mSongRequestBox) { mSongRequestBox->getList().refresh(); mSongRequestBox->getList().pickRow(row); } }
+bool SonobusAudioProcessorEditor::twTestChatButtonLit() const { return mChatButton && mChatButton->getToggleState(); }
 
 void SonobusAudioProcessorEditor::showSongPanel()
 {
@@ -6267,7 +6309,7 @@ void SonobusAudioProcessorEditor::updateLayout()
     inputButtonBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
     inputButtonBox.items.add(FlexItem(toolwidth, minitemheight, *mSoundboardButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
-    inputButtonBox.items.add(FlexItem(toolwidth, minitemheight, *mChatButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
+    inputButtonBox.items.add(FlexItem(toolwidth + 30, minitemheight, *mChatButton).withMargin(0).withFlex(0) );   // TW195: wider (chat + requests icons)
     inputButtonBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
 
     inputRightBox.items.clear();

@@ -38,6 +38,7 @@ class SessionsView;
 class LatencyMatchView;
 class SuggestNewGroupView;
 class SongBanner;
+class SongRequestBox;
 
 //==============================================================================
 /**
@@ -191,6 +192,10 @@ public:
     void twTestShowSettings(bool show = true) { showSettings(show); }   // test copies (--test-theme-screens)
     void twTestShowLeader() { showLeaderPanel(); }
     void twTestShowSongPanel() { showSongPanel(); }
+    void twTestBoxRequest (const String & t);   // TW195: typed in the Requests box
+    void twTestBoxPick (int row);               // TW195: clicked in the Requests box
+    bool twTestChatButtonLit() const;
+    void twTestShowChat (bool show) { showChatPanel(show); resized(); }
     // test copies (TW154): press Charts / is the Call a song box open / the song card
     void twTestPressCharts();
     bool twTestCallBoxOpen();
@@ -344,6 +349,8 @@ private:
     // SonobusTW Now Playing song card
     std::unique_ptr<TextButton> mSongButton;
     std::unique_ptr<SongBanner> mSongBanner;
+    std::unique_ptr<SongRequestBox> mSongRequestBox;   // TW195: above the chat
+    int mRequestsSeenCount = -1;                        // TW195: the request list when you last had the chat open
     int mSongShownChange = -1;
     int mSongRequestsShown = -1;   // TW190: the request list change we last showed
     void updateSongRequestsShown();
@@ -353,6 +360,7 @@ private:
     bool mSongUnseen = false;        // a song was called while the card was hidden
     int64 mSongAutoOpenedAt = 0;     // the song whose chart we last opened automatically
     void showSongPanel();
+    void showSongPanelWithRequest (const SonobusAudioProcessor::SongRequest & r);   // TW195: the leader picked a request
     void updateSongBanner();
     double mTwPathsAtMs = 0.0;            // next time we share our connection times
     void updateRoomLimitNotes();          // SonobusTW room limit: apply it, and note changes in the chat

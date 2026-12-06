@@ -39,6 +39,7 @@ public:
 
     bool haveNewSinceLastView() const;
     void setFocusToChat();
+    void setRequestBox (Component * box, int height);   // SonobusTW TW195: the Requests box above the chat
 
     void setUseFixedWidthFont(bool flag);
 
