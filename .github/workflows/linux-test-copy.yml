@@ -43,4 +43,4 @@ jobs:
         with:
           name: SonobusTWv${{ inputs.version }}TM-linux-x86_64
           path: dist/*.tar.gz
-          retention-days: 2
+          retention-days: 1
