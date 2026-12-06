@@ -265,6 +265,11 @@ public:
         previewButton.setButtonText(TRANS("Just show me"));
         previewButton.onClick = [this] { go(false); };
         addAndMakeVisible(previewButton);
+        // TW190: Request - ask the leader for this song (only the leader gets it)
+        requestButton.setButtonText(TRANS("Request"));
+        requestButton.onClick = [this] { request(); };
+        addAndMakeVisible(requestButton);
+        updateRequestButton();
         browseButton.setButtonText(TRANS("Browse this Songlist"));
         browseButton.onClick = [this] { browseList(); };
         addAndMakeVisible(browseButton);
@@ -432,8 +437,10 @@ public:
             auto play = buttons.removeFromLeft(250);
             playArrow.setBounds(play.removeFromRight(28));
             findButton.setBounds(play);
-            buttons.removeFromLeft(10);
-            previewButton.setBounds(buttons.removeFromLeft(140).reduced(0, 2));
+            buttons.removeFromLeft(8);
+            previewButton.setBounds(buttons.removeFromLeft(104).reduced(0, 2));
+            buttons.removeFromLeft(6);
+            requestButton.setBounds(buttons.reduced(0, 2));   // TW190
         }
         r.removeFromTop(10);
         // the bottom: Open chart that was called, Song history, and Stop showing song (away from Play)
@@ -775,6 +782,7 @@ private:
         std::cout << "SONGSEARCH \"" << c.title << "\" in " << SongSearch::listName(list) << ": " << r.matches.size() << " found, "
                   << r.exact << " exact" << (r.closest ? " (the closest name)" : "") << (r.failed ? ", couldn't reach it" : "") << std::endl;
         for (auto & m : r.matches) std::cout << "SONGSEARCH   " << m.title << "  " << m.url << std::endl;
+        if (r.matches.isEmpty() && requesting) { sendRequest(c); return; }   // TW190: no chart found - the title alone
         if (r.matches.isEmpty() && onlyFinding) {
             onlyFinding = false;
             setStatus(TRANS("Not found in ") + SongSearch::listName(list) + ".");
@@ -793,7 +801,7 @@ private:
         matches = r.matches;
         showingMatches = true;
         setStatus((r.exact > 1 ? TRANS("Several songs called that in ") : TRANS("Songs like that in ")) + SongSearch::listName(list)
-                  + (onlyFinding ? TRANS(" - pick the one to see:") : TRANS(" - pick the one to call:")));
+                  + (onlyFinding ? TRANS(" - pick the one to see:") : requesting ? TRANS(" - pick the one to request:") : TRANS(" - pick the one to call:")));
         recentList.updateContent();
         recentList.repaint();
         showMatchesPopup(r);
@@ -810,6 +818,7 @@ private:
     void useTyped()
     {
         if (matchCard.title.trim().isEmpty()) return;
+        if (requesting) { PopupMenu::dismissAllActiveMenus(); sendRequest(matchCard); return; }   // TW190
         std::cout << "SONGSEARCH using what was typed: \"" << matchCard.title << "\"" << std::endl;
         auto c = matchCard;
         if (matchList == SongSearch::realBook) {   // Real Book: everyone opens it in their own key
@@ -832,7 +841,7 @@ private:
             m.addItem(i + 1, matches.getReference(i).title + ((i == 0 && r.closest) ? TRANS("   (closest)") : String()));
         // TW173: or none of them
         m.addSeparator();
-        if (!onlyFinding) m.addItem(900, TRANS("Use what I typed: \"") + matchCard.title + "\"");
+        if (!onlyFinding) m.addItem(900, TRANS("Use what I typed: \"") + matchCard.title + "\"");   // (Request: sent as typed)
         if (matchList == SongSearch::realBook) {
             const String slug = RealBook::slugFor(matchCard.title);
             m.addItem(901, TRANS("Open the Real Book list at \"") + (slug.isNotEmpty() ? slug.substring(0, 1).toUpperCase() : String("A")) + "\"");
@@ -856,6 +865,15 @@ private:
     {
         // TW182: a folder inside the Google Drive folder: show its songs
         if (list == SongSearch::googleDrive && SongSearch::driveFolderId(m.url).isNotEmpty()) { openDriveFolder(m.url); return; }
+        if (requesting) {   // TW190: Request - the found song goes to the leader
+            PopupMenu::dismissAllActiveMenus();
+            auto r = c;
+            r.title = m.title.substring(0, 120);
+            if (list == SongSearch::realBook) { r.jazz = true; r.chartUrl = m.url; r.link = {}; }
+            else r.link = m.url;
+            sendRequest(r);
+            return;
+        }
         if (onlyFinding) {
             PopupMenu::dismissAllActiveMenus();
             onlyFinding = false;
@@ -890,6 +908,56 @@ private:
         else ChartView::open(m.url, t);
     }
 
+    // TW190: Request - look the song up (so the leader gets its chart), then send it to the leader
+    void request()
+    {
+        if (searching) return;
+        String why;
+        if (proc.getSongRequestTarget(&why).isEmpty()) { setStatus(why); updateRequestButton(); return; }
+        const String t = titleEdit.getText().trim();
+        const int list = selectedList();
+        const bool link = linkEdit.getText().trim().isNotEmpty() && !(prefillLink.isNotEmpty() && linkEdit.getText().trim() == prefillLink && t != prefillTitle.trim());
+        SonobusAudioProcessor::SongCard c;
+        c.title = t;
+        c.key = keyEdit.getText().trim();
+        c.tempo = tempoEdit.getText().trim();
+        c.notes = notesEdit.getText().trim();
+        if (link) {
+            if (SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) { setStatus(TRANS("Pick a song from the Google Drive folder first, then press Request.")); return; }
+            c.link = linkEdit.getText().trim();
+            sendRequest(c);
+            return;
+        }
+        if (t.isEmpty()) { setStatus(TRANS("Type the song you'd like to request, then press Request.")); titleEdit.grabKeyboardFocus(); return; }
+        if (!listAllowed(list)) { sendRequest(c); return; }   // a list you can't use here: the title alone
+        searching = true;
+        requesting = true;
+        setStatus(TRANS("Looking up \"") + t + TRANS("\" in ") + SongSearch::listName(list) + "...");
+        SafePointer<SongPanel> safeThis(this);
+        SongSearch::find(list, t, [safeThis, list, c] (const SongSearch::Result & r) {
+            if (safeThis) safeThis->searchDone(list, c, r);
+        }, historyMatches());
+    }
+    void sendRequest (const SonobusAudioProcessor::SongCard & c)
+    {
+        requesting = false;
+        searching = false;
+        showingMatches = false;
+        findButton.setEnabled(true);
+        previewButton.setEnabled(true);
+        recentList.updateContent();
+        String to, error;
+        if (!proc.requestSong(c, to, error)) { setStatus(error); return; }
+        setStatus(TRANS("Request for \"") + c.title + TRANS("\" sent to ") + to + ".");
+    }
+    void updateRequestButton()
+    {
+        String why;
+        const String to = proc.getSongRequestTarget(&why);
+        requestButton.setTooltip(to.isNotEmpty() ? TRANS("Ask ") + to + TRANS(" (the leader) to play this song. Only ") + to + TRANS(" sees your request.")
+                                                 : why);
+    }
+
     // the Find button with a title typed: look it up, show it just to you
     void findOnly (int list, const String & title)
     {
@@ -918,7 +986,13 @@ public:
         findButton.triggerClick();         // Play for everyone
     }
     void twTestRandom (int list) { randomPick() = true; listChoice.setSelectedId(list + 1, sendNotification); findButton.triggerClick(); }
-    void twTestStop() { clearButton.triggerClick(); }   // TW172: Stop showing song / Show song again
+    void twTestStop() { clearButton.triggerClick(); }
+    void twTestRequest (int list, const String & title)   // TW190: Request
+    {
+        listChoice.setSelectedId(list + 1, sendNotification);
+        titleEdit.setText(title, true);
+        requestButton.triggerClick();
+    }   // TW172: Stop showing song / Show song again
     void twTestPickMatch (int row) { if (showingMatches && isPositiveAndBelow(row, matches.size())) pickMatch(matchList, matchCard, matches.getReference(row)); }
     void twTestFind (int list, const String & title)
     {
@@ -982,6 +1056,7 @@ private:
     TextButton previewButton;    // TW165: Just show me (was Find with "Show everyone" unticked)
     TextButton playArrow;        // TW170: the arrow on Play for everyone (Random pick)
     TextButton browseButton;     // TW165: Browse a list... (was the small arrow next to Find)
+    TextButton requestButton;    // TW190: Request (ask the leader for this song)
     Label keyLabel;
     ToggleButton autoToggle;
     Label chartWhereLabel;
@@ -990,6 +1065,7 @@ private:
     ComboBox listChoice;
     bool searching = false;
     bool onlyFinding = false;               // the Find button's lookup: show the chart to you, don't call it
+    bool requesting = false;                // TW190: the Request button's lookup: send it to the leader
     String prefillTitle, prefillLink;       // the song showing when the window opened
     String pendingNoChart;                  // "title|list" not found: pressing again calls it without a chart
     bool showingMatches = false;            // the list shows songs found (to pick from), not recent picks

@@ -1000,6 +1000,14 @@ public:
                                     if (title == "inapp") { proc->setChartsInApp(true); ChartView::inApp() = true; std::cout << "CHART setting: SonobusTW Chart window" << std::endl; return; }
                                     if (title == "browser") { proc->setChartsInApp(false); ChartView::inApp() = false; std::cout << "CHART setting: web browser" << std::endl; return; }   // TW179
                                     if (title == "cardbutton") { if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestChartButton(); return; }
+                                    if (title == "wait") return;   // (just a pause)
+                                    if (title == "requests") {   // TW190: the leader's request list
+                                        const auto reqs = proc->getSongRequests();
+                                        std::cout << "REQUEST list: " << reqs.size() << " song(s)" << std::endl;
+                                        for (auto & r : reqs) std::cout << "REQUEST   \"" << r.song.title << "\" from " << r.from.joinIntoString(", ") << "  " << (r.song.link.isNotEmpty() ? r.song.link : r.song.chartUrl) << std::endl;
+                                        return;
+                                    }
+                                    if (*panel && title.startsWith("request:")) { (*panel)->twTestRequest(list, title.substring(8)); return; }   // TW190
                                     if (*panel && title == "stop") (*panel)->twTestStop();   // TW172: Stop showing song / Show song again
                                     else if (*panel && title == "random") {
                                         (*panel)->twTestRandom(list);   // TW170: Random pick

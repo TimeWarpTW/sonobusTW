@@ -2764,6 +2764,11 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             
             const StringArray tagList = StringArray::fromTokens(tags, ",", "");
             if (tagList.contains("twack")) return false;   // SonobusTW "received" answers aren't shown
+            // TW190: a song request to the leader (not shown as a chat line)
+            if (tagList.contains("twreq")) {
+                if (!isAddressBlocked(endpoint->ipaddr)) handleSongRequestChat(from, tagList);
+                return false;
+            }
             // TW171: a shared Song Wheel (not shown as a chat line)
             if (tagList.contains("twwheel")) {
                 if (!isAddressBlocked(endpoint->ipaddr)) {

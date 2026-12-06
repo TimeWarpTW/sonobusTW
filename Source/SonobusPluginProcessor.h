@@ -554,6 +554,16 @@ public:
     void sendSongWheel (const String & json);
     int getSongWheelCount() const { return mSongWheelChanges.load(); }
     String getSongWheel() { const ScopedLock sl(mSongLock); return mSongWheelJson; }
+    // TW190: Song requests. Anyone can ask the leader for a song: it goes only to the leader (the one
+    // picked in Leader mode, or else whoever called the last song), as a hidden message (people on
+    // regular SonoBus get a private chat line instead). The leader keeps a list: the same song asked
+    // for again joins its line, and songs asked for by more people go to the top.
+    struct SongRequest { SongCard song; StringArray from; int64 firstAt = 0; };
+    String getSongRequestTarget (String * whyNot = nullptr) const;   // who your request goes to ("" = nobody)
+    bool requestSong (SongCard card, String & sentTo, String & error);
+    Array<SongRequest> getSongRequests() const;                     // most asked first, then the oldest
+    void dismissSongRequest (const String & title);
+    int getSongRequestCount() const { return mSongRequestChanges.load(); }
     void setSongCardShown (bool yes) { mState.state.setProperty("twSongCard", yes, nullptr); }   // the Song button: card on / off
     bool getSongCardShown() const { return (bool) mState.state.getProperty("twSongCard", false); }   // closed until you open it
     void setThemeId (const String & id) { mState.state.setProperty("twTheme", id, nullptr); }   // Options > Theme (TWTheme.h)
@@ -1227,6 +1237,8 @@ private:
     // Now Playing song card
     bool handleSongChat (const String & group, const String & from, const StringArray & tags);
     bool songChatIsDriveFolder (const StringArray & tags) const;   // TW184
+    bool handleSongRequestChat (const String & from, const StringArray & tags);   // TW190
+    void removeSongRequest (const String & title);                                 // TW190: it was called
     void addSongToLogAndHistory (const SongCard & card);
     void loadSongHistory();
     void saveSongHistory();
@@ -1241,6 +1253,8 @@ private:
     std::atomic<int> mSongChanges { 0 };
     std::atomic<int> mSongWheelChanges { 0 };
     String mSongWheelJson;
+    Array<SongRequest> mSongRequests;            // TW190 (the leader's list; cleared when the app closes)
+    std::atomic<int> mSongRequestChanges { 0 };
 
     CriticalSection mRecentVisitorsLock;
     std::map<String, double> mRecentVisitors;   // brief "who's here" visitors (name -> when we noticed)
