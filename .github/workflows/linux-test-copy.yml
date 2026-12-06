@@ -11,7 +11,7 @@ on:
     inputs:
       version:
         description: "Which SonobusTW version (uses branch tw<version>-trial)"
-        default: "207"
+        default: "209"
         required: true
       hours:
         description: "Stops working this many hours after it is built"
