@@ -184,6 +184,11 @@ set (MacPList "<plist version=\"1.0\">
          </array>
       </dict>
    </array>
+<key>NSAppTransportSecurity</key>
+<dict>
+     <key>NSAllowsArbitraryLoadsInWebContent</key>
+     <true/>
+</dict>
 </dict>
 </plist>")
 

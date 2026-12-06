@@ -188,6 +188,11 @@ namespace ChartView
         bool pageAboutToLoad (const String & url) override
         {
             prepareView();   // (the web view exists by now)
+            // TW214: an http:// page (not https://) isn't secure: ask first (once per website until SonobusTW quits)
+            if (url.startsWithIgnoreCase("http:") && !insecureAllowed(URL(url).getDomain())) {
+                warnInsecure(url);
+                return false;
+            }
             if (noBrowser() && !url.startsWithIgnoreCase("sonobustw:")) std::cout << "CHART about to load: " << url.substring(0, 110) << std::endl;   // test copies
             if (url.startsWithIgnoreCase("sonobustw://chartstate")) {
                 std::cout << "CHART page at " << String((Time::getMillisecondCounterHiRes() - startedAt) / 1000.0, 1) << " s: "
@@ -236,6 +241,39 @@ namespace ChartView
         }
         double startedAt = 0.0;
         bool vertical = false;   // TW202: draw a Lounge chart's pages one under another once it has loaded
+        // TW214: websites you said to open even though they're http:// (this session)
+        static StringArray & insecureOk() { static StringArray a; return a; }
+        static bool insecureAllowed (const String & site)   // that website or one of its sub-addresses (xyz.site.com)
+        {
+            for (auto & ok : insecureOk())
+                if (site.equalsIgnoreCase(ok) || site.endsWithIgnoreCase("." + ok)) return true;
+            return false;
+        }
+        void warnInsecure (const String & url)
+        {
+            const String site = URL(url).getDomain();
+            std::cout << "CHART not-secure page: warning shown for " << site << std::endl;
+            Component::SafePointer<Browser> safeThis(this);
+            auto answer = [safeThis, url, site] (bool open) {
+                std::cout << "CHART not-secure page " << site << ": " << (open ? "opened anyway" : "not opened") << std::endl;
+                if (!open || safeThis == nullptr) return;
+                insecureOk().addIfNotAlreadyThere(site, true);
+                safeThis->show(url);
+            };
+            const String testAnswer = SystemStats::getEnvironmentVariable("TW_HTTP_ANSWER", {});   // test copies: open / cancel
+            if (testAnswer.isNotEmpty()) { Timer::callAfterDelay(1500, [answer, testAnswer] { answer(testAnswer == "open"); }); return; }
+            const String text = TRANS("This page starts with http:// (not https://), so its connection isn't secure: other people on the network could see it or change what it shows. Don't type passwords or personal details on it.")
+                              + "\n\n" + url.substring(0, 200) + "\n\n"
+                              + TRANS("Open it anyway? (SonobusTW won't ask again for this website until you quit.)");
+            AlertWindow::showAsync(MessageBoxOptions()
+                                       .withIconType(MessageBoxIconType::WarningIcon)
+                                       .withTitle(TRANS("Not a secure page"))
+                                       .withMessage(text)
+                                       .withButton(TRANS("Open anyway"))
+                                       .withButton(TRANS("Cancel"))
+                                       .withAssociatedComponent(this),
+                                   [answer] (int result) { answer(result == 1); });
+        }
     private:
         void probe (int n)
         {
