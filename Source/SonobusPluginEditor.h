@@ -293,6 +293,7 @@ private:
 
     void showChatPanel(bool show, bool allowresize=true);
     void showRequestsPanel(bool show, bool allowresize=true);   // TW198
+    void twSetTitleFont();                                      // TW205
     bool twColumnShown() const;                                 // TW198: chat or Song requests open (they share the right column)
     void twGrowForColumn(bool allowresize);                     // TW198: widen the window for the column, as the chat used to
     void showSoundboardPanel(bool show, bool allowresize=true);

@@ -550,6 +550,9 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
     juce_add_binary_data("${target_name}_SBData" SOURCES
         Source/wordmaker.g
         Source/GoNotoKurrent-Regular.ttf
+        Source/fonts/Ultra-Regular.ttf
+        Source/fonts/ZillaSlab-Regular.ttf
+        Source/fonts/ZillaSlab-Bold.ttf
 	Source/DejaVuSans.ttf
         localization/localized_de.txt
         localization/localized_es.txt

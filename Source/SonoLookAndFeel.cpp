@@ -331,6 +331,36 @@ void SonoLookAndFeel::setLanguageCode(const String & lang, bool useUniversalFont
 
 Typeface::Ptr SonoLookAndFeel::getTypefaceForFont (const Font& font)
 {
+    // TW205: the Rush theme writes everything in Zilla Slab (a slab serif like the 2112 cover lettering).
+    // Built letter by letter, so anything Zilla Slab doesn't have (the music note, arrows...) comes from the normal font.
+    if (TwTheme::rushFonts() && font.getTypefaceName() == "SonobusTW Fallback") {   // symbols Zilla Slab lacks (the music note, arrows...)
+        static Typeface::Ptr dejavu = Typeface::createSystemTypefaceFor (BinaryData::DejaVuSans_ttf, BinaryData::DejaVuSans_ttfSize);
+        return dejavu;
+    }
+    if (TwTheme::rushFonts() && font.getTypefaceName() == Font::getDefaultSansSerifFontName()) {
+        Font::setFallbackFontName ("SonobusTW Fallback");
+        struct Slab : public CustomTypeface
+        {
+            Slab (const void * data, size_t size, bool bold)
+            {
+                Typeface::Ptr src = Typeface::createSystemTypefaceFor (data, size);
+                setCharacteristics ("SonobusTW Slab", bold ? "Bold" : "Regular", src->getAscent(), ' ');
+                const juce_wchar ranges[][2] = { { 0x20, 0x7e }, { 0xa0, 0x17f }, { 0x2010, 0x203a }, { 0x20ac, 0x20ac }, { 0x2122, 0x2122 } };
+                for (auto & rg : ranges)
+                    for (juce_wchar c = rg[0]; c <= rg[1]; ++c) {
+                        Array<int> glyphs; Array<float> offsets;
+                        src->getGlyphPositions (String::charToString (c), glyphs, offsets);
+                        if (glyphs.isEmpty() || glyphs.getFirst() <= 0 || offsets.size() < 2) continue;   // not in Zilla Slab
+                        Path p;
+                        src->getOutlineForGlyph (glyphs.getFirst(), p);
+                        addGlyph (c, p, offsets[1]);
+                    }
+            }
+        };
+        static Typeface::Ptr slab = new Slab (BinaryData::ZillaSlabRegular_ttf, BinaryData::ZillaSlabRegular_ttfSize, false);
+        static Typeface::Ptr slabBold = new Slab (BinaryData::ZillaSlabBold_ttf, BinaryData::ZillaSlabBold_ttfSize, true);
+        return font.isBold() ? slabBold : slab;
+    }
     DBG("get typeface for font " << font.getTypefaceName() << " with defaultsansser: " << Font::getDefaultSansSerifFontName());
     if (font.getTypefaceName() == Font::getDefaultSansSerifFontName())
     {

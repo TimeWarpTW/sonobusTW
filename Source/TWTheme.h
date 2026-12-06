@@ -44,7 +44,7 @@ namespace TwTheme
             { "guitarplayer", "Spicy",         0xff8a2a0c, 0xff4a1206, 0xff7a2a10, 0xfffff1dc, 0xffffb02e, 0xffe0480f, 0xff9a3a14, 0xffffc14d },
             { "crazydrum",    "Purple",        0xff3a2a6a, 0xff1f1445, 0xff3a2a6a, 0xffffffff, 0xffff2e63, 0xff08d9d6, 0xff4a3a80, 0xffffe600 },
             // TW161 band themes
-            { "rush",         "Rush",          0xff2a0709, 0xff0c0102, 0xff3a0c10, 0xfff6eee6, 0xffd41f2b, 0xffc9ced8, 0xff4a1418, 0xffff3b45 },   // 2112 starman red
+            { "rush",         "Rush",          0xff0b0506, 0xff000000, 0xff1a0809, 0xfff2e8e2, 0xffc8141e, 0xffff4a3a, 0xff2c0d10, 0xffe0242c },   // TW205: the 2112 cover - black, the star's red, its glow
             { "acdc",         "AC/DC",         0xff141414, 0xff000000, 0xff1c1c1c, 0xfff2f2f2, 0xffd9161f, 0xffffc72c, 0xff303030, 0xffffc72c },   // black, red, lightning gold
             { "springsteen",  "Springsteen",   0xff35557d, 0xff1d3150, 0xff40618c, 0xfff7f1e4, 0xffc61f30, 0xffeadcbf, 0xff4d72a0, 0xfff7f1e4 },   // denim, red, white
             { "milesdavis",   "Miles Davis",   0xff0e1f44, 0xff050b1c, 0xff172a55, 0xffe6eefb, 0xff3f86e0, 0xffd6a74a, 0xff23396e, 0xffe2b65a },   // Kind of Blue + trumpet brass
@@ -277,30 +277,32 @@ namespace TwTheme
         Random rnd(2112);
 
         if (id == "rush") {
-            // a red starburst with a star in a circle on the right, and a few small stars
+            // TW205: like the 2112 cover - a black sky full of small stars, and a red star in a circle on the right
+            const int count = jlimit(180, 1000, (int) (w * h / 1400.0f));
+            for (int i = 0; i < count; ++i) {
+                const float x = r.getX() + rnd.nextFloat() * w, y = r.getY() + rnd.nextFloat() * h;
+                const float near = rnd.nextFloat();
+                const float sz = 0.6f + near * near * 1.6f;              // most tiny, a few bigger
+                const float a = 0.12f + near * 0.5f;                     // nearer ones brighter
+                const Colour tint = rnd.nextFloat() < 0.15f ? Colour(0xffffd8d0) : (rnd.nextFloat() < 0.15f ? Colour(0xffd8e4ff) : Colours::white);
+                if (near > 0.93f) {   // a soft glow round the brightest
+                    g.setGradientFill(ColourGradient(tint.withAlpha(0.18f), x, y, tint.withAlpha(0.0f), x + sz * 4.0f, y, true));
+                    g.fillEllipse(x - sz * 4.0f, y - sz * 4.0f, sz * 8.0f, sz * 8.0f);
+                }
+                g.setColour(tint.withAlpha(a));
+                g.fillEllipse(x - sz * 0.5f, y - sz * 0.5f, sz, sz);
+            }
+            // the emblem: a red five-pointed star inside a circle, softly glowing
             const Point<float> c(r.getRight() - jmin(w * 0.22f, 260.0f), r.getY() + jmin(h * 0.45f, 260.0f));
-            const float len = std::hypot(w, h);
-            Path rays;
-            for (int i = 0; i < 36; ++i) {
-                const float a = MathConstants<float>::twoPi * i / 36.0f, da = MathConstants<float>::twoPi / 72.0f;
-                rays.startNewSubPath(c);
-                rays.lineTo(c.x + len * std::cos(a - da * 0.5f), c.y + len * std::sin(a - da * 0.5f));
-                rays.lineTo(c.x + len * std::cos(a + da * 0.5f), c.y + len * std::sin(a + da * 0.5f));
-                rays.closeSubPath();
-            }
-            g.setGradientFill(ColourGradient(Colour(0xffff3040).withAlpha(0.12f), c.x, c.y, Colour(0xffff3040).withAlpha(0.0f), c.x + len * 0.6f, c.y, true));
-            g.fillPath(rays);
-            const float rad = jlimit(40.0f, 110.0f, s * 0.2f);
-            g.setColour(Colours::white.withAlpha(0.10f));
-            g.drawEllipse(c.x - rad, c.y - rad, rad * 2, rad * 2, 2.0f);
-            Path star; star.addStar(c, 5, rad * 0.38f, rad * 0.92f, MathConstants<float>::pi);
-            g.setColour(Colour(0xffff3040).withAlpha(0.14f)); g.fillPath(star);
-            g.setColour(Colours::white.withAlpha(0.10f)); g.strokePath(star, PathStrokeType(1.5f));
-            for (int i = 0; i < 40; ++i) {
-                const float x = r.getX() + rnd.nextFloat() * w, y = r.getY() + rnd.nextFloat() * h, sz = 1.0f + rnd.nextFloat() * 2.5f;
-                g.setColour(Colours::white.withAlpha(0.05f + rnd.nextFloat() * 0.08f));
-                Path p; p.addStar({x, y}, 5, sz * 0.45f, sz * 1.2f); g.fillPath(p);
-            }
+            const float rad = jlimit(45.0f, 120.0f, s * 0.22f);
+            g.setGradientFill(ColourGradient(Colour(0xffff3020).withAlpha(0.16f), c.x, c.y, Colour(0xffff3020).withAlpha(0.0f), c.x + rad * 1.8f, c.y, true));
+            g.fillEllipse(c.x - rad * 1.8f, c.y - rad * 1.8f, rad * 3.6f, rad * 3.6f);
+            g.setColour(Colour(0xffd01a22).withAlpha(0.45f));
+            g.drawEllipse(c.x - rad, c.y - rad, rad * 2, rad * 2, 2.5f);
+            Path star; star.addStar(c, 5, rad * 0.38f, rad * 0.95f, 0.0f);   // one point up, like the cover
+            g.setGradientFill(ColourGradient(Colour(0xffff5a3a).withAlpha(0.42f), c.x, c.y - rad, Colour(0xff9a0c14).withAlpha(0.42f), c.x, c.y + rad, false));
+            g.fillPath(star);
+            g.setColour(Colour(0xffff7a5a).withAlpha(0.35f)); g.strokePath(star, PathStrokeType(1.2f));
         }
         else if (id == "acdc") {
             // jagged lightning bolts, gold with a red shadow
@@ -394,6 +396,12 @@ namespace TwTheme
 
     // the title colour (Classic: SonobusTW green)
     inline Colour title() { return Colour(current().title); }
+    // TW205: the Rush theme's own fonts (2112 cover lettering): Zilla Slab for text, Ultra for the title.
+    // The text font is chosen once, when SonobusTW starts (by the theme it starts in): changing the main font while
+    // it runs mixes up letters on a Mac. The title follows the theme straight away.
+    inline int & rushFontsState() { static int s = -1; return s; }   // -1 = not decided yet
+    inline bool rushFonts() { return rushFontsState() == 1; }
+    inline bool rushTitle() { return String(current().id) == "rush"; }
 
     // fills the window background
     inline void fillBackground (Graphics & g, juce::Rectangle<int> area, Colour classicColour)

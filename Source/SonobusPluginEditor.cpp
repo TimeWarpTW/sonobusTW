@@ -721,6 +721,11 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     LookAndFeel::setDefaultLookAndFeel(&sonoLookAndFeel);
     // SonobusTW: your theme (Options > Theme)
     TwTheme::setCurrent(processor.getThemeId());
+    if (TwTheme::rushFontsState() < 0) {   // TW205: Rush's text font, for this whole session
+        TwTheme::rushFontsState() = TwTheme::rushTitle() ? 1 : 0;
+        if (TwTheme::rushFonts()) Typeface::clearTypefaceCache();
+        std::cout << "THEME text font this session: " << (TwTheme::rushFonts() ? "Zilla Slab (Rush)" : "normal") << std::endl;
+    }
     TwTheme::hueShift() = processor.getThemeHue() / 360.0f;
     TwTheme::setUserPicture(processor.getBgPicture(), processor.getBgPictureOpacity(), processor.getBgPictureSize(), processor.getBgPictureBlur());
     SonoLookAndFeel::applyThemeToAll();
@@ -782,7 +787,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     }
 
     mTitleLabel = std::make_unique<Label>("title", TRANS("SonobusTW"));
-    mTitleLabel->setFont(20);
+    twSetTitleFont();   // TW205 (Rush: Ultra)
     mTitleLabel->setAccessible(false);
     mTitleLabel->setColour(Label::textColourId, TwTheme::title()); // Classic: green, matches the SonobusTW icon
     mTitleLabel->setInterceptsMouseClicks(true, false);
@@ -6005,6 +6010,17 @@ void SonobusAudioProcessorEditor::twTestShowPanels(bool show)
 }
 
 // SonobusTW: Options > Theme changed - new colours everywhere, right away
+// TW205: the "SonobusTW" title - in the Rush theme in Ultra (heavy slab serif, like "RUSH 2112" on the cover)
+void SonobusAudioProcessorEditor::twSetTitleFont()
+{
+    if (!mTitleLabel) return;
+    if (TwTheme::rushTitle()) {
+        static Typeface::Ptr ultra = Typeface::createSystemTypefaceFor (BinaryData::UltraRegular_ttf, BinaryData::UltraRegular_ttfSize);
+        mTitleLabel->setFont(Font(ultra).withHeight(19.0f));
+    }
+    else mTitleLabel->setFont(Font(20.0f));
+}
+
 void SonobusAudioProcessorEditor::applyTheme()
 {
     TwTheme::setCurrent(processor.getThemeId());
@@ -6012,6 +6028,7 @@ void SonobusAudioProcessorEditor::applyTheme()
     TwTheme::setUserPicture(processor.getBgPicture(), processor.getBgPictureOpacity(), processor.getBgPictureSize(), processor.getBgPictureBlur());
     SonoLookAndFeel::applyThemeToAll();
     if (mTitleLabel) mTitleLabel->setColour(Label::textColourId, TwTheme::title());
+    twSetTitleFont();
     TwTheme::applyRegistered();
     if (mThemeFlag) { static_cast<TwThemeFlag*>(mThemeFlag.get())->refresh(); updateLayout(); resized(); }
     auto & desk = Desktop::getInstance();
