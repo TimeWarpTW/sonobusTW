@@ -207,7 +207,7 @@ namespace LoungeSongs
         std::function<void()> onWheelOpen;                          // TW171: the caller pressed Open song
         std::function<void (const String & url)> onChart;
         std::function<void (const String & artist, const String & file)> onShare;   // 305Keepers SHARE
-        Browser() : WebBrowserComponent(WebBrowserComponent::Options{}) {}
+        Browser() : WebBrowserComponent(ChartView::browserOptions()) {}   // TW188: Edge's engine on Windows
 
         // runs a script in the page (Mac); false if it couldn't
         bool runJavascript (const String & js)
@@ -279,6 +279,10 @@ namespace LoungeSongs
             // a chart: JUCE re-escapes every "%" in an address it loads, which would break the
             // chart's address, so jump there from a tiny page instead (its text arrives unchanged)
             mAllowChart = true;
+           #if JUCE_WINDOWS
+            goToURL(url);   // TW188: Windows loads the address exactly as given
+            return;
+           #endif
             goToURL("data:text/html,<script>location.replace(" + JSON::toString(var(url)) + ")</script>");
         }
 

@@ -84,6 +84,10 @@ public:
 
         browser = (IWebBrowser2*) queryInterface (&iidWebBrowser2);
 
+        // SonobusTW TW188: no "An error has occurred in the script on this page" pop-ups
+        if (browser != nullptr)
+            browser->put_Silent (VARIANT_TRUE);
+
         if (auto connectionPointContainer = (IConnectionPointContainer*) queryInterface (&iidConnectionPointContainer))
         {
             connectionPointContainer->FindConnectionPoint (__uuidof (DWebBrowserEvents2), &connectionPoint);

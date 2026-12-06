@@ -30,10 +30,31 @@ namespace ChartView
     inline std::function<void()> & onChanged() { static std::function<void()> f; return f; }
     inline void changed() { if (auto & f = onChanged()) f(); }
 
+    // TW188: on Windows these pages show in Microsoft Edge's engine (WebView2). The old
+    // Internet Explorer engine (JUCE's default there) can't run today's web pages: it pops up
+    // "An error has occurred in the script on this page". Edge's engine comes with Windows
+    // 10/11; WebView2Loader.dll sits next to the program. If either is missing, JUCE quietly
+    // falls back to the old engine.
+    inline WebBrowserComponent::Options browserOptions()
+    {
+        WebBrowserComponent::Options o;
+       #if JUCE_WINDOWS
+        const auto exe = File::getSpecialLocation(File::currentExecutableFile);
+        o = o.withBackend(WebBrowserComponent::Options::Backend::webview2)
+             .withWinWebView2Options(WebBrowserComponent::Options::WinWebView2{}
+                 .withDLLLocation(exe.getSiblingFile("WebView2Loader.dll"))
+                 // its files go with the app's settings (Program Files can't be written to)
+                 .withUserDataFolder(File::getSpecialLocation(File::userApplicationDataDirectory)
+                                         .getChildFile("SonobusTW-WebView2").getChildFile(exe.getFileNameWithoutExtension()))
+                 .withStatusBarDisabled());
+       #endif
+        return o;
+    }
+
     class Browser : public WebBrowserComponent
     {
     public:
-        Browser() : WebBrowserComponent(WebBrowserComponent::Options{}.withKeepPageLoadedWhenBrowserIsHidden()) {}   // Open Chart: as you left it
+        Browser() : WebBrowserComponent(browserOptions().withKeepPageLoadedWhenBrowserIsHidden()) {}   // Open Chart: as you left it
         void show (const String & url)
         {
             // TW184: straight into the web view, exactly as given (after a Google Doc, the tiny
@@ -43,6 +64,9 @@ namespace ChartView
             for (auto * ch : getChildren())
                 if (auto * nv = dynamic_cast<NSViewComponent*>(ch))
                     if (twLoadWebViewURL(nv->getView(), url.toRawUTF8())) return;
+           #elif JUCE_WINDOWS
+            goToURL(url);   // TW188: Windows loads the address exactly as given
+            return;
            #endif
             // JUCE re-escapes every "%" in an address it loads (that breaks some chart
             // addresses), so jump there from a tiny page instead (its text arrives unchanged)

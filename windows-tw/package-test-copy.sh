@@ -18,6 +18,12 @@ if [ -z "$EXE" ]; then
 fi
 mkdir -p "dist-win/$OUT"
 cp "$EXE" "dist-win/$OUT/$APP.exe"
+# TW188: Microsoft Edge's web engine loader (Chart and Lounge Songs pages), next to the program
+if [ -n "$TW_WEBVIEW2_DIR" ] && [ -f "$TW_WEBVIEW2_DIR/build/native/x64/WebView2Loader.dll" ]; then
+  cp "$TW_WEBVIEW2_DIR/build/native/x64/WebView2Loader.dll" "dist-win/$OUT/"
+else
+  echo "::warning::WebView2Loader.dll not added: web pages will use the old Internet Explorer engine"
+fi
 
 cat > "dist-win/$OUT/READ ME FIRST.txt" <<TXT
 $APP - $LENGTH test copy for Windows

@@ -538,6 +538,15 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         SONOBUS_BUILD_VERSION="${VERSION}"
         ${PLAT_COMPILE_DEFS} )
 
+    # SonobusTW TW188: Windows web pages (Chart, Lounge Songs) in Microsoft Edge's engine.
+    # -DTW_WEBVIEW2_DIR=<the unzipped Microsoft.Web.WebView2 NuGet package> turns it on;
+    # ship build/native/x64/WebView2Loader.dll next to the .exe.
+    if (WIN32 AND TW_WEBVIEW2_DIR)
+        target_compile_definitions("${target_name}" PUBLIC JUCE_USE_WIN_WEBVIEW2=1)
+        target_include_directories("${target_name}" PUBLIC "${TW_WEBVIEW2_DIR}/build/native/include")
+        message(STATUS "SonobusTW: Edge web engine (WebView2) from ${TW_WEBVIEW2_DIR}")
+    endif()
+
     juce_add_binary_data("${target_name}_SBData" SOURCES
         Source/wordmaker.g
         Source/GoNotoKurrent-Regular.ttf
