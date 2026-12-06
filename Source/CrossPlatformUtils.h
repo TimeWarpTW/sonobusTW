@@ -17,6 +17,7 @@ bool twRunJavascript (void * nsview, const char * js);
 // SonobusTW (TW174b): keep the page drawing while its window is covered; false if it couldn't
 bool twKeepWebViewAwake (void * nsview);
 bool twSetWebViewUserAgent (void * nsview, const char * userAgent);   // TW184
+bool twSnapshotWebView (void * nsview, const char * pngPath);   // test copies: a picture of what the page shows
 bool twLoadWebViewURL (void * nsview, const char * url);              // TW184: loads the address exactly as given
 
 #endif

@@ -48,6 +48,22 @@ bool twSetWebViewUserAgent (void * nsview, const char * userAgent)
 }
 
 // TW184: load an address exactly as given (JUCE's goToURL re-escapes every "%")
+// test copies: saves a picture of what the web view really shows (a png)
+bool twSnapshotWebView (void * nsview, const char * pngPath)
+{
+    id v = (__bridge id) nsview;
+    if (v == nil || ! [v isKindOfClass: [WKWebView class]]) return false;
+    NSString * path = [NSString stringWithUTF8String: pngPath];
+    [(WKWebView *) v takeSnapshotWithConfiguration: nil completionHandler: ^(NSImage * img, NSError * err) {
+        if (img == nil) { NSLog(@"snapshot failed %@", err); return; }
+        CGImageRef cg = [img CGImageForProposedRect: nil context: nil hints: nil];
+        if (cg == nil) return;
+        NSBitmapImageRep * rep = [[NSBitmapImageRep alloc] initWithCGImage: cg];
+        [[rep representationUsingType: NSBitmapImageFileTypePNG properties: @{}] writeToFile: path atomically: YES];
+    }];
+    return true;
+}
+
 bool twLoadWebViewURL (void * nsview, const char * url)
 {
     id v = (__bridge id) nsview;

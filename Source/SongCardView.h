@@ -786,6 +786,9 @@ private:
             proc.callSong(c);
             pickedDone();
             if (onCalled) onCalled();
+            // TW201: and for you too (before, nothing opened for you - e.g. calling the song that was already showing)
+            std::cout << "SONGSEARCH calling \"" << c.title << "\" with its link " << c.link << std::endl;
+            ChartView::open(SonobusAudioProcessor::SongCard::cleanLink(c.link), c.title);
             close();
             return;
         }

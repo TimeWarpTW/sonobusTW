@@ -23,6 +23,7 @@ namespace ChartView
     inline bool & inApp() { static bool b = false; return b; }
     // TW200: multi-page charts one page under another (scroll down), instead of the Lounge viewer's pages side by side
     inline bool & scrollPages() { static bool b = true; return b; }
+    inline bool & shownScroll() { static bool b = true; return b; }   // TW201: the Chart pages setting when the window's chart was loaded
     // a Sonobus Lounge chart (pdfview.html?file=/.../Songs/x.pdf) as the PDF itself, when scrollPages() is on: the
     // web view (and your browser) then shows its pages one under another. Anything else comes back unchanged.
     inline String pagesUrl (const String & url)
@@ -101,7 +102,7 @@ namespace ChartView
             if (url.startsWithIgnoreCase("http")) {
                 last().url = url;   // "Open in web browser" opens what you're looking at
                 std::cout << "CHART window loaded after " << String((Time::getMillisecondCounterHiRes() - startedAt) / 1000.0, 1) << " s: " << url << std::endl;
-                if (noBrowser()) probe(0);   // test copies: how the chart page is doing
+                if (noBrowser() && SystemStats::getEnvironmentVariable("TW_NOPROBE", {}).isEmpty()) probe(0);   // test copies: how the chart page is doing
             }
         }
         bool pageAboutToLoad (const String & url) override
@@ -168,6 +169,16 @@ namespace ChartView
             Timer::callAfterDelay(1000, [safeThis, n] { if (safeThis) safeThis->probe(n + 1); });
         }
     public:
+        bool snapshot (const String & path)   // test copies
+        {
+           #if JUCE_MAC
+            for (auto * ch : getChildren())
+                if (auto * nv = dynamic_cast<NSViewComponent*>(ch))
+                    return twSnapshotWebView(nv->getView(), path.toRawUTF8());
+           #endif
+            ignoreUnused(path);
+            return false;
+        }
         // links that want a new tab/window open in your web browser
         void newWindowAttemptingToLoad (const String & url) override { openInBrowser(url); }
     };
@@ -202,6 +213,7 @@ namespace ChartView
             browser.setBounds(r);
         }
         void paint (Graphics & g) override { g.fillAll(TwTheme::tint(Colour(0xff22344a))); }
+        bool snapshot (const String & path) { return browser.snapshot(path); }   // test copies
     private:
         Label title;
         TextButton webButton;
@@ -246,6 +258,7 @@ namespace ChartView
     inline bool reshow()
     {
         if (window() == nullptr || last().url.isEmpty()) return false;
+        if (shownScroll() != scrollPages()) return false;   // TW201: Chart pages was changed since: load it again the new way
         std::cout << "CHART window shown again: \"" << last().title << "\"" << std::endl;
         window()->setVisible(true);
         window()->toFront(true);
@@ -258,6 +271,7 @@ namespace ChartView
     {
         if (url.isEmpty()) return;
         url = pagesUrl(url);   // TW200
+        shownScroll() = scrollPages();
         std::cout << "CHART window shows \"" << songTitle << "\": " << url << std::endl;
         last().url = url;
         last().title = songTitle;

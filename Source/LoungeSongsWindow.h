@@ -223,6 +223,10 @@ namespace LoungeSongs
 
         bool pageAboutToLoad (const String & url) override
         {
+            if (url.startsWithIgnoreCase("sonobustw://chartstate")) {   // test copies: how a chart here is doing
+                std::cout << "LOUNGE chart page: " << URL::removeEscapeChars(url.fromFirstOccurrenceOf("?s=", false, false)) << std::endl;
+                return false;
+            }
             // TW171: the Song Wheel's songs (caller) / the winner the wheel shows (log)
             if (url.startsWithIgnoreCase("sonobustw://wheel")) {
                 const URL u(url);
@@ -267,6 +271,11 @@ namespace LoungeSongs
         void pageFinishedLoading (const String & url) override
         {
             std::cout << "LOUNGE page loaded: " << url << std::endl;
+            if (noBrowser() && url.containsIgnoreCase("pdfview.html")) {   // test copies: do the pages draw?
+                Component::SafePointer<Browser> sp(this);
+                for (int ms : { 2000, 5000 })
+                    Timer::callAfterDelay(ms, [sp] { if (sp) sp->runJavascript("(function(){ var m = document.getElementById('message'); var s = 'message=' + (m ? JSON.stringify(m.textContent) + (m.hidden ? '(hidden)' : '') : 'none') + ' canvases=' + document.querySelectorAll('canvas').length + ' text=' + JSON.stringify((document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 90)); var f = document.createElement('iframe'); f.style.display = 'none'; f.src = 'sonobustw://chartstate?s=' + encodeURIComponent(s); document.body.appendChild(f); })();"); });
+            }
             if (url.containsIgnoreCase("305keepers.com")) {
                 const bool ok = runJavascript(keepersHook());
                 std::cout << "KEEPERS SHARE hook " << (ok ? "added" : "could NOT be added") << std::endl;

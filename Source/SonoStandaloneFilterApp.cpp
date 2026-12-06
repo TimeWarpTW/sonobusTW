@@ -998,6 +998,15 @@ public:
                                     // "find:" = Just show me, otherwise Play for everyone
                                     // TW174: "inapp" = charts in the SonobusTW Chart window ("browser" = in the web browser, TW179); "cardbutton" = press the card's orange button
                                     if (title == "inapp") { proc->setChartsInApp(true); ChartView::inApp() = true; std::cout << "CHART setting: SonobusTW Chart window" << std::endl; return; }
+                                    if (title == "chartpic") {   // test copies: a picture of what the Chart window's page shows
+                                        const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+                                        if (dir.isNotEmpty() && ChartView::window() != nullptr)
+                                            if (auto * c = ChartView::window()->content()) {
+                                                const String f = File(dir).getChildFile("chart-" + String(Time::getMillisecondCounter() / 1000) + ".png").getFullPathName();
+                                                std::cout << "CHART picture " << (c->snapshot(f) ? f : String("could not be taken")) << std::endl;
+                                            }
+                                        return;
+                                    }
                                     if (title == "pages:scroll" || title == "pages:side") { const bool sc = title.endsWith("scroll"); proc->setChartScrollPages(sc); ChartView::scrollPages() = sc; std::cout << "CHART pages setting: " << (sc ? "one under another" : "side by side") << std::endl; return; }   // TW200
                                     if (title == "browser") { proc->setChartsInApp(false); ChartView::inApp() = false; std::cout << "CHART setting: web browser" << std::endl; return; }   // TW179
                                     if (title == "cardbutton") { if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestChartButton(); return; }
