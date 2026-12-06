@@ -30,7 +30,7 @@ namespace SongSearch
             case keepers305:  return "305Keepers";
             case njamp:       return "NJAMP";
             case realBook:    return "Real Book (jazz)";
-            case googleDrive: return "Google Drive: " + (driveFolder().name.isNotEmpty() ? driveFolder().name : String("(paste a folder link)"));
+            case googleDrive: return driveFolder().id.isNotEmpty() ? String("Google Drive") : String("Google Drive (paste a folder link)");   // TW186: the folder's name is in the tooltip
             default:          return "Ultimate Guitar";
         }
     }

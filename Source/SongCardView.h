@@ -688,6 +688,10 @@ private:
         playArrow.setTooltip(randomPick() && !random ? TRANS("Random pick is on, but only works with Sonobus Lounge Songs, 305Keepers and Google Drive")
                                                      : TRANS("More: Random pick"));
         browseButton.setTooltip(TRANS("Open the whole ") + SongSearch::listName(list) + TRANS(" list to look through it."));
+        // TW186: which Google Drive folder is in use
+        listChoice.setTooltip(list == SongSearch::googleDrive && SongSearch::driveFolder().id.isNotEmpty()
+                              ? TRANS("Google Drive folder: ") + SongSearch::driveFolder().name + TRANS(". Paste another folder link to switch.")
+                              : TRANS("Where the song title is looked up for its chart. Stays on your choice until you change it (Ultimate Guitar each time SonobusTW starts)."));
         findButton.setTooltip(TRANS("Looks the song up in ") + SongSearch::listName(list)
                               + TRANS(" and calls it for everyone in the room: they see it, and its chart pops up for them. With nothing typed, opens the list itself. (Enter does this too.)"));
         previewButton.setTooltip(TRANS("Looks the song up in ") + SongSearch::listName(list)
