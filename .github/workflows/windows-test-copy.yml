@@ -64,7 +64,7 @@ jobs:
         with:
           name: build-log
           path: build.log
-          retention-days: 1
+          retention-days: 2
 
       - name: Make the ZIP and the installer
         shell: bash
@@ -77,4 +77,4 @@ jobs:
           path: |
             dist-win/*-Setup.exe
             dist-win/*.zip
-          retention-days: 1
+          retention-days: 2
