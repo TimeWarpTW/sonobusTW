@@ -581,6 +581,9 @@ public:
     // TW182: the Google Drive folder used as a song list ("<folder id>|<folder name>", saved)
     void setSongDriveFolder (const String & idAndName) { mState.state.setProperty("twDriveFolder", idAndName, nullptr); }
     String getSongDriveFolder() const { return mState.state.getProperty("twDriveFolder", "").toString(); }
+    // TW185: its resource key (older shared folders only open with it: "...?resourcekey=0-...")
+    void setSongDriveFolderKey (const String & key) { mState.state.setProperty("twDriveFolderKey", key, nullptr); }
+    String getSongDriveFolderKey() const { return mState.state.getProperty("twDriveFolderKey", "").toString(); }
     void setSongAutoCharts (bool yes) { mState.state.setProperty("twAutoCharts", yes, nullptr); }
     bool getSongAutoCharts() const { return (bool) mState.state.getProperty("twAutoCharts", false); }
     // TW174: charts show in a SonobusTW Chart window (true) or your web browser (false)

@@ -278,7 +278,7 @@ public:
         {   // TW182: the Google Drive folder you used last
             const String f = proc.getSongDriveFolder();
             if (f.isNotEmpty() && SongSearch::driveFolder().id.isEmpty())
-                SongSearch::driveFolder() = { f.upToFirstOccurrenceOf("|", false, false), f.fromFirstOccurrenceOf("|", false, false) };
+                SongSearch::driveFolder() = { f.upToFirstOccurrenceOf("|", false, false), f.fromFirstOccurrenceOf("|", false, false), proc.getSongDriveFolderKey() };
         }
         for (int l = 0; l < SongSearch::numLists; ++l) {
             String name = SongSearch::listName(l);
@@ -461,7 +461,7 @@ public:
         std::cout << "SONGSEARCH browse " << SongSearch::listName(list) << std::endl;
         if (list == SongSearch::loungeSongs) { LoungeSongs::open(proc, onCalled, LoungeSongs::lounge); close(); return; }
         if (list == SongSearch::keepers305) { LoungeSongs::open(proc, onCalled, LoungeSongs::keepers); close(); return; }
-        if (list == SongSearch::googleDrive) { openDriveFolder(SongSearch::driveFolder().id); return; }   // TW182: its songs, right here
+        if (list == SongSearch::googleDrive) { openDriveFolder(SongSearch::driveFolderUrl(SongSearch::driveFolder().id, SongSearch::driveFolder().key)); return; }   // TW182: its songs, right here
         LoungeSongs::openInBrowser(list == SongSearch::njamp ? String("https://njamp.us/")
                                    : list == SongSearch::realBook ? String("https://realbook.site/index/")
                                    : String("https://www.ultimate-guitar.com/explore"));
@@ -475,19 +475,20 @@ public:
     }
     // TW182: read a Google Drive folder, make it the Google Drive song list (remembered), and show
     // its songs here - click one to call it for everyone
-    void openDriveFolder (const String & id)
+    void openDriveFolder (const String & link)
     {
+        const String id = SongSearch::driveFolderId(link), key = SongSearch::driveResourceKey(link);   // TW185: and its key
         if (id.isEmpty() || readingDrive) return;
         readingDrive = true;
-        std::cout << "DRIVE reading folder " << id << std::endl;
+        std::cout << "DRIVE reading folder " << id << (key.isNotEmpty() ? " (with its resource key)" : "") << std::endl;
         setStatus(TRANS("Reading the Google Drive folder..."));
         SafePointer<SongPanel> safeThis(this);
-        Thread::launch([safeThis, id] {
-            const auto d = SongSearch::driveListing(id);
-            MessageManager::callAsync([safeThis, id, d] { if (safeThis) safeThis->driveFolderRead(id, d); });
+        Thread::launch([safeThis, id, key] {
+            const auto d = SongSearch::driveListing(id, key);
+            MessageManager::callAsync([safeThis, id, key, d] { if (safeThis) safeThis->driveFolderRead(id, key, d); });
         });
     }
-    void driveFolderRead (const String & id, const SongSearch::DriveListing & d)
+    void driveFolderRead (const String & id, const String & key, const SongSearch::DriveListing & d)
     {
         readingDrive = false;
         std::cout << "DRIVE folder \"" << d.name << "\": " << (d.ok ? String(d.files.size()) + " songs, " + String(d.folders.size()) + " folders" : String("couldn't read it")) << std::endl;
@@ -495,8 +496,9 @@ public:
             setStatus(TRANS("Couldn't read that Google Drive folder. It needs to be shared as \"Anyone with the link\"."));
             return;
         }
-        SongSearch::driveFolder() = { id, d.name.isNotEmpty() ? d.name : TRANS("folder") };
+        SongSearch::driveFolder() = { id, d.name.isNotEmpty() ? d.name : TRANS("folder"), key };
         proc.setSongDriveFolder(id + "|" + SongSearch::driveFolder().name);
+        proc.setSongDriveFolderKey(key);
         {
             auto & c = SongSearch::cacheFor(SongSearch::googleDrive);
             const ScopedLock sl(c.lock);
@@ -614,7 +616,7 @@ private:
             return;
         }
         // TW182: a Google Drive folder link: show its songs to pick from
-        if (link && SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) { openDriveFolder(SongSearch::driveFolderId(linkEdit.getText())); return; }
+        if (link && SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) { openDriveFolder(linkEdit.getText()); return; }
         if (everyone) { callNow(); return; }
         // just you: a pasted link opens; a title is looked up and its chart shown to you
         if (link) { LoungeSongs::openInBrowser(SonobusAudioProcessor::SongCard::cleanLink(linkEdit.getText().trim())); return; }
@@ -644,7 +646,7 @@ private:
         // TW182: a Google Drive folder link: its songs become a song list
         if (&e == &titleEdit || &e == &linkEdit) {
             const String id = SongSearch::driveFolderId(linkEdit.getText());
-            if (id.isNotEmpty()) openDriveFolder(id);
+            if (id.isNotEmpty()) openDriveFolder(linkEdit.getText());
         }
     }
     void textEditorEscapeKeyPressed (TextEditor &) override { close(); }
@@ -849,7 +851,7 @@ private:
     void pickMatch (int list, const SonobusAudioProcessor::SongCard & c, const SongSearch::Match & m)
     {
         // TW182: a folder inside the Google Drive folder: show its songs
-        if (list == SongSearch::googleDrive && SongSearch::driveFolderId(m.url).isNotEmpty()) { openDriveFolder(SongSearch::driveFolderId(m.url)); return; }
+        if (list == SongSearch::googleDrive && SongSearch::driveFolderId(m.url).isNotEmpty()) { openDriveFolder(m.url); return; }
         if (onlyFinding) {
             PopupMenu::dismissAllActiveMenus();
             onlyFinding = false;
