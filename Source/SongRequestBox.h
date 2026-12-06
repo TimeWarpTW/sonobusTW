@@ -90,7 +90,7 @@ private:
             }
             if (!isPositiveAndBelow(row, owner->requests.size())) return;
             const auto & r = owner->requests.getReference(row);
-            auto area = Rectangle<int>(0, 0, w, h);
+            auto area = juce::Rectangle<int>(0, 0, w, h);
             if (owner->amLeader) {   // the leader's x
                 auto x = area.removeFromRight(26);
                 g.setColour (TwTheme::fixText(Colours::lightgrey));
