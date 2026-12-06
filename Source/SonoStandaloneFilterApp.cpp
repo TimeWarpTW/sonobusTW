@@ -1001,6 +1001,7 @@ public:
                                     if (title == "browser") { proc->setChartsInApp(false); ChartView::inApp() = false; std::cout << "CHART setting: web browser" << std::endl; return; }   // TW179
                                     if (title == "cardbutton") { if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestChartButton(); return; }
                                     if (title == "wait") return;   // (just a pause)
+                                    if (title.startsWith("takereq:")) { proc->setTakingRequests(title.endsWith("1")); std::cout << "REQUESTS test: Take requests " << (title.endsWith("1") ? "ticked" : "unticked") << std::endl; return; }   // TW193
                                     if (title == "requests") {   // TW190: the leader's request list
                                         const auto reqs = proc->getSongRequests();
                                         std::cout << "REQUEST list: " << reqs.size() << " song(s)" << std::endl;

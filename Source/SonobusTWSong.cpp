@@ -209,6 +209,8 @@ void SonobusAudioProcessor::updateSongShare()
             mSongGroup = group;
             mSongSentTo.clear();
             mSongPeerSeenAt.clear();
+            mRequestHost.clear();          // TW193 (that room's)
+            mRequestHostSentTo.clear();
         }
         // whoever called the song sends it to people who join later (once they've been connected a few seconds)
         const double now = Time::getMillisecondCounterHiRes();
@@ -233,6 +235,19 @@ void SonobusAudioProcessor::updateSongShare()
     if (resendTo.size() > 0) {
         const String tags = String(nowTag) + "," + dataTagPrefix + songToBase64(resend);
         sendChatEvent(SBChatEvent(SBChatEvent::UserType, group, resend.by, resendTo.joinIntoString("|"), tags, resend.chatText()));
+    }
+    // TW193: taking requests: tell everyone on SonobusTW here, and people who join later
+    if (mTakingRequests.load() && group.isNotEmpty()) {
+        StringArray tell;
+        {
+            const ScopedLock sl(mSongLock);
+            for (int i = 0; i < getNumberRemotePeers(); ++i) {
+                if (!getRemotePeerConnected(i) || !isRemotePeerTw(i)) continue;
+                const String n = getRemotePeerUserName(i);
+                if (n.isNotEmpty() && mRequestHostSentTo.count(n) == 0) { tell.add(n); mRequestHostSentTo.insert(n); }
+            }
+        }
+        if (tell.size() > 0) sendRequestHost(tell, true);
     }
 
     // file writing happens here (on the message thread), not when a message arrives
@@ -360,20 +375,28 @@ namespace {
 String SonobusAudioProcessor::getSongRequestTarget (String * whyNot) const
 {
     const String me = getCurrentUsername();
+    auto fail = [whyNot] (const String & why) { if (whyNot) *whyNot = why; return String(); };
+    // TW193: whoever is taking requests (if they're still here); else whoever called the last song
+    if (mTakingRequests.load()) return fail(TRANS("You're taking requests - everyone's requests come to you."));
     String to;
-    if (isLeaderModeActive() && getLeaderName().isNotEmpty()) to = getLeaderName();
-    else {
+    {
+        const ScopedLock sl(mSongLock);
+        to = mRequestHost;
+    }
+    if (to.isNotEmpty())
+        for (int i = 0; i < getNumberRemotePeers(); ++i)
+            if (getRemotePeerConnected(i) && getRemotePeerUserName(i) == to) return to;
+    {
         const ScopedLock sl(mSongLock);
         to = !mSongNow.isEmpty() ? mSongNow.by : (mSongLog.isEmpty() ? String() : mSongLog.getLast().by);
     }
-    auto fail = [whyNot] (const String & why) { if (whyNot) *whyNot = why; return String(); };
     if (to.isEmpty())
-        return fail(TRANS("Requests go to the leader: pick one in Leader mode, or wait until someone calls a song."));
+        return fail(TRANS("Nobody is taking requests yet: they go to whoever calls a song (or ticks Take requests)."));
     if (to == me)
-        return fail(TRANS("You called the last song, so you're the leader - requests come to you."));
+        return fail(TRANS("You called the last song, so requests come to you."));
     for (int i = 0; i < getNumberRemotePeers(); ++i)
         if (getRemotePeerConnected(i) && getRemotePeerUserName(i) == to) return to;
-    return fail(to + TRANS(" (the leader) isn't in the room right now."));
+    return fail(to + TRANS(" (who called the last song) isn't in the room right now."));
 }
 
 bool SonobusAudioProcessor::requestSong (SongCard card, String & sentTo, String & error)
@@ -492,4 +515,46 @@ void SonobusAudioProcessor::dismissSongRequest (const String & title)
             if (requestKey(mSongRequests.getReference(i).song.title) == requestKey(title)) { mSongRequests.remove(i); removed = true; }
     }
     if (removed) { std::cout << "REQUEST removed: \"" << title << "\"" << std::endl; ++mSongRequestChanges; }
+}
+
+// ---- TW193: Take requests -------------------------------------------------------------------
+void SonobusAudioProcessor::sendRequestHost (const StringArray & to, bool on)
+{
+    if (to.isEmpty()) return;
+    sendChatEvent(SBChatEvent(SBChatEvent::UserType, getCurrentJoinedGroup(), getCurrentUsername(), to.joinIntoString("|"),
+                              String("twreqhost,twreqon=") + (on ? "1" : "0"), ""));
+    std::cout << "REQUESTS taking: " << (on ? "on" : "off") << ", told " << to.joinIntoString(", ") << std::endl;
+}
+
+void SonobusAudioProcessor::setTakingRequests (bool yes)
+{
+    if (mTakingRequests.load() == yes) return;
+    mTakingRequests = yes;
+    StringArray told;
+    {
+        const ScopedLock sl(mSongLock);
+        if (yes) mRequestHost.clear();   // (you are, now)
+        for (auto & n : mRequestHostSentTo) told.add(n);
+        mRequestHostSentTo.clear();
+    }
+    if (!yes) sendRequestHost(told, false);   // (on: updateSongShare tells everyone within 2 s)
+    else updateSongShare();
+}
+
+void SonobusAudioProcessor::handleRequestHostChat (const String & from, const StringArray & tags)
+{
+    const bool on = tags.contains("twreqon=1");
+    {
+        const ScopedLock sl(mSongLock);
+        if (on) mRequestHost = from;
+        else if (mRequestHost == from) mRequestHost.clear();
+    }
+    // someone else took over: we're not taking requests any more
+    if (on && mTakingRequests.load()) {
+        mTakingRequests = false;
+        const ScopedLock sl(mSongLock);
+        mRequestHostSentTo.clear();
+    }
+    std::cout << "REQUESTS " << from << (on ? " is taking requests" : " stopped taking requests") << std::endl;
+    ++mSongRequestChanges;   // (the windows show who it is)
 }

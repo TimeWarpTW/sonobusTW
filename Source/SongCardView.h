@@ -417,6 +417,17 @@ public:
         requestButton.setButtonText(TRANS("Request"));
         requestButton.onClick = [this] { request(); };
         addAndMakeVisible(requestButton);
+        // TW193: Take requests - you're running the jam: everyone's requests come to you
+        takeRequestsToggle.setButtonText(TRANS("Take requests"));
+        takeRequestsToggle.setTooltip(TRANS("Tick this if you're running the jam: everyone's song requests come to you. (Off when nobody ticks it: requests go to whoever called the last song.)"));
+        takeRequestsToggle.setToggleState(proc.isTakingRequests(), dontSendNotification);
+        takeRequestsToggle.onClick = [this] {
+            proc.setTakingRequests(takeRequestsToggle.getToggleState());
+            updateRequestButton();
+            setStatus(takeRequestsToggle.getToggleState() ? TRANS("You're taking requests: everyone's requests come to you.")
+                                                          : TRANS("You're not taking requests any more."));
+        };
+        addAndMakeVisible(takeRequestsToggle);
         updateRequestButton();
         browseButton.setButtonText(TRANS("Browse this Songlist"));
         browseButton.onClick = [this] { browseList(); };
@@ -614,6 +625,8 @@ public:
             auto crow = r.removeFromBottom(28);
             chartWhereLabel.setBounds(crow.removeFromLeft(108));
             chartWhere.setBounds(crow.removeFromLeft(220).reduced(0, 2));
+            crow.removeFromLeft(10);
+            takeRequestsToggle.setBounds(crow);   // TW193
         }
         autoToggle.setBounds(bottom.removeFromLeft(210));
         clearButton.setBounds(bottom.removeFromRight(130).reduced(0, 2));
@@ -1122,8 +1135,9 @@ private:
     {
         String why;
         const String to = proc.getSongRequestTarget(&why);
-        requestButton.setTooltip(to.isNotEmpty() ? TRANS("Ask ") + to + TRANS(" (the leader) to play this song. Only ") + to + TRANS(" sees your request.")
+        requestButton.setTooltip(to.isNotEmpty() ? TRANS("Ask ") + to + TRANS(" to play this song. Only ") + to + TRANS(" sees your request.")
                                                  : why);
+        requestButton.setEnabled(to.isNotEmpty() || !proc.isTakingRequests());
     }
 
     // the Find button with a title typed: look it up, show it just to you
@@ -1226,6 +1240,7 @@ private:
     TextButton browseButton;     // TW165: Browse a list... (was the small arrow next to Find)
     TextButton requestButton;    // TW190: Request (ask the leader for this song)
     TextButton requestsListButton;   // TW190: Requests (N) - the leader's list
+    ToggleButton takeRequestsToggle; // TW193: Take requests
     Label keyLabel;
     ToggleButton autoToggle;
     Label chartWhereLabel;

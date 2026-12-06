@@ -554,8 +554,8 @@ public:
     void sendSongWheel (const String & json);
     int getSongWheelCount() const { return mSongWheelChanges.load(); }
     String getSongWheel() { const ScopedLock sl(mSongLock); return mSongWheelJson; }
-    // TW190: Song requests. Anyone can ask the leader for a song: it goes only to the leader (the one
-    // picked in Leader mode, or else whoever called the last song), as a hidden message (people on
+    // TW190: Song requests. Anyone can ask the leader for a song: it goes only to the leader (TW193: whoever
+    // ticked "Take requests", or else whoever called the last song - not Leader mode), as a hidden message (people on
     // regular SonoBus get a private chat line instead). The leader keeps a list: the same song asked
     // for again joins its line, and songs asked for by more people go to the top.
     struct SongRequest { SongCard song; StringArray from; int64 firstAt = 0; };
@@ -564,6 +564,11 @@ public:
     Array<SongRequest> getSongRequests() const;                     // most asked first, then the oldest
     void dismissSongRequest (const String & title);
     int getSongRequestCount() const { return mSongRequestChanges.load(); }
+    // TW193: "Take requests" - you're running the jam: everyone's requests come to you (it's announced to
+    // everyone on SonobusTW in the room, and to people who join later). Off each time SonobusTW starts.
+    void setTakingRequests (bool yes);
+    bool isTakingRequests() const { return mTakingRequests.load(); }
+    String getRequestHost() const { const ScopedLock sl(mSongLock); return mRequestHost; }   // who announced "Take requests" ("" = nobody)
     void setSongCardShown (bool yes) { mState.state.setProperty("twSongCard", yes, nullptr); }   // the Song button: card on / off
     bool getSongCardShown() const { return (bool) mState.state.getProperty("twSongCard", false); }   // closed until you open it
     void setThemeId (const String & id) { mState.state.setProperty("twTheme", id, nullptr); }   // Options > Theme (TWTheme.h)
@@ -1238,6 +1243,8 @@ private:
     bool handleSongChat (const String & group, const String & from, const StringArray & tags);
     bool songChatIsDriveFolder (const StringArray & tags) const;   // TW184
     bool handleSongRequestChat (const String & from, const StringArray & tags);   // TW190
+    void handleRequestHostChat (const String & from, const StringArray & tags);   // TW193
+    void sendRequestHost (const StringArray & to, bool on);                       // TW193
     void removeSongRequest (const String & title);                                 // TW190: it was called
     void addSongToLogAndHistory (const SongCard & card);
     void loadSongHistory();
@@ -1255,6 +1262,9 @@ private:
     String mSongWheelJson;
     Array<SongRequest> mSongRequests;            // TW190 (the leader's list; cleared when the app closes)
     std::atomic<int> mSongRequestChanges { 0 };
+    std::atomic<bool> mTakingRequests { false };   // TW193
+    String mRequestHost;                           // TW193: who's taking requests (announced by them)
+    std::set<String> mRequestHostSentTo;           // TW193: who we've told that we're taking requests
 
     CriticalSection mRecentVisitorsLock;
     std::map<String, double> mRecentVisitors;   // brief "who's here" visitors (name -> when we noticed)
