@@ -1,4 +1,4 @@
-# Builds a Windows TEST COPY of SonobusTW (e.g. "SonobusTWv175TM") that stops working
+# Builds a Windows TEST COPY of SonobusTW (e.g. "SonobusTWv186TM") that stops working
 # a number of hours (120 = 5 days unless you change it) after it is built.
 # It only runs when you start it: github.com -> your fork -> Actions -> "Windows test copy"
 # -> Run workflow. The finished files (installer + portable ZIP) appear at the bottom of that
@@ -12,7 +12,7 @@ on:
     inputs:
       version:
         description: "Which SonobusTW version (uses branch tw<version>-trial)"
-        default: "175"
+        default: "186"
         required: true
       hours:
         description: "Stops working this many hours after it is built"
