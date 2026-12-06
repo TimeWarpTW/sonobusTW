@@ -354,6 +354,14 @@ public:
             std::cout << "CHART pages setting: " << (scroll ? "one under another" : "side by side") << std::endl;
         };
         addAndMakeVisible(pagesChoice);
+        // TW216: forget the websites whose "Not a secure page" answer you asked SonobusTW to remember
+        sitesLabel.setText(TRANS("Not-secure sites:"), dontSendNotification);
+        sitesLabel.setFont(Font(13.0f));
+        addAndMakeVisible(sitesLabel);
+        forgetSitesButton.setTooltip(TRANS("Websites whose \"Not a secure page\" answer you asked SonobusTW to remember (open or don't open). Click to forget them, so it asks again."));
+        forgetSitesButton.onClick = [this] { ChartView::forgetRememberedSites(); updateForgetSites(); sitesLabel.setText(TRANS("Forgotten."), dontSendNotification); };
+        addAndMakeVisible(forgetSitesButton);
+        updateForgetSites();
         updateJazzControls();
 
         // start from the song that's showing, so a small change (new key) is easy
@@ -424,7 +432,7 @@ public:
         addAndMakeVisible(requestsView);
         updateRequestsLabel();
 
-        setSize(480, 694);   // TW200: + Chart pages
+        setSize(480, 724);   // TW200: + Chart pages, TW216: + Not-secure sites
     }
 
     void resized() override
@@ -484,6 +492,10 @@ public:
             auto prow = r.removeFromBottom(28);   // TW200
             pagesLabel.setBounds(prow.removeFromLeft(108));
             pagesChoice.setBounds(prow.removeFromLeft(300).reduced(0, 2));
+            r.removeFromBottom(2);
+            auto srow = r.removeFromBottom(28);   // TW216
+            sitesLabel.setBounds(srow.removeFromLeft(108));
+            forgetSitesButton.setBounds(srow.removeFromLeft(220).reduced(0, 2));
         }
         autoToggle.setBounds(bottom.removeFromLeft(210));
         clearButton.setBounds(bottom.removeFromRight(130).reduced(0, 2));
@@ -573,6 +585,14 @@ public:
         setStatus(TRANS("Google Drive: ") + SongSearch::driveFolder().name + " - " + String(d.files.size()) + TRANS(" songs. Click one to call it for everyone:"));
         recentList.updateContent();
         recentList.repaint();
+    }
+    void twTestForgetSites() { forgetSitesButton.triggerClick(); }   // test copies (TW216)
+    void visibilityChanged() override { if (isVisible()) updateForgetSites(); }   // TW216: the count is current when the window shows
+    void updateForgetSites()
+    {
+        const int n = ChartView::rememberedSites();
+        forgetSitesButton.setButtonText(n == 0 ? TRANS("No remembered websites") : TRANS("Forget remembered websites") + " (" + String(n) + ")");
+        forgetSitesButton.setEnabled(n > 0);
     }
     void twTestLink (const String & url) { titleEdit.clear(); linkEdit.setText(url, false); callNow(); }   // test copies: call a pasted link for everyone
     void twTestPaste (const String & text) { titleEdit.setText(text, true); }   // test copies: as if pasted in the title box
@@ -1088,6 +1108,8 @@ private:
     ComboBox chartWhere;
     Label pagesLabel;      // TW200
     ComboBox pagesChoice;
+    Label sitesLabel;      // TW216
+    TextButton forgetSitesButton;
     Label listLabel;
     ComboBox listChoice;
     bool searching = false;

@@ -13,6 +13,7 @@ namespace ChartView
 {
     // test copies: never open a real web browser, just say what would open
     inline bool & noBrowser() { static bool b = false; return b; }
+    inline File & supportDir() { static File f; return f; }   // TW216: SonobusTW's settings folder
     inline void openInBrowser (const String & url)
     {
         if (noBrowser()) { std::cout << "BROWSER would open: " << URL(url).toString(true) << std::endl; return; }   // (what launchInDefaultBrowser hands over)
@@ -188,8 +189,11 @@ namespace ChartView
         bool pageAboutToLoad (const String & url) override
         {
             prepareView();   // (the web view exists by now)
-            // TW214: an http:// page (not https://) isn't secure: ask first (once per website until SonobusTW quits)
+            // TW214: an http:// page (not https://) isn't secure: ask first (once per website until SonobusTW quits;
+            // TW216: or always, if you ticked "Remember my answer" - then it opens, or stays shut, without asking)
             if (url.startsWithIgnoreCase("http:") && !insecureAllowed(URL(url).getDomain())) {
+                const String site = URL(url).getDomain();
+                if (rememberedAnswer(site) == "block") { std::cout << "CHART not-secure page " << site << ": not opened (remembered answer)" << std::endl; return false; }
                 warnInsecure(url);
                 return false;
             }
@@ -243,38 +247,86 @@ namespace ChartView
         bool vertical = false;   // TW202: draw a Lounge chart's pages one under another once it has loaded
         // TW214: websites you said to open even though they're http:// (this session)
         static StringArray & insecureOk() { static StringArray a; return a; }
-        static bool insecureAllowed (const String & site)   // that website or one of its sub-addresses (xyz.site.com)
+        static bool matches (const String & site, const String & ok)   // that website or one of its sub-addresses (xyz.site.com)
+        {
+            return site.equalsIgnoreCase(ok) || site.endsWithIgnoreCase("." + ok);
+        }
+        static bool insecureAllowed (const String & site)
         {
             for (auto & ok : insecureOk())
-                if (site.equalsIgnoreCase(ok) || site.endsWithIgnoreCase("." + ok)) return true;
-            return false;
+                if (matches(site, ok)) return true;
+            return rememberedAnswer(site) == "open";
+        }
+        // TW216: answers you asked SonobusTW to remember, kept in "SonobusTW Chart Sites.txt" in its settings
+        // folder (test copies: their own file). One line per website: "open site" or "block site".
+        static File rememberedFile()
+        {
+            if (supportDir() == File()) return {};
+            return supportDir().getChildFile(noBrowser() ? "SonobusTW-test Chart Sites.txt" : "SonobusTW Chart Sites.txt");
+        }
+        static String rememberedAnswer (const String & site)
+        {
+            const File f = rememberedFile();
+            if (f == File() || !f.existsAsFile()) return {};
+            StringArray lines; lines.addLines(f.loadFileAsString());
+            for (auto & l : lines)
+                if (matches(site, l.fromFirstOccurrenceOf(" ", false, false).trim()))
+                    return l.upToFirstOccurrenceOf(" ", false, false).trim();
+            return {};
+        }
+        static void rememberAnswer (const String & site, bool open)
+        {
+            const File f = rememberedFile();
+            if (f == File()) return;
+            StringArray lines;
+            if (f.existsAsFile()) lines.addLines(f.loadFileAsString());
+            for (int i = lines.size(); --i >= 0;)
+                if (lines[i].trim().isEmpty() || lines[i].fromFirstOccurrenceOf(" ", false, false).trim().equalsIgnoreCase(site)) lines.remove(i);
+            lines.add((open ? "open " : "block ") + site);
+            f.replaceWithText(lines.joinIntoString("\n") + "\n");
+            std::cout << "CHART remembered: " << (open ? "open " : "block ") << site << std::endl;
         }
         void warnInsecure (const String & url)
         {
             const String site = URL(url).getDomain();
             std::cout << "CHART not-secure page: warning shown for " << site << std::endl;
             Component::SafePointer<Browser> safeThis(this);
-            auto answer = [safeThis, url, site] (bool open) {
-                std::cout << "CHART not-secure page " << site << ": " << (open ? "opened anyway" : "not opened") << std::endl;
+            auto answer = [safeThis, url, site] (bool open, bool remember) {
+                std::cout << "CHART not-secure page " << site << ": " << (open ? "opened anyway" : "not opened") << (remember ? " (remembered)" : "") << std::endl;
+                if (remember) rememberAnswer(site, open);
                 if (!open || safeThis == nullptr) return;
                 insecureOk().addIfNotAlreadyThere(site, true);
                 safeThis->show(url);
             };
-            const String testAnswer = SystemStats::getEnvironmentVariable("TW_HTTP_ANSWER", {});   // test copies: open / cancel
-            if (testAnswer.isNotEmpty()) { Timer::callAfterDelay(1500, [answer, testAnswer] { answer(testAnswer == "open"); }); return; }
+            // test copies: TW_HTTP_ANSWER = open / cancel, + "-remember" to tick the box
+            const String testAnswer = SystemStats::getEnvironmentVariable("TW_HTTP_ANSWER", {});
             const String text = TRANS("This page starts with http:// (not https://), so its connection isn't secure: other people on the network could see it or change what it shows. Don't type passwords or personal details on it.")
-                              + "\n\n" + url.substring(0, 200) + "\n\n"
-                              + TRANS("Open it anyway? (SonobusTW won't ask again for this website until you quit.)");
-            // (NativeMessageBox: the result is simply the button's number - 0 = Open anyway. TW214's
-            // AlertWindow::showAsync used the Mac's own box, which counts differently, so Open anyway acted as Cancel)
-            NativeMessageBox::showAsync(MessageBoxOptions()
-                                       .withIconType(MessageBoxIconType::WarningIcon)
-                                       .withTitle(TRANS("Not a secure page"))
-                                       .withMessage(text)
-                                       .withButton(TRANS("Open anyway"))
-                                       .withButton(TRANS("Cancel"))
-                                       .withAssociatedComponent(this),
-                                   [answer] (int result) { answer(result == 0); });
+                              + "\n\n" + url.substring(0, 200) + "\n\n" + TRANS("Open it anyway?");
+            // TW216: SonobusTW's own box (the Mac's can't hold a tick box): Open anyway / Cancel, and "Remember my answer"
+            auto * aw = new AlertWindow(TRANS("Not a secure page"), text, MessageBoxIconType::WarningIcon, this);
+            auto remember = std::make_shared<ToggleButton>(TRANS("Remember my answer for this website"));
+            remember->setName({});   // (the box would also show its name as a heading above it)
+            remember->setSize(360, 26);
+            aw->addCustomComponent(remember.get());
+            aw->addButton(TRANS("Open anyway"), 1, KeyPress(KeyPress::returnKey));
+            aw->addButton(TRANS("Cancel"), 0, KeyPress(KeyPress::escapeKey));
+            aw->enterModalState(true, ModalCallbackFunction::create([answer, remember] (int result) {
+                answer(result == 1, remember->getToggleState());
+            }), true);
+            if (testAnswer.isNotEmpty()) {
+                Component::SafePointer<AlertWindow> safeAw(aw);
+                const String pics = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+                Timer::callAfterDelay(1500, [safeAw, remember, testAnswer, pics] {
+                    if (safeAw == nullptr) return;
+                    if (pics.isNotEmpty()) {   // a picture of the warning
+                        const File f = File(pics).getChildFile("warning-" + String(Time::getMillisecondCounter() / 1000) + ".png");
+                        FileOutputStream out(f);
+                        if (out.openedOk()) { PNGImageFormat().writeImageToStream(safeAw->createComponentSnapshot(safeAw->getLocalBounds(), true, 2.0f), out); std::cout << "CHART warning picture " << f.getFullPathName() << std::endl; }
+                    }
+                    remember->setToggleState(testAnswer.endsWith("-remember"), dontSendNotification);
+                    safeAw->exitModalState(testAnswer.startsWith("open") ? 1 : 0);
+                });
+            }
         }
     private:
         void probe (int n)
@@ -385,6 +437,24 @@ namespace ChartView
         window()->toFront(true);
         changed();
         return true;
+    }
+
+    // TW216: websites whose not-secure answer is remembered (Call a song > Forget websites)
+    inline int rememberedSites()
+    {
+        const File f = Browser::rememberedFile();
+        if (f == File() || !f.existsAsFile()) return 0;
+        StringArray lines; lines.addLines(f.loadFileAsString()); lines.removeEmptyStrings();
+        return lines.size();
+    }
+    inline int forgetRememberedSites()   // also the ones opened this session; returns how many
+    {
+        const int n = rememberedSites();
+        const File f = Browser::rememberedFile();
+        if (f != File()) f.deleteFile();
+        Browser::insecureOk().clear();
+        std::cout << "CHART forgot remembered not-secure websites: " << n << std::endl;
+        return n;
     }
 
     // shows a chart in the Chart window (opening it), whatever the setting
