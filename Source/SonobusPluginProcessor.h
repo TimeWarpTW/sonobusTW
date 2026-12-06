@@ -554,15 +554,16 @@ public:
     void sendSongWheel (const String & json);
     int getSongWheelCount() const { return mSongWheelChanges.load(); }
     String getSongWheel() { const ScopedLock sl(mSongLock); return mSongWheelJson; }
-    // TW190: Song requests. Anyone can ask the leader for a song: it goes only to the leader (TW193: whoever
-    // ticked "Take requests", or else whoever called the last song - not Leader mode), as a hidden message (people on
-    // regular SonoBus get a private chat line instead). The leader keeps a list: the same song asked
-    // for again joins its line, and songs asked for by more people go to the top.
+    // TW190/TW194: Song requests - a list everyone in the room sees. Anyone adds a song (it goes to everyone
+    // on SonobusTW, hidden; regular SonoBus gets a chat line). The same song asked for again joins its line,
+    // and songs asked for by more people come first. The leader (whoever ticked "Take requests", else whoever
+    // called the last song) picks one to call; a song that's called leaves everyone's list.
     struct SongRequest { SongCard song; StringArray from; int64 firstAt = 0; };
-    String getSongRequestTarget (String * whyNot = nullptr) const;   // who your request goes to ("" = nobody)
-    bool requestSong (SongCard card, String & sentTo, String & error);
+    String getRequestLeader (String * why = nullptr) const;   // who picks from the requests ("" = nobody yet; may be you)
+    bool amRequestLeader() const;
+    bool addSongRequest (const String & text, String & error);   // you request a song (a title or a link)
     Array<SongRequest> getSongRequests() const;                     // most asked first, then the oldest
-    void dismissSongRequest (const String & title);
+    void dismissSongRequest (const String & title);                 // the leader's x: off everyone's list
     int getSongRequestCount() const { return mSongRequestChanges.load(); }
     // TW193: "Take requests" - you're running the jam: everyone's requests come to you (it's announced to
     // everyone on SonobusTW in the room, and to people who join later). Off each time SonobusTW starts.
@@ -1245,7 +1246,8 @@ private:
     bool handleSongRequestChat (const String & from, const StringArray & tags);   // TW190
     void handleRequestHostChat (const String & from, const StringArray & tags);   // TW193
     void sendRequestHost (const StringArray & to, bool on);                       // TW193
-    void removeSongRequest (const String & title);                                 // TW190: it was called
+    void removeSongRequest (const String & title, bool called);                    // TW190: it was called / taken off
+    void shareRequestList (const std::map<String, double> & seen, double now);    // TW194
     void addSongToLogAndHistory (const SongCard & card);
     void loadSongHistory();
     void saveSongHistory();
@@ -1265,6 +1267,7 @@ private:
     std::atomic<bool> mTakingRequests { false };   // TW193
     String mRequestHost;                           // TW193: who's taking requests (announced by them)
     std::set<String> mRequestHostSentTo;           // TW193: who we've told that we're taking requests
+    std::set<String> mReqListSentTo;               // TW194: who we've sent the request list to
 
     CriticalSection mRecentVisitorsLock;
     std::map<String, double> mRecentVisitors;   // brief "who's here" visitors (name -> when we noticed)

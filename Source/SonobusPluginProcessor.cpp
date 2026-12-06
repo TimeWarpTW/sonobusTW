@@ -2770,7 +2770,7 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
                 return false;
             }
             // TW190: a song request to the leader (not shown as a chat line)
-            if (tagList.contains("twreq")) {
+            if (tagList.contains("twreq") || tagList.contains("twreqdel") || tagList.contains("twreqlist")) {
                 if (!isAddressBlocked(endpoint->ipaddr)) handleSongRequestChat(from, tagList);
                 return false;
             }

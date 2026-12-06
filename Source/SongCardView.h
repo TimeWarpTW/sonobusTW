@@ -1089,55 +1089,19 @@ private:
         else ChartView::open(m.url, t);
     }
 
-    // TW190: Request - look the song up (so the leader gets its chart), then send it to the leader
+    // TW194: Request - the song goes on everyone's request list
     void request()
     {
-        if (searching) return;
-        String why;
-        if (proc.getSongRequestTarget(&why).isEmpty()) { setStatus(why); updateRequestButton(); return; }
-        const String t = titleEdit.getText().trim();
-        const int list = selectedList();
-        const bool link = linkEdit.getText().trim().isNotEmpty() && !(prefillLink.isNotEmpty() && linkEdit.getText().trim() == prefillLink && t != prefillTitle.trim());
-        SonobusAudioProcessor::SongCard c;
-        c.title = t;
-        c.key = keyEdit.getText().trim();
-        c.tempo = tempoEdit.getText().trim();
-        c.notes = notesEdit.getText().trim();
-        if (link) {
-            if (SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) { setStatus(TRANS("Pick a song from the Google Drive folder first, then press Request.")); return; }
-            c.link = linkEdit.getText().trim();
-            sendRequest(c);
-            return;
-        }
-        if (t.isEmpty()) { setStatus(TRANS("Type the song you'd like to request, then press Request.")); titleEdit.grabKeyboardFocus(); return; }
-        if (!listAllowed(list)) { sendRequest(c); return; }   // a list you can't use here: the title alone
-        searching = true;
-        requesting = true;
-        setStatus(TRANS("Looking up \"") + t + TRANS("\" in ") + SongSearch::listName(list) + "...");
-        SafePointer<SongPanel> safeThis(this);
-        SongSearch::find(list, t, [safeThis, list, c] (const SongSearch::Result & r) {
-            if (safeThis) safeThis->searchDone(list, c, r);
-        }, historyMatches());
+        const String link = linkEdit.getText().trim();
+        const String text = titleEdit.getText().trim().isNotEmpty() ? titleEdit.getText().trim() : link;
+        String error;
+        if (!proc.addSongRequest(text, error)) { setStatus(error); return; }
+        setStatus(TRANS("Requested \"") + text + TRANS("\" - everyone sees it in their Requests box."));
     }
-    void sendRequest (const SonobusAudioProcessor::SongCard & c)
-    {
-        requesting = false;
-        searching = false;
-        showingMatches = false;
-        findButton.setEnabled(true);
-        previewButton.setEnabled(true);
-        recentList.updateContent();
-        String to, error;
-        if (!proc.requestSong(c, to, error)) { setStatus(error); return; }
-        setStatus(TRANS("Request for \"") + c.title + TRANS("\" sent to ") + to + ".");
-    }
+    void sendRequest (const SonobusAudioProcessor::SongCard & c) { requesting = false; searching = false; String e; proc.addSongRequest(c.title, e); }
     void updateRequestButton()
     {
-        String why;
-        const String to = proc.getSongRequestTarget(&why);
-        requestButton.setTooltip(to.isNotEmpty() ? TRANS("Ask ") + to + TRANS(" to play this song. Only ") + to + TRANS(" sees your request.")
-                                                 : why);
-        requestButton.setEnabled(to.isNotEmpty() || !proc.isTakingRequests());
+        requestButton.setTooltip(TRANS("Put this song on the request list - everyone sees it, and the leader can pick it."));
     }
 
     // the Find button with a title typed: look it up, show it just to you

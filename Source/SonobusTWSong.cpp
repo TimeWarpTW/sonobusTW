@@ -132,7 +132,7 @@ void SonobusAudioProcessor::callSong (SongCard card)
         for (int i = 0; i < getNumberRemotePeers(); ++i)
             if (getRemotePeerConnected(i)) mSongSentTo.insert(getRemotePeerUserName(i));
     }
-    if (!card.isEmpty()) { addSongToLogAndHistory(card); removeSongRequest(card.title); }
+    if (!card.isEmpty()) { addSongToLogAndHistory(card); removeSongRequest(card.title, true); }
     ++mSongChanges;
 }
 
@@ -188,7 +188,7 @@ bool SonobusAudioProcessor::handleSongChat (const String & group, const String &
         }
     }
     if (isNew) {
-        if (!card.isEmpty()) { addSongToLogAndHistory(card); removeSongRequest(card.title); }
+        if (!card.isEmpty()) { addSongToLogAndHistory(card); removeSongRequest(card.title, true); }
         ++mSongChanges;
     }
     return true;
@@ -211,6 +211,8 @@ void SonobusAudioProcessor::updateSongShare()
             mSongPeerSeenAt.clear();
             mRequestHost.clear();          // TW193 (that room's)
             mRequestHostSentTo.clear();
+            if (!mSongRequests.isEmpty()) { mSongRequests.clear(); ++mSongRequestChanges; }   // TW194 (that room's)
+            mReqListSentTo.clear();
         }
         // whoever called the song sends it to people who join later (once they've been connected a few seconds)
         const double now = Time::getMillisecondCounterHiRes();
@@ -235,6 +237,12 @@ void SonobusAudioProcessor::updateSongShare()
     if (resendTo.size() > 0) {
         const String tags = String(nowTag) + "," + dataTagPrefix + songToBase64(resend);
         sendChatEvent(SBChatEvent(SBChatEvent::UserType, group, resend.by, resendTo.joinIntoString("|"), tags, resend.chatText()));
+    }
+    // TW194: the leader catches people who joined up on the request list
+    if (group.isNotEmpty()) {
+        std::map<String, double> seenNow;
+        { const ScopedLock sl(mSongLock); seenNow = mSongPeerSeenAt; }
+        shareRequestList(seenNow, Time::getMillisecondCounterHiRes());
     }
     // TW193: taking requests: tell everyone on SonobusTW here, and people who join later
     if (mTakingRequests.load() && group.isNotEmpty()) {
@@ -365,123 +373,223 @@ void SonobusAudioProcessor::saveSongHistory()
     f.replaceWithText(JSON::toString(var(arr)));
 }
 
-// ---- TW190: Song requests ------------------------------------------------------------------
+// ---- TW190/TW194: Song requests (a shared list) --------------------------------------------
+// Anyone can request a song: everyone on SonobusTW in the room sees it in their Requests box (people on
+// regular SonoBus get a chat line). The same song asked for again joins its line; songs asked for by more
+// people come first. The leader (Take requests, else whoever called the last song) picks one to call; a song
+// that's called leaves everyone's list. The leader sends the list to people who join later.
 namespace {
-    const char * reqTag = "twreq";
+    const char * reqTag = "twreq";          // a new request (twreqd=<song>)
     const char * reqDataPrefix = "twreqd=";
+    const char * reqDelTag = "twreqdel";    // the leader took one off (twreqt=<base64 title>)
+    const char * reqListTag = "twreqlist";  // the whole list, for someone who joined (twreql=<base64 json>)
     String requestKey (const String & title) { return title.trim().toLowerCase(); }
+    // a called song is that request: the same title, or the same before " - " (a list adds the artist:
+    // "Hotel California" called as "Hotel California - Eagles")
+    bool sameSong (const String & request, const String & called)
+    {
+        const String a = requestKey(request), b = requestKey(called);
+        if (a.isEmpty() || b.isEmpty()) return false;
+        if (a == b) return true;
+        const String a1 = a.upToFirstOccurrenceOf(" - ", false, false).trim(), b1 = b.upToFirstOccurrenceOf(" - ", false, false).trim();
+        return a1 == b || b1 == a || (a1 == b1 && (a1 == a || b1 == b));
+    }
+    String b64 (const String & s) { return Base64::toBase64(s.toRawUTF8(), s.getNumBytesAsUTF8()); }
+    String unb64 (const String & s) { MemoryOutputStream mo; if (!Base64::convertFromBase64(mo, s)) return {}; return mo.toUTF8(); }
+    String tagValue (const StringArray & tags, const String & prefix)
+    {
+        for (auto & t : tags) if (t.startsWith(prefix)) return t.substring(prefix.length());
+        return {};
+    }
 }
 
-String SonobusAudioProcessor::getSongRequestTarget (String * whyNot) const
+String SonobusAudioProcessor::getRequestLeader (String * why) const
 {
     const String me = getCurrentUsername();
-    auto fail = [whyNot] (const String & why) { if (whyNot) *whyNot = why; return String(); };
-    // TW193: whoever is taking requests (if they're still here); else whoever called the last song
-    if (mTakingRequests.load()) return fail(TRANS("You're taking requests - everyone's requests come to you."));
-    String to;
-    {
-        const ScopedLock sl(mSongLock);
-        to = mRequestHost;
-    }
-    if (to.isNotEmpty())
+    auto here = [this] (const String & n) {
         for (int i = 0; i < getNumberRemotePeers(); ++i)
-            if (getRemotePeerConnected(i) && getRemotePeerUserName(i) == to) return to;
+            if (getRemotePeerConnected(i) && getRemotePeerUserName(i) == n) return true;
+        return false;
+    };
+    if (mTakingRequests.load()) return me;
+    String host, last;
     {
         const ScopedLock sl(mSongLock);
-        to = !mSongNow.isEmpty() ? mSongNow.by : (mSongLog.isEmpty() ? String() : mSongLog.getLast().by);
+        host = mRequestHost;
+        last = !mSongNow.isEmpty() ? mSongNow.by : (mSongLog.isEmpty() ? String() : mSongLog.getLast().by);
     }
-    if (to.isEmpty())
-        return fail(TRANS("Nobody is taking requests yet: they go to whoever calls a song (or ticks Take requests)."));
-    if (to == me)
-        return fail(TRANS("You called the last song, so requests come to you."));
-    for (int i = 0; i < getNumberRemotePeers(); ++i)
-        if (getRemotePeerConnected(i) && getRemotePeerUserName(i) == to) return to;
-    return fail(to + TRANS(" (who called the last song) isn't in the room right now."));
+    if (host.isNotEmpty() && here(host)) return host;
+    if (last.isEmpty()) { if (why) *why = TRANS("Nobody is calling songs yet (or ticked Take requests)."); return {}; }
+    if (last == me || here(last)) return last;
+    if (why) *why = last + TRANS(" (who called the last song) isn't in the room right now.");
+    return {};
 }
 
-bool SonobusAudioProcessor::requestSong (SongCard card, String & sentTo, String & error)
+bool SonobusAudioProcessor::amRequestLeader() const
 {
-    card.title = card.title.trim();
-    card.key = card.key.trim();
-    card.tempo = card.tempo.trim();
-    card.notes = card.notes.trim();
-    card.link = SongCard::cleanLink(card.link);
-    if (SongCard::isDriveFolderLink(card.link)) card.link.clear();
-    if (card.title.isEmpty() && card.link.isNotEmpty()) card.title = SongCard::titleFromLink(card.link);
-    if (card.title.isEmpty()) { error = TRANS("Type the song you'd like to request."); return false; }
-    sentTo = getSongRequestTarget(&error);
-    if (sentTo.isEmpty()) return false;
-    card.by = getCurrentUsername();
-    card.at = Time::currentTimeMillis();
+    const String me = getCurrentUsername();
+    return me.isNotEmpty() && getRequestLeader() == me;
+}
 
-    bool tw = false;
-    for (int i = 0; i < getNumberRemotePeers(); ++i)
-        if (getRemotePeerUserName(i) == sentTo && getRemotePeerConnected(i)) { tw = isRemotePeerTw(i); break; }
-    if (tw) {
-        const String tags = String(reqTag) + "," + reqDataPrefix + songToBase64(card);
-        sendChatEvent(SBChatEvent(SBChatEvent::UserType, getCurrentJoinedGroup(), card.by, sentTo, tags, ""));
+// add (or join) a request on our own list; returns how many people asked for it
+static int mergeRequest (Array<SonobusAudioProcessor::SongRequest> & list, const SonobusAudioProcessor::SongCard & card,
+                         const StringArray & from, int64 firstAt)
+{
+    for (auto & r : list) {
+        if (requestKey(r.song.title) != requestKey(card.title)) continue;
+        for (auto & f : from) if (f.isNotEmpty() && !r.from.contains(f)) r.from.add(f);
+        if (r.song.link.isEmpty() && card.link.isNotEmpty()) { r.song.link = card.link; r.song.jazz = card.jazz; r.song.chartUrl = card.chartUrl; }
+        if (firstAt > 0 && firstAt < r.firstAt) r.firstAt = firstAt;
+        return r.from.size();
     }
-    else {
-        // regular SonoBus: a private chat line
+    if (list.size() >= 60) list.remove(0);
+    SonobusAudioProcessor::SongRequest r;
+    r.song = card;
+    r.from = from;
+    r.firstAt = firstAt > 0 ? firstAt : Time::currentTimeMillis();
+    list.add(r);
+    return r.from.size();
+}
+
+static var requestToVar (const SonobusAudioProcessor::SongRequest & r)
+{
+    auto * o = new DynamicObject();
+    o->setProperty("t", r.song.title.substring(0, 120));
+    if (r.song.link.isNotEmpty()) o->setProperty("u", r.song.link.substring(0, 300));
+    if (r.song.jazz) o->setProperty("jz", true);
+    Array<var> f;
+    for (auto & n : r.from) f.add(n);
+    o->setProperty("f", f);
+    o->setProperty("at", r.firstAt);
+    return var(o);
+}
+
+bool SonobusAudioProcessor::addSongRequest (const String & text, String & error)
+{
+    String title = text.trim().substring(0, 120);
+    SongCard card;
+    const String link = SongCard::cleanLink(title);
+    if (link.isNotEmpty()) {
+        if (SongCard::isDriveFolderLink(link)) { error = TRANS("That's a Google Drive folder - request a song from it instead."); return false; }
+        card.link = link;
+        title = SongCard::titleFromLink(link);
+        if (title.isEmpty()) title = TRANS("(see the link)");
+    }
+    if (title.isEmpty()) { error = TRANS("Type the song you'd like to request."); return false; }
+    const String me = getCurrentUsername();
+    if (!isConnectedToServer() || getCurrentJoinedGroup().isEmpty()) { error = TRANS("Join a room first."); return false; }
+    card.title = title;
+    card.by = me;
+    card.at = Time::currentTimeMillis();
+    int people = 0;
+    {
+        const ScopedLock sl(mSongLock);
+        people = mergeRequest(mSongRequests, card, StringArray(me), card.at);
+    }
+    ++mSongRequestChanges;
+
+    // everyone on SonobusTW (hidden: it shows in their Requests box); regular SonoBus: a chat line
+    StringArray tw, plain;
+    for (int i = 0; i < getNumberRemotePeers(); ++i) {
+        if (!getRemotePeerConnected(i)) continue;
+        const String n = getRemotePeerUserName(i);
+        if (n.isEmpty() || isRemotePeerVisitor(i)) continue;
+        (isRemotePeerTw(i) ? tw : plain).add(n);
+    }
+    if (tw.size() > 0)
+        sendChatEvent(SBChatEvent(SBChatEvent::UserType, getCurrentJoinedGroup(), me, tw.joinIntoString("|"),
+                                  String(reqTag) + "," + reqDataPrefix + songToBase64(card), ""));
+    if (plain.size() > 0) {
         String t = noteIcon + " " + TRANS("Song request: ") + card.title;
-        const String kt = card.keyTempoText();
-        if (kt.isNotEmpty()) t << " (" << kt << ")";
-        if (card.notes.isNotEmpty()) t << " " << dash << " " << card.notes;
-        const String url = card.link.isNotEmpty() ? card.link : (card.jazz ? card.chartUrl : String());
-        if (url.isNotEmpty()) t << "  " << url;
-        sendChatEvent(SBChatEvent(SBChatEvent::UserType, getCurrentJoinedGroup(), card.by, sentTo, "", t));
+        if (card.link.isNotEmpty()) t << "  " << card.link;
+        sendChatEvent(SBChatEvent(SBChatEvent::UserType, getCurrentJoinedGroup(), me, plain.joinIntoString("|"), "", t));
     }
-    std::cout << "REQUEST sent to " << sentTo << (tw ? "" : " (regular SonoBus: as a chat line)") << ": \"" << card.title << "\" "
-              << (card.link.isNotEmpty() ? card.link : card.chartUrl) << std::endl;
+    std::cout << "REQUEST added: \"" << card.title << "\" (" << people << (people == 1 ? " person" : " people") << "), sent to "
+              << (tw.isEmpty() ? String("nobody on SonobusTW") : tw.joinIntoString(", ")) << (plain.isEmpty() ? String() : ", chat line to " + plain.joinIntoString(", ")) << std::endl;
     return true;
 }
 
 bool SonobusAudioProcessor::handleSongRequestChat (const String & from, const StringArray & tags)
 {
-    SongCard card;
-    bool found = false;
-    for (auto & t : tags) {
-        if (!t.startsWith(reqDataPrefix)) continue;
-        MemoryOutputStream mo;
-        if (!Base64::convertFromBase64(mo, t.substring((int) strlen(reqDataPrefix)))) return false;
-        const var v = JSON::parse(mo.toUTF8());
-        if (!v.isObject()) return false;
-        card.title = v.getProperty("t", "").toString().trim().substring(0, 120);
-        card.key = v.getProperty("k", "").toString().trim().substring(0, 20);
-        card.tempo = v.getProperty("b", "").toString().trim().substring(0, 12);
-        card.notes = v.getProperty("n", "").toString().trim().substring(0, 200);
-        card.link = SongCard::cleanLink(v.getProperty("u", "").toString());
-        card.jazz = (bool) v.getProperty("jz", false);
-        card.openAll = true;
-        found = true;
+    // the leader took one off
+    if (tags.contains(reqDelTag)) {
+        const String t = unb64(tagValue(tags, "twreqt="));
+        if (t.isNotEmpty()) { std::cout << "REQUEST " << from << " took off: \"" << t << "\"" << std::endl; removeSongRequest(t, false); }
+        return true;
     }
-    if (!found || card.title.isEmpty() || SongCard::isDriveFolderLink(card.link)) return false;
+    // the whole list (we just joined)
+    if (tags.contains(reqListTag)) {
+        const var v = JSON::parse(unb64(tagValue(tags, "twreql=")));
+        if (!v.isArray()) return false;
+        int n = 0;
+        {
+            const ScopedLock sl(mSongLock);
+            for (auto & e : *v.getArray()) {
+                SongCard c;
+                c.title = e.getProperty("t", "").toString().trim().substring(0, 120);
+                if (c.title.isEmpty()) continue;
+                c.link = SongCard::cleanLink(e.getProperty("u", "").toString());
+                if (SongCard::isDriveFolderLink(c.link)) c.link.clear();
+                c.jazz = (bool) e.getProperty("jz", false);
+                StringArray f;
+                if (auto * fa = e.getProperty("f", var()).getArray()) for (auto & x : *fa) f.add(x.toString().substring(0, 60));
+                if (f.isEmpty()) f.add(from);
+                mergeRequest(mSongRequests, c, f, (int64) e.getProperty("at", 0));
+                ++n;
+            }
+        }
+        std::cout << "REQUEST list from " << from << ": " << n << " song(s)" << std::endl;
+        ++mSongRequestChanges;
+        return true;
+    }
+    // a new request
+    SongCard card;
+    const var v = JSON::parse(unb64(tagValue(tags, reqDataPrefix)));
+    if (!v.isObject()) return false;
+    card.title = v.getProperty("t", "").toString().trim().substring(0, 120);
+    card.link = SongCard::cleanLink(v.getProperty("u", "").toString());
+    card.jazz = (bool) v.getProperty("jz", false);
+    if (card.title.isEmpty() || SongCard::isDriveFolderLink(card.link)) return false;
     card.by = from;
-    int people = 1;
+    int people = 0;
     {
         const ScopedLock sl(mSongLock);
-        bool merged = false;
-        for (auto & r : mSongRequests) {
-            if (requestKey(r.song.title) != requestKey(card.title)) continue;
-            if (!r.from.contains(from)) r.from.add(from);
-            if (r.song.link.isEmpty() && card.link.isNotEmpty()) { r.song.link = card.link; r.song.jazz = card.jazz; }
-            people = r.from.size();
-            merged = true;
-            break;
-        }
-        if (!merged) {
-            if (mSongRequests.size() >= 50) mSongRequests.remove(0);
-            SongRequest r;
-            r.song = card;
-            r.from.add(from);
-            r.firstAt = Time::currentTimeMillis();
-            mSongRequests.add(r);
-        }
+        people = mergeRequest(mSongRequests, card, StringArray(from), Time::currentTimeMillis());
     }
-    std::cout << "REQUEST from " << from << ": \"" << card.title << "\" (" << people << (people == 1 ? " person" : " people") << ") "
-              << card.link << std::endl;
+    std::cout << "REQUEST from " << from << ": \"" << card.title << "\" (" << people << (people == 1 ? " person" : " people") << ") " << card.link << std::endl;
     ++mSongRequestChanges;
     return true;
+}
+
+// the leader sends the list to people who joined (from updateSongShare)
+void SonobusAudioProcessor::shareRequestList (const std::map<String, double> & seen, double now)
+{
+    StringArray to;
+    Array<var> items;
+    {
+        const ScopedLock sl(mSongLock);
+        for (auto it = mReqListSentTo.begin(); it != mReqListSentTo.end();)   // (left: send again if they come back)
+            it = seen.count(*it) ? std::next(it) : mReqListSentTo.erase(it);
+        if (mSongRequests.isEmpty()) return;
+        for (auto & r : mSongRequests) items.add(requestToVar(r));
+    }
+    if (!amRequestLeader()) return;
+    for (int i = 0; i < getNumberRemotePeers(); ++i) {
+        if (!getRemotePeerConnected(i) || !isRemotePeerTw(i)) continue;
+        const String n = getRemotePeerUserName(i);
+        auto it = seen.find(n);
+        if (n.isEmpty() || it == seen.end() || now - it->second < 3000.0) continue;
+        const ScopedLock sl(mSongLock);
+        if (mReqListSentTo.count(n)) continue;
+        mReqListSentTo.insert(n);
+        to.add(n);
+    }
+    if (to.isEmpty()) return;
+    String json = JSON::toString(var(items), true);
+    while (json.getNumBytesAsUTF8() > 6000 && items.size() > 1) { items.remove(0); json = JSON::toString(var(items), true); }
+    sendChatEvent(SBChatEvent(SBChatEvent::UserType, getCurrentJoinedGroup(), getCurrentUsername(), to.joinIntoString("|"),
+                              String(reqListTag) + ",twreql=" + b64(json), ""));
+    std::cout << "REQUEST list (" << items.size() << ") sent to " << to.joinIntoString(", ") << std::endl;
 }
 
 Array<SonobusAudioProcessor::SongRequest> SonobusAudioProcessor::getSongRequests() const
@@ -495,26 +603,27 @@ Array<SonobusAudioProcessor::SongRequest> SonobusAudioProcessor::getSongRequests
     return list;
 }
 
-void SonobusAudioProcessor::removeSongRequest (const String & title)
+void SonobusAudioProcessor::removeSongRequest (const String & title, bool called)
 {
     bool removed = false;
     {
         const ScopedLock sl(mSongLock);
         for (int i = mSongRequests.size(); --i >= 0;)
-            if (requestKey(mSongRequests.getReference(i).song.title) == requestKey(title)) { mSongRequests.remove(i); removed = true; }
+            if (called ? sameSong(mSongRequests.getReference(i).song.title, title)
+                       : requestKey(mSongRequests.getReference(i).song.title) == requestKey(title)) { mSongRequests.remove(i); removed = true; }
     }
-    if (removed) { std::cout << "REQUEST done (called): \"" << title << "\"" << std::endl; ++mSongRequestChanges; }
+    if (removed) { std::cout << "REQUEST " << (called ? "done (called)" : "removed") << ": \"" << title << "\"" << std::endl; ++mSongRequestChanges; }
 }
 
 void SonobusAudioProcessor::dismissSongRequest (const String & title)
 {
-    bool removed = false;
-    {
-        const ScopedLock sl(mSongLock);
-        for (int i = mSongRequests.size(); --i >= 0;)
-            if (requestKey(mSongRequests.getReference(i).song.title) == requestKey(title)) { mSongRequests.remove(i); removed = true; }
-    }
-    if (removed) { std::cout << "REQUEST removed: \"" << title << "\"" << std::endl; ++mSongRequestChanges; }
+    removeSongRequest(title, false);
+    StringArray tw;
+    for (int i = 0; i < getNumberRemotePeers(); ++i)
+        if (getRemotePeerConnected(i) && isRemotePeerTw(i) && getRemotePeerUserName(i).isNotEmpty()) tw.add(getRemotePeerUserName(i));
+    if (tw.size() > 0)
+        sendChatEvent(SBChatEvent(SBChatEvent::UserType, getCurrentJoinedGroup(), getCurrentUsername(), tw.joinIntoString("|"),
+                                  String(reqDelTag) + ",twreqt=" + b64(title.trim()), ""));
 }
 
 // ---- TW193: Take requests -------------------------------------------------------------------
