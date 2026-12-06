@@ -1019,30 +1019,20 @@ public:
                                         }
                                     }
                                     if (title.startsWith("takereq:")) { proc->setTakingRequests(title.endsWith("1")); std::cout << "REQUESTS test: Take requests " << (title.endsWith("1") ? "ticked" : "unticked") << std::endl; return; }   // TW193
-                                    if (title == "requests") {   // TW190: the leader's request list
+                                    if (title == "requests") {   // TW194: the request list (everyone has it)
                                         const auto reqs = proc->getSongRequests();
                                         std::cout << "REQUEST list: " << reqs.size() << " song(s)" << std::endl;
                                         for (auto & r : reqs) std::cout << "REQUEST   \"" << r.song.title << "\" from " << r.from.joinIntoString(", ") << "  " << (r.song.link.isNotEmpty() ? r.song.link : r.song.chartUrl) << std::endl;
-                                        const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
-                                        if (dir.isNotEmpty()) {   // a picture of the leader's request list
-                                            SongRequestsPanel rp(*proc, {});
-                                            Image img = rp.createComponentSnapshot(rp.getLocalBounds(), true, 1.0f);
-                                            File png = File(dir).getChildFile("requests-" + String(reqs.size()) + ".png");
-                                            png.deleteFile();
-                                            FileOutputStream out(png);
-                                            PNGImageFormat fmt;
-                                            if (out.openedOk()) fmt.writeImageToStream(img, out);
-                                        }
                                         return;
                                     }
-                                    if (title.startsWith("callreq:") || title.startsWith("dismissreq:")) {   // TW190: the leader's list: Call it / x
-                                        SongRequestsPanel rp(*proc, {});
+                                    if (title.startsWith("dismissreq:")) {   // the leader's x (TW194: off everyone's list)
+                                        const auto reqs = proc->getSongRequests();
                                         const int row = title.fromFirstOccurrenceOf(":", false, false).getIntValue();
-                                        if (title.startsWith("callreq:")) rp.callRow(row); else rp.dismissRow(row);
+                                        if (isPositiveAndBelow(row, reqs.size())) proc->dismissSongRequest(reqs.getReference(row).song.title);
                                         return;
                                     }
                                     if (*panel && title.startsWith("panelpick:")) { (*panel)->twTestPickAndPlay(title.substring(10).getIntValue()); return; }   // TW196
-                                    if (*panel && title.startsWith("request:")) { (*panel)->twTestRequest(list, title.substring(8)); return; }   // TW190
+                                    if (title.startsWith("request:")) { String e; if (!proc->addSongRequest(title.substring(8), e)) std::cout << "REQUEST not added: " << e << std::endl; return; }   // TW194
                                     if (*panel && title == "stop") (*panel)->twTestStop();   // TW172: Stop showing song / Show song again
                                     else if (*panel && title == "random") {
                                         (*panel)->twTestRandom(list);   // TW170: Random pick

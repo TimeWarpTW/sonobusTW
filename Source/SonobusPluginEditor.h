@@ -352,9 +352,6 @@ private:
     std::unique_ptr<SongRequestBox> mSongRequestBox;   // TW195: above the chat
     int mRequestsSeenCount = -1;                        // TW195: the request list when you last had the chat open
     int mSongShownChange = -1;
-    int mSongRequestsShown = -1;   // TW190: the request list change we last showed
-    void updateSongRequestsShown();
-    void showSongRequests();
     int mSongWheelShown = -1;   // TW171: the last shared Song Wheel shown
     bool mSongBannerShown = false;
     bool mSongUnseen = false;        // a song was called while the card was hidden

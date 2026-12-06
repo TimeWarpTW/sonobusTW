@@ -936,7 +936,6 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSongBanner = std::make_unique<SongBanner>();
     mSongBanner->proc = &processor;
     mSongBanner->onClick = [this]() { showSongPanel(); };
-    mSongBanner->onRequests = [this]() { showSongRequests(); };   // TW190
     mSongBanner->onClose = [this]() {
         processor.setSongCardShown(false);
         mSongShownChange = -1;   // redo the card
@@ -2521,7 +2520,6 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
 
         if (mStartupCheckState < 3) startupRoomCheckTick();
         updateSongBanner();
-        updateSongRequestsShown();   // TW190
         // TW171: someone's Song Wheel arrived: spin the same wheel here
         {
             const int wc = processor.getSongWheelCount();
@@ -3710,29 +3708,6 @@ void SonobusAudioProcessorEditor::showSongPanel()
     CallOutBox::launchAsynchronously(std::move(panel), mSongBanner->isVisible() ? mSongBanner->getScreenBounds().withWidth(200) : mSongButton->getScreenBounds(), nullptr);
 }
 
-// TW190: song requests waiting (the leader): Requests (N) on the song card; the card shows up for them
-void SonobusAudioProcessorEditor::updateSongRequestsShown()
-{
-    if (!mSongBanner) return;
-    const int rc = processor.getSongRequestCount();
-    if (rc == mSongRequestsShown) return;
-    mSongRequestsShown = rc;
-    const int n = processor.getSongRequests().size();
-    mSongBanner->setRequestCount(n);
-    std::cout << "REQUESTS button: " << (n > 0 ? mSongBanner->requestsButtonText() : String("hidden")) << std::endl;
-    if (n > 0 && !mSongBannerShown) {
-        processor.setSongCardShown(true);
-        mSongShownChange = -1;   // (shows the card without opening any chart)
-        updateSongBanner();
-    }
-}
-
-void SonobusAudioProcessorEditor::showSongRequests()
-{
-    auto panel = std::make_unique<SongRequestsPanel>(processor, songCalledHere());
-    CallOutBox::launchAsynchronously(std::move(panel), mSongBanner->requestsButtonComponent()->getScreenBounds(), nullptr);
-}
-
 void SonobusAudioProcessorEditor::updateSongBanner()
 {
     if (!mSongBanner) return;
@@ -3746,7 +3721,7 @@ void SonobusAudioProcessorEditor::updateSongBanner()
         show = true;
         std::cout << "CHART card shown: \"" << c.title << "\" called by " << c.by << std::endl;
     }
-    if (c.isEmpty() && show && processor.getSongRequests().isEmpty()) {   // (TW190: kept while requests wait)
+    if (c.isEmpty() && show) {
         processor.setSongCardShown(false);
         show = false;
     }
