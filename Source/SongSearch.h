@@ -16,7 +16,16 @@
 
 namespace SongSearch
 {
-    enum List { ultimateGuitar = 0, loungeSongs = 1, keepers305 = 2, njamp = 3, realBook = 4, googleDrive = 5, numLists = 6 };
+    enum List { ultimateGuitar = 0, loungeSongs = 1, keepers305 = 2, njamp = 3, realBook = 4, googleDrive = 5, webPage = 6, numLists = 7 };
+
+    // TW217: web pages with chart PDFs on them, saved as songlists (pasting such a page's link asks).
+    // webPage is whichever saved page is chosen in "Get Charts From".
+    struct SavedPage { String name, url; };
+    inline Array<SavedPage> & savedPages() { static Array<SavedPage> a; return a; }
+    inline int & chosenPage() { static int i = 0; return i; }
+    inline bool hasChosenPage() { return isPositiveAndBelow(chosenPage(), savedPages().size()); }
+    inline String chosenPageUrl() { return hasChosenPage() ? savedPages().getReference(chosenPage()).url : String(); }
+    inline std::function<void()> & saveSettingsNow() { static std::function<void()> f; return f; }   // writes the settings file right away
 
     // TW182: a Google Drive folder (shared "Anyone with the link") used as a song list.
     // Pasting a folder link in the Song window makes it the Google Drive list (remembered).
@@ -31,6 +40,7 @@ namespace SongSearch
             case njamp:       return "NJAMP";
             case realBook:    return "Real Book (jazz)";
             case googleDrive: return driveFolder().id.isNotEmpty() ? String("Google Drive") : String("Google Drive (paste a folder link)");   // TW186: the folder's name is in the tooltip
+            case webPage:     return hasChosenPage() ? savedPages().getReference(chosenPage()).name : String("Saved web page");   // TW217
             default:          return "Ultimate Guitar";
         }
     }
@@ -240,6 +250,62 @@ namespace SongSearch
         return all;
     }
 
+    // TW217: the chart PDFs a web page links to (each once, named by its link text, else its file name)
+    struct PageListing { String name; Array<Match> files; bool ok = false; };
+    inline String plainText (String html)
+    {
+        String out; bool tag = false;
+        for (auto ch : html) { if (ch == '<') tag = true; else if (ch == '>') tag = false; else if (!tag) out << String::charToString(ch); }
+        out = out.replace("&amp;", "&").replace("&#8211;", "-").replace("&#8217;", "'").replace("&nbsp;", " ").replace("&quot;", "\"").replace("&#039;", "'");
+        while (out.contains("  ")) out = out.replace("  ", " ");
+        return out.trim();
+    }
+    inline PageListing pageListing (const String & pageUrl)
+    {
+        PageListing l;
+        const String page = fetchText(pageUrl);
+        if (page.isEmpty()) return l;
+        l.ok = true;
+        {   // the page's name: its <title> (without " - Site name" / " | Site name" at the end)
+            const int t = page.indexOfIgnoreCase("<title");
+            if (t >= 0) {
+                const int s0 = page.indexOf(t, ">") + 1, e = page.indexOfIgnoreCase(s0, "</title>");
+                if (s0 > 0 && e > s0) {
+                    String n = plainText(page.substring(s0, e));
+                    for (auto sep : { " | ", " - ", " \u2013 ", " \u2014 " }) {
+                        const String sp = String(CharPointer_UTF8(sep));
+                        if (n.contains(sp)) n = n.upToLastOccurrenceOf(sp, false, false).trim();
+                    }
+                    l.name = n.substring(0, 60);
+                }
+            }
+        }
+        if (l.name.isEmpty()) l.name = URL(pageUrl).getDomain();
+        int pos = 0;
+        while ((pos = page.indexOfIgnoreCase(pos, "<a ")) >= 0) {
+            const int close = page.indexOfIgnoreCase(pos, "</a>");
+            if (close < 0) break;
+            const String a = page.substring(pos, close);
+            pos = close;
+            const int h = a.indexOfIgnoreCase("href=");
+            if (h < 0) continue;
+            const juce_wchar q = a[h + 5];
+            if (q != '"' && q != '\'') continue;
+            const int he = a.indexOf(h + 6, String::charToString(q));
+            if (he < 0) continue;
+            const String href = a.substring(h + 6, he).replace("&amp;", "&").trim();
+            if (!href.upToFirstOccurrenceOf("?", false, false).endsWithIgnoreCase(".pdf")) continue;
+            const String url = href.startsWithIgnoreCase("http") ? href : URL(pageUrl).getChildURL(href).toString(true);
+            String name = plainText(a.fromFirstOccurrenceOf(">", false, false));
+            if (name.length() < 2 || name.equalsIgnoreCase("pdf") || name.containsIgnoreCase("download"))
+                name = pdfName(URL::removeEscapeChars(href.upToFirstOccurrenceOf("?", false, false).fromLastOccurrenceOf("/", false, false))).replaceCharacter('-', ' ').replaceCharacter('_', ' ');
+            bool dup = false;
+            for (auto & m : l.files) if (m.url == url) { dup = true; break; }
+            if (!dup) l.files.add({ name, url });
+        }
+        return l;
+    }
+
     struct DriveListing { String name; Array<Match> files, folders; bool ok = false; };
     inline DriveListing driveListing (const String & folderId, const String & key);
 
@@ -251,19 +317,21 @@ namespace SongSearch
         Array<Match> all;
         {
             const ScopedLock sl(c.lock);
-            if (c.items.size() > 0 && Time::getMillisecondCounterHiRes() - c.at < 600000.0 && (list != googleDrive || c.of == driveFolder().id)) all = c.items;
+            const String of = list == googleDrive ? driveFolder().id : list == webPage ? chosenPageUrl() : String();
+            if (c.items.size() > 0 && Time::getMillisecondCounterHiRes() - c.at < 600000.0 && c.of == of) all = c.items;
         }
         if (all.isEmpty()) {
-            all = list == loungeSongs ? loungeAll() : list == googleDrive ? driveListing(driveFolder().id, driveFolder().key).files : keepersAll();
+            all = list == loungeSongs ? loungeAll() : list == googleDrive ? driveListing(driveFolder().id, driveFolder().key).files
+                : list == webPage ? pageListing(chosenPageUrl()).files : keepersAll();
             const ScopedLock sl(c.lock);
             c.items = all;
             c.at = Time::getMillisecondCounterHiRes();
-            c.of = list == googleDrive ? driveFolder().id : String();
+            c.of = list == googleDrive ? driveFolder().id : list == webPage ? chosenPageUrl() : String();
         }
         return all;
     }
     // TW170: Random pick works with the lists that can be downloaded whole
-    inline bool canPickRandom (int list) { return list == loungeSongs || list == keepers305 || list == googleDrive; }
+    inline bool canPickRandom (int list) { return list == loungeSongs || list == keepers305 || list == googleDrive || list == webPage; }
 
     inline Result searchWholeList (int list, const String & title)
     {

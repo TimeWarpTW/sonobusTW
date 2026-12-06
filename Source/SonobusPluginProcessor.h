@@ -600,6 +600,11 @@ public:
     // TW185: its resource key (older shared folders only open with it: "...?resourcekey=0-...")
     void setSongDriveFolderKey (const String & key) { mState.state.setProperty("twDriveFolderKey", key, nullptr); }
     String getSongDriveFolderKey() const { return mState.state.getProperty("twDriveFolderKey", "").toString(); }
+    // TW217: web pages saved as songlists ("name|url" per line) and which one is chosen
+    void setSongWebLists (const String & lines) { mState.state.setProperty("twWebLists", lines, nullptr); }
+    String getSongWebLists() const { return mState.state.getProperty("twWebLists", "").toString(); }
+    void setSongWebListChosen (int i) { mState.state.setProperty("twWebListChosen", i, nullptr); }
+    int getSongWebListChosen() const { return (int) mState.state.getProperty("twWebListChosen", 0); }
     void setSongAutoCharts (bool yes) { mState.state.setProperty("twAutoCharts", yes, nullptr); }
     bool getSongAutoCharts() const { return (bool) mState.state.getProperty("twAutoCharts", false); }
     // TW174: charts show in a SonobusTW Chart window (true) or your web browser (false)

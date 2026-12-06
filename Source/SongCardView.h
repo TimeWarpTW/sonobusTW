@@ -213,6 +213,75 @@ inline const std::vector<std::pair<String, String>> & songSites()
     return sites;
 }
 
+// TW217: "Get Charts From" - like a normal drop-down, but each saved songlist (a web page) has an x on its
+// right end: click the x to remove that songlist, click the name to choose it
+class ListChoiceBox : public ComboBox
+{
+public:
+    int firstRemovableId = 100;
+    std::function<void (int id)> onRemove;
+    Component::SafePointer<Component> shownMenu;   // test copies: the open menu (for a picture)
+
+    void showPopup() override
+    {
+        PopupMenu m;
+        for (int i = 0; i < getNumItems(); ++i) {
+            const int id = getItemId(i);
+            if (id >= firstRemovableId) m.addCustomItem(id, std::make_unique<Item>(*this, id, getItemText(i), id == getSelectedId()), nullptr, getItemText(i));
+            else m.addItem(id, getItemText(i), isItemEnabled(id), id == getSelectedId());
+        }
+        Component::SafePointer<ListChoiceBox> safeThis(this);
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(this).withMinimumWidth(jmax(getWidth(), 260))
+                            .withItemThatMustBeVisible(getSelectedId()).withStandardItemHeight(24),
+                        [safeThis] (int result) {
+                            if (safeThis != nullptr) { safeThis->hidePopup(); if (result != 0) safeThis->setSelectedId(result); }
+                        });
+    }
+
+private:
+    struct Item : public PopupMenu::CustomComponent
+    {
+        Item (ListChoiceBox & b, int i, const String & t, bool ticked) : CustomComponent(false), box(b), id(i), text(t), tick(ticked) {}
+        void getIdealSize (int & w, int & h) override { w = 40 + getLookAndFeel().getPopupMenuFont().getStringWidth(text) + 50; h = 24; }
+        juce::Rectangle<int> xArea() const { return getLocalBounds().removeFromRight(34); }
+        void paint (Graphics & g) override
+        {
+            auto & lf = getLookAndFeel();
+            const bool overX = isMouseOver(true) && xArea().contains(getMouseXYRelative());
+            if (isItemHighlighted() && !overX) g.fillAll(lf.findColour(PopupMenu::highlightedBackgroundColourId));
+            const Colour txt = lf.findColour(isItemHighlighted() && !overX ? PopupMenu::highlightedTextColourId : PopupMenu::textColourId);
+            g.setColour(txt);
+            g.setFont(lf.getPopupMenuFont());
+            auto r = getLocalBounds();
+            auto left = r.removeFromLeft(r.getHeight() + 4);
+            if (tick) g.drawText(String(CharPointer_UTF8("\xe2\x9c\x93")), left, Justification::centred);
+            g.drawText(text, r.withTrimmedRight(32), Justification::centredLeft, true);
+            auto x = xArea();
+            if (overX) { g.setColour(Colour(0xffc0392b)); g.fillRoundedRectangle(x.reduced(4, 3).toFloat(), 4.0f); g.setColour(Colours::white); }
+            else g.setColour(txt.withAlpha(0.9f));
+            g.setFont(Font(24.0f));
+            g.drawText(String(CharPointer_UTF8("\xc3\x97")), x, Justification::centred);
+        }
+        void mouseMove (const MouseEvent &) override { repaint(); }
+        void mouseExit (const MouseEvent &) override { repaint(); }
+        void mouseUp (const MouseEvent & e) override
+        {
+            if (xArea().contains(e.getPosition())) {   // x: remove it (and close the menu without choosing anything)
+                Component::SafePointer<ListChoiceBox> b(&box);
+                const int i = id;
+                PopupMenu::dismissAllActiveMenus();
+                MessageManager::callAsync([b, i] { if (b != nullptr && b->onRemove) b->onRemove(i); });
+                return;
+            }
+            triggerMenuItem();
+        }
+        ListChoiceBox & box;
+        int id;
+        String text;
+        bool tick;
+    };
+};
+
 class SongPanel : public Component, private TextEditor::Listener
 {
 public:
@@ -292,19 +361,23 @@ public:
             if (f.isNotEmpty() && SongSearch::driveFolder().id.isEmpty())
                 SongSearch::driveFolder() = { f.upToFirstOccurrenceOf("|", false, false), f.fromFirstOccurrenceOf("|", false, false), proc.getSongDriveFolderKey() };
         }
-        for (int l = 0; l < SongSearch::numLists; ++l) {
-            String name = SongSearch::listName(l);
-            if (!listAllowed(l) && l != SongSearch::googleDrive) name << (l == SongSearch::keepers305 ? TRANS(" (only with John M in the room)") : TRANS(" (only in the Lounge)"));
-            listChoice.addItem(name, l + 1);
-            listChoice.setItemEnabled(l + 1, listAllowed(l));
-        }
+        loadSavedPages();   // TW217
+        fillListChoice();
         {
             const int remembered = proc.getSongSearchList();
             // a list that can't be used here right now: Ultimate Guitar for now (your choice is kept)
-            listChoice.setSelectedId((listAllowed(remembered) ? remembered : 0) + 1, dontSendNotification);
+            listChoice.setSelectedId(idForList(listAllowed(remembered) ? remembered : 0), dontSendNotification);
         }
         listChoice.setTooltip(TRANS("Where the song title is looked up for its chart. Stays on your choice until you change it (Ultimate Guitar each time SonobusTW starts)."));
-        listChoice.onChange = [this] { proc.setSongSearchList(selectedList()); pendingNoChart.clear(); setStatus({}); updateJazzControls(); };
+        listChoice.onChange = [this] {
+            if (listChoice.getSelectedId() >= firstPageId) {   // TW217: a saved web page
+                SongSearch::chosenPage() = listChoice.getSelectedId() - firstPageId;
+                proc.setSongWebListChosen(SongSearch::chosenPage());
+            }
+            proc.setSongSearchList(selectedList()); pendingNoChart.clear(); setStatus({}); updateJazzControls();
+        };
+        listChoice.firstRemovableId = firstPageId;
+        listChoice.onRemove = [this] (int id) { removePage(id - firstPageId); };
         addAndMakeVisible(listChoice);
         for (int k = 0; k < 4; ++k) {
             auto * b = keyButtons.add(new TextButton(RealBook::keyLabel(k)));
@@ -521,6 +594,7 @@ public:
         if (list == SongSearch::loungeSongs) { LoungeSongs::open(proc, onCalled, LoungeSongs::lounge); close(); return; }
         if (list == SongSearch::keepers305) { LoungeSongs::open(proc, onCalled, LoungeSongs::keepers); close(); return; }
         if (list == SongSearch::googleDrive) { openDriveFolder(SongSearch::driveFolderUrl(SongSearch::driveFolder().id, SongSearch::driveFolder().key)); return; }   // TW182: its songs, right here
+        if (list == SongSearch::webPage && SongSearch::hasChosenPage()) { readPage(SongSearch::chosenPageUrl(), false); return; }   // TW217: its charts, right here
         LoungeSongs::openInBrowser(list == SongSearch::njamp ? String("https://njamp.us/")
                                    : list == SongSearch::realBook ? String("https://realbook.site/index/")
                                    : String("https://www.ultimate-guitar.com/explore"));
@@ -586,6 +660,189 @@ public:
         recentList.updateContent();
         recentList.repaint();
     }
+    // ---- TW217: web pages saved as songlists ----
+    void loadSavedPages()
+    {
+        auto & pages = SongSearch::savedPages();
+        pages.clear();
+        StringArray lines; lines.addLines(proc.getSongWebLists()); lines.removeEmptyStrings();
+        for (auto & l : lines)
+            if (l.contains("|")) pages.add({ l.upToFirstOccurrenceOf("|", false, false), l.fromFirstOccurrenceOf("|", false, false) });
+        SongSearch::chosenPage() = jlimit(0, jmax(0, pages.size() - 1), proc.getSongWebListChosen());
+        std::cout << "SONGLIST saved web pages: " << pages.size() << std::endl;
+    }
+    void savePages()
+    {
+        StringArray lines;
+        for (auto & p : SongSearch::savedPages()) lines.add(p.name.replaceCharacter('|', '/') + "|" + p.url);
+        proc.setSongWebLists(lines.joinIntoString("\n"));
+        proc.setSongWebListChosen(SongSearch::chosenPage());
+        if (auto & f = SongSearch::saveSettingsNow()) f();   // kept even if SonobusTW doesn't quit normally
+    }
+    void fillListChoice()
+    {
+        const int was = listChoice.getSelectedId();
+        listChoice.clear(dontSendNotification);
+        for (int l = 0; l < SongSearch::webPage; ++l) {
+            String name = SongSearch::listName(l);
+            if (!listAllowed(l) && l != SongSearch::googleDrive) name << (l == SongSearch::keepers305 ? TRANS(" (only with John M in the room)") : TRANS(" (only in the Lounge)"));
+            listChoice.addItem(name, l + 1);
+            listChoice.setItemEnabled(l + 1, listAllowed(l));
+        }
+        const auto & pages = SongSearch::savedPages();
+        for (int i = 0; i < pages.size(); ++i) listChoice.addItem(pages.getReference(i).name, firstPageId + i);
+        if (was != 0) listChoice.setSelectedId(was, dontSendNotification);
+    }
+    static StringArray & pagesAsked() { static StringArray a; return a; }   // links already asked about (this session)
+    void checkPastedPage()
+    {
+        const String link = SonobusAudioProcessor::SongCard::cleanLink(linkEdit.getText().trim());
+        if (!link.startsWithIgnoreCase("http") || link.containsChar(' ')) return;
+        if (link.upToFirstOccurrenceOf("?", false, false).endsWithIgnoreCase(".pdf")) return;   // a chart itself
+        if (pagesAsked().contains(link)) return;
+        for (auto & p : SongSearch::savedPages()) if (p.url == link) return;
+        SafePointer<SongPanel> safeThis(this);
+        Timer::callAfterDelay(700, [safeThis, link] {   // (once the pasting/typing has stopped)
+            if (safeThis && SonobusAudioProcessor::SongCard::cleanLink(safeThis->linkEdit.getText().trim()) == link && !pagesAsked().contains(link)) {
+                pagesAsked().add(link);
+                safeThis->readPage(link, true);
+            }
+        });
+    }
+    // reads a web page's chart PDFs: ask = it was just pasted (offer to save it if it has several charts);
+    // otherwise it's a saved songlist: show its charts here, click one to call it for everyone
+    void readPage (const String & url, bool ask)
+    {
+        std::cout << "SONGLIST reading web page " << url << std::endl;
+        if (!ask) setStatus(TRANS("Reading the songlist page..."));
+        SafePointer<SongPanel> safeThis(this);
+        Thread::launch([safeThis, url, ask] {
+            const auto l = SongSearch::pageListing(url);
+            MessageManager::callAsync([safeThis, url, ask, l] { if (safeThis) safeThis->pageRead(url, ask, l); });
+        });
+    }
+    void pageRead (const String & url, bool ask, const SongSearch::PageListing & l)
+    {
+        std::cout << "SONGLIST web page \"" << l.name << "\": " << (l.ok ? String(l.files.size()) + " chart PDFs" : String("couldn't read it")) << std::endl;
+        if (!ask) {
+            if (!l.ok || l.files.isEmpty()) { setStatus(TRANS("Couldn't read the charts on that songlist page.")); return; }
+            showPageSongs(l);
+            return;
+        }
+        if (!l.ok || l.files.size() < 2) return;   // not a page of charts: nothing to ask
+        askSavePage(url, l);
+    }
+    void askSavePage (const String & url, const SongSearch::PageListing & l)
+    {
+        auto * aw = new AlertWindow(TRANS("Save as a songlist?"),
+                                    TRANS("This page has ") + String(l.files.size()) + TRANS(" charts (PDFs) on it.") + "\n\n"
+                                    + TRANS("Do you want to save this as a songlist? It will be in \"Get Charts From\", so you can type a song title and its chart is found on this page.")
+                                    + "\n\n" + TRANS("Name:"),
+                                    MessageBoxIconType::QuestionIcon, this);
+        aw->addTextEditor("name", l.name);
+        aw->addButton(TRANS("Yes, save it"), 1, KeyPress(KeyPress::returnKey));
+        aw->addButton(TRANS("No"), 0, KeyPress(KeyPress::escapeKey));
+        SafePointer<SongPanel> safeThis(this);
+        Component::SafePointer<AlertWindow> safeAw(aw);
+        auto answered = [safeThis, safeAw, url, l] (int result) {
+            const String name = safeAw != nullptr ? safeAw->getTextEditorContents("name").trim() : l.name;
+            std::cout << "SONGLIST save \"" << name << "\"? " << (result == 1 ? "yes" : "no") << std::endl;
+            if (result == 1 && safeThis) safeThis->savePage(name.isNotEmpty() ? name : l.name, url, l);
+        };
+        aw->enterModalState(true, ModalCallbackFunction::create([answered] (int r) { answered(r); }), true);
+        const String test = SystemStats::getEnvironmentVariable("TW_SONGLIST_ANSWER", {});   // test copies: yes / no
+        if (test.isNotEmpty()) {
+            const String pics = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+            Timer::callAfterDelay(1500, [safeAw, test, pics] {
+                if (safeAw == nullptr) return;
+                if (pics.isNotEmpty()) {
+                    const File f = File(pics).getChildFile("songlist-ask-" + String(Time::getMillisecondCounter() / 1000) + ".png");
+                    FileOutputStream out(f);
+                    if (out.openedOk()) { PNGImageFormat().writeImageToStream(safeAw->createComponentSnapshot(safeAw->getLocalBounds(), true, 2.0f), out); std::cout << "SONGLIST question picture " << f.getFullPathName() << std::endl; }
+                }
+                safeAw->exitModalState(test == "yes" ? 1 : 0);
+            });
+        }
+    }
+    void savePage (const String & name, const String & url, const SongSearch::PageListing & l)
+    {
+        auto & pages = SongSearch::savedPages();
+        pages.add({ name.substring(0, 60), url });
+        SongSearch::chosenPage() = pages.size() - 1;
+        savePages();
+        {
+            auto & c = SongSearch::cacheFor(SongSearch::webPage);
+            const ScopedLock sl(c.lock);
+            c.items = l.files;
+            c.at = Time::getMillisecondCounterHiRes();
+            c.of = url;
+        }
+        fillListChoice();
+        listChoice.setSelectedId(idForList(SongSearch::webPage), dontSendNotification);
+        proc.setSongSearchList(SongSearch::webPage);
+        updateJazzControls();
+        linkEdit.clear();
+        std::cout << "SONGLIST saved \"" << name << "\" (" << l.files.size() << " charts); lists now: " << pages.size() << std::endl;
+        showPageSongs(l);
+    }
+    void showPageSongs (const SongSearch::PageListing & l)
+    {
+        matches = l.files;
+        matchList = SongSearch::webPage;
+        matchCard = {};
+        matchCard.key = keyEdit.getText().trim();
+        matchCard.tempo = tempoEdit.getText().trim();
+        matchCard.notes = notesEdit.getText().trim();
+        onlyFinding = false;
+        showingMatches = true;
+        setStatus(SongSearch::listName(SongSearch::webPage) + " - " + String(l.files.size()) + TRANS(" songs. Click one to call it for everyone:"));
+        recentList.updateContent();
+        recentList.repaint();
+    }
+    void removePage (int index)   // TW217: the x on a saved songlist
+    {
+        auto & pages = SongSearch::savedPages();
+        if (!isPositiveAndBelow(index, pages.size())) return;
+        const String name = pages.getReference(index).name;
+        const bool wasChosen = listChoice.getSelectedId() == firstPageId + index;
+        pages.remove(index);
+        if (SongSearch::chosenPage() > index || SongSearch::chosenPage() >= pages.size()) SongSearch::chosenPage() = jmax(0, SongSearch::chosenPage() - 1);
+        const int keep = wasChosen ? 0 : listChoice.getSelectedId() > firstPageId + index ? listChoice.getSelectedId() - 1 : listChoice.getSelectedId();
+        savePages();
+        fillListChoice();
+        std::cout << "SONGLIST removed \"" << name << "\"; lists now: " << pages.size() << std::endl;
+        if (wasChosen) {   // it was in use: back to Ultimate Guitar
+            listChoice.setSelectedId(SongSearch::ultimateGuitar + 1, sendNotification);
+            if (showingMatches && matchList == SongSearch::webPage) { showingMatches = false; recentList.updateContent(); recentList.repaint(); }
+        }
+        else if (keep != 0) listChoice.setSelectedId(keep, dontSendNotification);
+        if (keep >= firstPageId) SongSearch::chosenPage() = keep - firstPageId;
+        setStatus(TRANS("Removed the songlist \"") + name + "\".");
+    }
+    void twTestRemoveList (int index) { if (listChoice.onRemove) listChoice.onRemove(firstPageId + index); }   // test copies
+    void twTestListPopup (const String & pngPath)   // test copies: open the menu and take its picture
+    {
+        listChoice.showPopup();
+        Timer::callAfterDelay(800, [pngPath] {
+            auto & d = Desktop::getInstance();
+            for (int i = d.getNumComponents(); --i >= 0;)
+                if (auto * c = d.getComponent(i))
+                    if (c->getName().isEmpty() || c->getName() == "menu") {
+                        const File f(pngPath);
+                        FileOutputStream out(f);
+                        if (out.openedOk()) { PNGImageFormat().writeImageToStream(c->createComponentSnapshot(c->getLocalBounds(), true, 2.0f), out); std::cout << "SONGLIST menu picture " << pngPath << std::endl; }
+                        break;
+                    }
+            PopupMenu::dismissAllActiveMenus();
+        });
+    }
+    String twTestListMenu() const   // test copies: what "Get Charts From" offers
+    {
+        StringArray items;
+        for (int i = 0; i < listChoice.getNumItems(); ++i) items.add(listChoice.getItemText(i) + (listChoice.getItemId(i) == listChoice.getSelectedId() ? " [chosen]" : ""));
+        return items.joinIntoString(" / ");
+    }
+
     void twTestForgetSites() { forgetSitesButton.triggerClick(); }   // test copies (TW216)
     void visibilityChanged() override { if (isVisible()) updateForgetSites(); }   // TW216: the count is current when the window shows
     void updateForgetSites()
@@ -596,7 +853,7 @@ public:
     }
     void twTestLink (const String & url) { titleEdit.clear(); linkEdit.setText(url, false); callNow(); }   // test copies: call a pasted link for everyone
     void twTestPaste (const String & text) { titleEdit.setText(text, true); }   // test copies: as if pasted in the title box
-    void twTestBrowse (int list) { listChoice.setSelectedId(list + 1, sendNotification); browseButton.triggerClick(); }   // test copies
+    void twTestBrowse (int list) { listChoice.setSelectedId(idForList(list), sendNotification); browseButton.triggerClick(); }   // test copies
 
 private:
     void setupEditor (TextEditor & e, const String & hint)
@@ -714,16 +971,25 @@ private:
         if (&e == &titleEdit || &e == &linkEdit) {
             const String id = SongSearch::driveFolderId(linkEdit.getText());
             if (id.isNotEmpty()) openDriveFolder(linkEdit.getText());
+            else checkPastedPage();   // TW217: a web page with several chart PDFs: save it as a songlist?
         }
     }
     void textEditorEscapeKeyPressed (TextEditor &) override { close(); }
 
-    int selectedList() const { return jlimit(0, SongSearch::numLists - 1, listChoice.getSelectedId() - 1); }
+    int selectedList() const
+    {
+        if (listChoice.getSelectedId() >= firstPageId) return SongSearch::webPage;   // TW217
+        return jlimit(0, SongSearch::webPage - 1, listChoice.getSelectedId() - 1);
+    }
+    // TW217: the menu's item for a list (a saved web page: the chosen one)
+    int idForList (int list) const { return list == SongSearch::webPage ? firstPageId + SongSearch::chosenPage() : list + 1; }
+    static constexpr int firstPageId = 100;
     bool listAllowed (int list) const
     {
         if (list == SongSearch::loungeSongs) return siteAllowed("Sonobus Lounge Songs");
         if (list == SongSearch::keepers305) return siteAllowed("305Keepers");
         if (list == SongSearch::googleDrive) return SongSearch::driveFolder().id.isNotEmpty();   // TW182
+        if (list == SongSearch::webPage) return SongSearch::hasChosenPage();   // TW217
         return true;
     }
     void setStatus (const String & text)
@@ -987,11 +1253,11 @@ public:
     // test copies: look a title up in a list and call it as the Song window would
     void twTestSearch (int list, const String & title)
     {
-        listChoice.setSelectedId(list + 1, sendNotification);
+        listChoice.setSelectedId(idForList(list), sendNotification);
         titleEdit.setText(title, true);   // as if typed
         findButton.triggerClick();         // Play for everyone
     }
-    void twTestRandom (int list) { randomPick() = true; listChoice.setSelectedId(list + 1, sendNotification); findButton.triggerClick(); }
+    void twTestRandom (int list) { randomPick() = true; listChoice.setSelectedId(idForList(list), sendNotification); findButton.triggerClick(); }
     void twTestStop() { clearButton.triggerClick(); }
     // TW196: click a request in this window, then Play for everyone
     void twTestPickAndPlay (int row)
@@ -1038,7 +1304,7 @@ public:
     void twTestPickMatch (int row) { if (showingMatches && isPositiveAndBelow(row, matches.size())) pickMatch(matchList, matchCard, matches.getReference(row)); }
     void twTestFind (int list, const String & title)
     {
-        listChoice.setSelectedId(list + 1, sendNotification);
+        listChoice.setSelectedId(idForList(list), sendNotification);
         titleEdit.setText(title, true);
         previewButton.triggerClick();      // Just show me
     }
@@ -1111,7 +1377,7 @@ private:
     Label sitesLabel;      // TW216
     TextButton forgetSitesButton;
     Label listLabel;
-    ComboBox listChoice;
+    ListChoiceBox listChoice;   // TW217: saved songlists have an x to remove them
     bool searching = false;
     bool onlyFinding = false;               // the Find button's lookup: show the chart to you, don't call it
     String prefillTitle, prefillLink;       // the song showing when the window opened

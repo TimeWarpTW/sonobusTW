@@ -811,6 +811,7 @@ public:
                             mainWindow->pluginHolder->saveAudioDeviceState();
                             appProperties.saveIfNeeded();
                         };
+                        SongSearch::saveSettingsNow() = [this]() { if (mainWindow && mainWindow->pluginHolder) mainWindow->pluginHolder->savePluginState(); };   // TW217
 
                         // apply command line connection stuff
 
@@ -1072,6 +1073,9 @@ public:
                                             });
                                     }
                                     else if (*panel && title == "forgetsites") (*panel)->twTestForgetSites();   // TW216
+                                    else if (*panel && title.startsWith("removelist:")) (*panel)->twTestRemoveList(title.substring(11).getIntValue());   // TW217
+                                    else if (*panel && title == "listpopup") { const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {}); if (dir.isNotEmpty()) (*panel)->twTestListPopup(File(dir).getChildFile("listmenu-" + String(Time::getMillisecondCounter() / 1000) + ".png").getFullPathName()); }
+                                    else if (*panel && title == "listmenu") std::cout << "SONGLIST menu: " << (*panel)->twTestListMenu() << std::endl;   // TW217
                                     else if (*panel && title.startsWith("link:")) (*panel)->twTestLink(title.substring(5));   // TW184
                                     else if (*panel && title.startsWith("paste:")) (*panel)->twTestPaste(title.substring(6));   // TW182: e.g. a Google Drive folder link
                                     else if (*panel && title.startsWith("find:")) (*panel)->twTestFind(list, title.substring(5));
