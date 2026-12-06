@@ -281,11 +281,11 @@ namespace TwTheme
             const int count = jlimit(180, 1000, (int) (w * h / 1400.0f));
             for (int i = 0; i < count; ++i) {
                 const float x = r.getX() + rnd.nextFloat() * w, y = r.getY() + rnd.nextFloat() * h;
-                const float near = rnd.nextFloat();
-                const float sz = 0.6f + near * near * 1.6f;              // most tiny, a few bigger
-                const float a = 0.12f + near * 0.5f;                     // nearer ones brighter
+                const float depth = rnd.nextFloat();
+                const float sz = 0.6f + depth * depth * 1.6f;              // most tiny, a few bigger
+                const float a = 0.12f + depth * 0.5f;                     // nearer ones brighter
                 const Colour tint = rnd.nextFloat() < 0.15f ? Colour(0xffffd8d0) : (rnd.nextFloat() < 0.15f ? Colour(0xffd8e4ff) : Colours::white);
-                if (near > 0.93f) {   // a soft glow round the brightest
+                if (depth > 0.93f) {   // a soft glow round the brightest
                     g.setGradientFill(ColourGradient(tint.withAlpha(0.18f), x, y, tint.withAlpha(0.0f), x + sz * 4.0f, y, true));
                     g.fillEllipse(x - sz * 4.0f, y - sz * 4.0f, sz * 8.0f, sz * 8.0f);
                 }

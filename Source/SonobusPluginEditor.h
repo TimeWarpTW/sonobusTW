@@ -365,7 +365,7 @@ private:
     std::unique_ptr<SonoDrawableButton> mRequestsButton;        // TW198: right of the chat button
     std::unique_ptr<RequestSplitBar> mRequestSplitBar;          // TW198: the divider between requests and chat
     std::unique_ptr<ResizableEdgeComponent> mRequestsEdgeResizer;
-    Rectangle<int> mTwColumnArea;                               // TW198: where requests + chat sit
+    juce::Rectangle<int> mTwColumnArea;                               // TW198: where requests + chat sit
     bool mTwColumnWasVisible = false;
     int mSongShownChange = -1;
     int mSongWheelShown = -1;   // TW171: the last shared Song Wheel shown

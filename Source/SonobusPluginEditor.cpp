@@ -1375,9 +1375,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
             Graphics g(img);
             g.setColour(Colour(0xffe8a33d));
             g.setFont(Font(80.0f, Font::bold));
-            g.drawText(String(CharPointer_UTF8("\xe2\x99\xab")), Rectangle<int>(0, 6, 70, 94), Justification::centred);
+            g.drawText(String(CharPointer_UTF8("\xe2\x99\xab")), juce::Rectangle<int>(0, 6, 70, 94), Justification::centred);
             g.setFont(Font(52.0f, Font::bold));
-            g.drawText("+", Rectangle<int>(56, -4, 42, 56), Justification::centred);
+            g.drawText("+", juce::Rectangle<int>(56, -4, 42, 56), Justification::centred);
         }
         DrawableImage d;
         d.setImage(img);
