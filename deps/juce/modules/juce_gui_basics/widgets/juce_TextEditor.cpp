@@ -207,6 +207,13 @@ public:
         }
     }
 
+    // SonobusTW (TW209): measure the words again (the text font may have changed with the theme)
+    void remeasure()
+    {
+        for (auto& atom : atoms)
+            atom.width = font.getStringWidthFloat (atom.getText (passwordChar));
+    }
+
     //==============================================================================
     Font font;
     Colour colour;
@@ -1120,6 +1127,12 @@ void TextEditor::lookAndFeelChanged()
 {
     caret.reset();
     recreateCaret();
+
+    for (auto* uts : sections)   // SonobusTW (TW209)
+        uts->remeasure();
+
+    checkLayout();
+    repaint();
 }
 
 void TextEditor::parentHierarchyChanged()

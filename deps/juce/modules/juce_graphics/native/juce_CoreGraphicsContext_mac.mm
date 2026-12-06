@@ -616,7 +616,9 @@ void CoreGraphicsContext::fillRectList (const RectangleList<float>& list)
 
 void CoreGraphicsContext::setFont (const Font& newFont)
 {
-    if (state->font != newFont)
+    // SonobusTW (TW209): two fonts can look the same (same name and size) but now draw with a different
+    // typeface (after a theme changed the text font), so compare the typeface too
+    if (state->font != newFont || state->font.getTypefacePtr() != newFont.getTypefacePtr())
     {
         state->fontRef = nullptr;
         state->font = newFont;

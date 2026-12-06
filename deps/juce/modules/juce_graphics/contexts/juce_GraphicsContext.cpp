@@ -48,6 +48,8 @@ static auto operator< (const Justification& a, const Justification& b)
     return a.getFlags() < b.getFlags();
 }
 
+int juce_twTypefaceGeneration();   // SonobusTW (TW209): in juce_Font.cpp
+
 //==============================================================================
 namespace
 {
@@ -79,6 +81,14 @@ namespace
             {
                 configureArrangement (args).draw (g);
                 return;
+            }
+
+            // SonobusTW (TW209): the text font changed (typeface cache cleared): old layouts have the old letters
+            if (const auto gen = juce_twTypefaceGeneration(); gen != generation)
+            {
+                cache.clear();
+                cacheOrder.clear();
+                generation = gen;
             }
 
             const auto cached = [&]
@@ -122,6 +132,7 @@ namespace
         std::map<ArrangementArgs, CachedGlyphArrangement> cache;
         std::list<typename CachedGlyphArrangement::CachePtr> cacheOrder;
         CriticalSection lock;
+        int generation = 0;
     };
 
     template <typename ArrangementArgs>

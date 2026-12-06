@@ -417,11 +417,24 @@ namespace TwTheme
     // the title colour (Classic: SonobusTW green)
     inline Colour title() { return Colour(current().title); }
     // TW205: the Rush theme's own fonts (2112 cover lettering): Zilla Slab for text, Ultra for the title.
-    // The text font is chosen once, when SonobusTW starts (by the theme it starts in): changing the main font while
-    // it runs mixes up letters on a Mac. The title follows the theme straight away.
+    // TW209: the text font follows the theme straight away too (JUCE's fonts now look their typeface up again
+    // after the cache is cleared, so letters don't get mixed up on a Mac).
     inline int & rushFontsState() { static int s = -1; return s; }   // -1 = not decided yet
     inline bool rushFonts() { return rushFontsState() == 1; }
     inline bool rushTitle() { return String(current().id) == "rush"; }
+    // call after the theme is set: switches the text font to Zilla Slab (Rush) or back. True if it changed.
+    inline bool syncRushFonts()
+    {
+        const int want = rushTitle() ? 1 : 0;
+        if (rushFontsState() == want) return false;
+        static const String normalFallback = Font::getFallbackFontName();   // kept from before Rush ever ran
+        const bool first = rushFontsState() < 0;
+        rushFontsState() = want;
+        if (!want) Font::setFallbackFontName (normalFallback);
+        if (want || !first) Typeface::clearTypefaceCache();
+        std::cout << "THEME text font now: " << (want ? "Zilla Slab (Rush)" : "normal") << std::endl;
+        return !first;
+    }
 
     // fills the window background
     inline void fillBackground (Graphics & g, juce::Rectangle<int> area, Colour classicColour)

@@ -45,6 +45,11 @@ GetTypefaceForFont juce_getTypefaceForFont = nullptr;
 float Font::getDefaultMinimumHorizontalScaleFactor() noexcept                { return FontValues::minimumHorizontalScale; }
 void Font::setDefaultMinimumHorizontalScaleFactor (float newValue) noexcept  { FontValues::minimumHorizontalScale = newValue; }
 
+// SonobusTW (TW209): goes up each time the typeface cache is cleared, so fonts made earlier
+// look up their typeface again (lets a theme change the text font without a restart)
+static std::atomic<int> twTypefaceGeneration { 0 };
+int juce_twTypefaceGeneration() { return twTypefaceGeneration.load(); }
+
 //==============================================================================
 class TypefaceCache final : private DeletedAtShutdown
 {
@@ -75,6 +80,7 @@ public:
 
         setSize (faces.size());
         defaultFace = nullptr;
+        ++twTypefaceGeneration;
     }
 
     Typeface::Ptr findTypefaceFor (const Font& font)
@@ -200,7 +206,10 @@ public:
           underline ((styleFlags & underlined) != 0)
     {
         if (styleFlags == plain)
+        {
             typeface = TypefaceCache::getInstance()->getDefaultFace();
+            gen = twTypefaceGeneration;
+        }
     }
 
     SharedFontInternal (const String& name, int styleFlags, float fontHeight) noexcept
@@ -210,7 +219,10 @@ public:
           underline ((styleFlags & underlined) != 0)
     {
         if (styleFlags == plain && typefaceName.isEmpty())
+        {
             typeface = TypefaceCache::getInstance()->getDefaultFace();
+            gen = twTypefaceGeneration;
+        }
     }
 
     SharedFontInternal (const String& name, const String& style, float fontHeight) noexcept
@@ -238,7 +250,8 @@ public:
           horizontalScale (other.horizontalScale),
           kerning (other.kerning),
           ascent (other.ascent),
-          underline (other.underline)
+          underline (other.underline),
+          gen (other.gen)
     {
     }
 
@@ -268,10 +281,12 @@ public:
     Typeface::Ptr getTypefacePtr (const Font& f)
     {
         const ScopedLock lock (mutex);
+        dropIfStale();
 
         if (typeface == nullptr)
         {
             typeface = TypefaceCache::getInstance()->findTypefaceFor (f);
+            gen = twTypefaceGeneration;
             jassert (typeface != nullptr);
         }
 
@@ -289,6 +304,7 @@ public:
     float getAscent (const Font& f)
     {
         const ScopedLock lock (mutex);
+        dropIfStale();
 
         if (approximatelyEqual (ascent, 0.0f))
             ascent = getTypefacePtr (f)->getAscent();
@@ -319,6 +335,7 @@ public:
     {
         jassert (getReferenceCount() == 1);
         typeface = std::move (x);
+        gen = -1;   // chosen on purpose: never looked up again
     }
 
     void setTypefaceName (String x)
@@ -368,6 +385,17 @@ private:
     String typefaceName, typefaceStyle;
     float height = 0.0f, horizontalScale = 1.0f, kerning = 0.0f, ascent = 0.0f;
     bool underline = false;
+    int gen = -1;   // SonobusTW: the cache generation the typeface was looked up in (-1 = given, keep it)
+
+    void dropIfStale()   // the cache was cleared since: look the typeface up again
+    {
+        if (typeface != nullptr && gen >= 0 && gen != twTypefaceGeneration.load())
+        {
+            typeface = nullptr;
+            ascent = 0.0f;
+            gen = -1;
+        }
+    }
 
     CriticalSection mutex;
 };

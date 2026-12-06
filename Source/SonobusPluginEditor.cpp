@@ -721,11 +721,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     LookAndFeel::setDefaultLookAndFeel(&sonoLookAndFeel);
     // SonobusTW: your theme (Options > Theme)
     TwTheme::setCurrent(processor.getThemeId());
-    if (TwTheme::rushFontsState() < 0) {   // TW205: Rush's text font, for this whole session
-        TwTheme::rushFontsState() = TwTheme::rushTitle() ? 1 : 0;
-        if (TwTheme::rushFonts()) Typeface::clearTypefaceCache();
-        std::cout << "THEME text font this session: " << (TwTheme::rushFonts() ? "Zilla Slab (Rush)" : "normal") << std::endl;
-    }
+    TwTheme::syncRushFonts();   // TW205/TW209: Rush's text font
     TwTheme::hueShift() = processor.getThemeHue() / 360.0f;
     TwTheme::setUserPicture(processor.getBgPicture(), processor.getBgPictureOpacity(), processor.getBgPictureSize(), processor.getBgPictureBlur());
     SonoLookAndFeel::applyThemeToAll();
@@ -6024,6 +6020,7 @@ void SonobusAudioProcessorEditor::twSetTitleFont()
 void SonobusAudioProcessorEditor::applyTheme()
 {
     TwTheme::setCurrent(processor.getThemeId());
+    const bool fontChanged = TwTheme::syncRushFonts();   // TW209: Rush's text font comes and goes straight away
     TwTheme::hueShift() = processor.getThemeHue() / 360.0f;
     TwTheme::setUserPicture(processor.getBgPicture(), processor.getBgPictureOpacity(), processor.getBgPictureSize(), processor.getBgPictureBlur());
     SonoLookAndFeel::applyThemeToAll();
@@ -6035,6 +6032,7 @@ void SonobusAudioProcessorEditor::applyTheme()
     for (int i = 0; i < desk.getNumComponents(); ++i)
         if (auto * c = desk.getComponent(i)) { TwTheme::applyBgTree(c); c->sendLookAndFeelChange(); c->repaint(); }
     sendLookAndFeelChange();
+    if (fontChanged) { updateLayout(); resized(); }   // text widths changed with the font
     repaint();
 }
 
