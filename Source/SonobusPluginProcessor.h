@@ -604,6 +604,9 @@ public:
     bool getSongAutoCharts() const { return (bool) mState.state.getProperty("twAutoCharts", false); }
     // TW174: charts show in a SonobusTW Chart window (true) or your web browser (false)
     void setChartsInApp (bool yes) { mState.state.setProperty("twChartsInApp", yes, nullptr); }
+    // TW200: multi-page Lounge charts: one page under another (open the PDF itself) or the Lounge viewer's pages side by side
+    void setChartScrollPages (bool yes) { mState.state.setProperty("twChartScroll", yes, nullptr); }
+    bool getChartScrollPages() const { return (bool) mState.state.getProperty("twChartScroll", true); }
     bool getChartsInApp() const { return (bool) mState.state.getProperty("twChartsInApp", true); }   // TW179: the Chart window unless you chose your browser
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)
     // what any SonoBus shares about its own audio: input / output block (ms); false = nothing shared yet

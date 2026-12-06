@@ -943,6 +943,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     };
     // TW174: charts in your web browser or the SonobusTW Chart window; the card's button follows the window
     ChartView::inApp() = processor.getChartsInApp();
+    ChartView::scrollPages() = processor.getChartScrollPages();   // TW200
     ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };
     // TW179: lots of chart tabs piling up in the web browser: offer the Chart window (once a session)
     ChartView::onManyTabs() = [this]() {

@@ -21,6 +21,25 @@ namespace ChartView
 
     // true = charts show in the SonobusTW Chart window (a setting, kept in step by the editor)
     inline bool & inApp() { static bool b = false; return b; }
+    // TW200: multi-page charts one page under another (scroll down), instead of the Lounge viewer's pages side by side
+    inline bool & scrollPages() { static bool b = true; return b; }
+    // a Sonobus Lounge chart (pdfview.html?file=/.../Songs/x.pdf) as the PDF itself, when scrollPages() is on: the
+    // web view (and your browser) then shows its pages one under another. Anything else comes back unchanged.
+    inline String pagesUrl (const String & url)
+    {
+        if (!scrollPages() || !url.containsIgnoreCase("pdfview.html")) return url;
+        const URL u(url);
+        const auto names = u.getParameterNames();
+        const auto values = u.getParameterValues();
+        String file;
+        for (int i = 0; i < names.size(); ++i)
+            if (names[i] == "file") file = values[i];
+        if (!file.startsWithChar('/') || !file.endsWithIgnoreCase(".pdf") || u.getDomain().isEmpty()) return url;
+        StringArray parts;
+        parts.addTokens(file.substring(1), "/", "");
+        for (auto & p : parts) p = URL::addEscapeChars(URL::removeEscapeChars(p), false);   // (the name comes already %-coded)
+        return url.upToFirstOccurrenceOf("://", true, false) + u.getDomain() + "/" + parts.joinIntoString("/");
+    }
 
     // the last chart shown in the Chart window: where it is now (after any clicks) and its song
     struct Last { String url, title; };
@@ -141,7 +160,7 @@ namespace ChartView
             if (n > 20) return;
             runJavascript("(function(){ var m = document.getElementById('message'); var c = document.querySelectorAll('canvas');"
                           " var s = 'message=' + (m ? JSON.stringify(m.textContent) + (m.hidden ? '(hidden)' : '') : 'none') + ' canvases=' + c.length"
-                          " + ' size=' + innerWidth + 'x' + innerHeight + ' hidden=' + document.hidden + ' safari=' + /Version\\/[0-9.]+ Safari/.test(navigator.userAgent) + ' text=' + JSON.stringify((document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 90)) + ' files=' + performance.getEntriesByType('resource')"
+                          " + ' type=' + document.contentType + ' size=' + innerWidth + 'x' + innerHeight + ' hidden=' + document.hidden + ' safari=' + /Version\\/[0-9.]+ Safari/.test(navigator.userAgent) + ' text=' + JSON.stringify((document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 90)) + ' files=' + performance.getEntriesByType('resource')"
                           ".map(function(e){ return e.name.split('/').pop().split('?')[0].slice(0,24) + ':' + Math.round(e.duration); }).join(',');"
                           " var f = document.createElement('iframe'); f.style.display = 'none'; f.src = 'sonobustw://chartstate?s=' + encodeURIComponent(s);"
                           " document.body.appendChild(f); setTimeout(function(){ f.remove(); }, 500); })();");
@@ -235,9 +254,10 @@ namespace ChartView
     }
 
     // shows a chart in the Chart window (opening it), whatever the setting
-    inline void showInWindow (const String & url, const String & songTitle)
+    inline void showInWindow (String url, const String & songTitle)
     {
         if (url.isEmpty()) return;
+        url = pagesUrl(url);   // TW200
         std::cout << "CHART window shows \"" << songTitle << "\": " << url << std::endl;
         last().url = url;
         last().title = songTitle;
@@ -261,7 +281,7 @@ namespace ChartView
     inline void open (const String & url, const String & songTitle)
     {
         if (inApp()) { showInWindow(url, songTitle); return; }
-        openInBrowser(url);
+        openInBrowser(pagesUrl(url));   // TW200
         if (++browserCharts() == manyTabs) {
             std::cout << "CHART " << manyTabs << " charts opened in the web browser this session: reminder" << std::endl;
             MessageManager::callAsync([] { if (auto & f = onManyTabs()) f(); });
