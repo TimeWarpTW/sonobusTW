@@ -343,7 +343,7 @@ public:
         pagesLabel.setText(TRANS("Chart pages:"), dontSendNotification);
         pagesLabel.setFont(Font(13.0f));
         addAndMakeVisible(pagesLabel);
-        pagesChoice.addItem(TRANS("One under another (scroll down)"), 1);
+        pagesChoice.addItem(TRANS("Vertical: one under another (scroll down)"), 1);
         pagesChoice.addItem(TRANS("Side by side (Lounge viewer)"), 2);
         pagesChoice.setSelectedId(proc.getChartScrollPages() ? 1 : 2, dontSendNotification);
         pagesChoice.setTooltip(TRANS("Charts with several pages (Sonobus Lounge Songs): show the pages one under another at a readable size and scroll down, or side by side in the Lounge's own viewer."));
@@ -483,7 +483,7 @@ public:
             r.removeFromBottom(2);
             auto prow = r.removeFromBottom(28);   // TW200
             pagesLabel.setBounds(prow.removeFromLeft(108));
-            pagesChoice.setBounds(prow.removeFromLeft(220).reduced(0, 2));
+            pagesChoice.setBounds(prow.removeFromLeft(300).reduced(0, 2));
         }
         autoToggle.setBounds(bottom.removeFromLeft(210));
         clearButton.setBounds(bottom.removeFromRight(130).reduced(0, 2));

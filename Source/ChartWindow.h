@@ -24,22 +24,95 @@ namespace ChartView
     // TW200: multi-page charts one page under another (scroll down), instead of the Lounge viewer's pages side by side
     inline bool & scrollPages() { static bool b = true; return b; }
     inline bool & shownScroll() { static bool b = true; return b; }   // TW201: the Chart pages setting when the window's chart was loaded
-    // a Sonobus Lounge chart (pdfview.html?file=/.../Songs/x.pdf) as the PDF itself, when scrollPages() is on: the
-    // web view (and your browser) then shows its pages one under another. Anything else comes back unchanged.
-    inline String pagesUrl (const String & url)
+    // a Sonobus Lounge chart (pdfview.html?file=/.../Songs/x.pdf): the address of the PDF itself (empty if it isn't one)
+    inline String loungePdfUrl (const String & url)
     {
-        if (!scrollPages() || !url.containsIgnoreCase("pdfview.html")) return url;
+        if (!url.containsIgnoreCase("pdfview.html")) return {};
         const URL u(url);
         const auto names = u.getParameterNames();
         const auto values = u.getParameterValues();
         String file;
         for (int i = 0; i < names.size(); ++i)
             if (names[i] == "file") file = values[i];
-        if (!file.startsWithChar('/') || !file.endsWithIgnoreCase(".pdf") || u.getDomain().isEmpty()) return url;
+        if (!file.startsWithChar('/') || !file.endsWithIgnoreCase(".pdf") || u.getDomain().isEmpty()) return {};
         StringArray parts;
         parts.addTokens(file.substring(1), "/", "");
         for (auto & p : parts) p = URL::addEscapeChars(URL::removeEscapeChars(p), false);   // (the name comes already %-coded)
         return url.upToFirstOccurrenceOf("://", true, false) + u.getDomain() + "/" + parts.joinIntoString("/");
+    }
+    // TW200/TW202: for your web browser (and the Chart window on Windows): with Vertical on, a Lounge chart opens as the
+    // PDF itself, asking for whole pages ("#view=Fit": Chrome, Edge and Firefox follow it; Safari doesn't). Anything else unchanged.
+    inline String pagesUrl (const String & url)
+    {
+        if (!scrollPages()) return url;
+        const String pdf = loungePdfUrl(url);
+        return pdf.isEmpty() ? url : pdf + "#view=Fit&zoom=page-fit";
+    }
+    // TW202: true when the Chart window (Mac) draws a Lounge chart's pages itself, one under another, each a whole page
+    inline bool drawsVertical (const String & url)
+    {
+       #if JUCE_MAC
+        return scrollPages() && loungePdfUrl(url).isNotEmpty();
+       #else
+        ignoreUnused(url);
+        return false;
+       #endif
+    }
+    // TW202: runs in the Lounge viewer's page (same website as the PDF): draws every page one under another, each
+    // sized so the whole page fits the window; scroll down for the next. Page-turner keys (arrows, Page Up/Down,
+    // space) scroll one page. If anything goes wrong it falls back to the PDF itself.
+    inline String verticalJs()
+    {
+        return R"JS((async function () {
+  if (window.__twVertical) return;
+  window.__twVertical = true;
+  const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/';
+  const file = new URLSearchParams(location.search).get('file');
+  const src = new URL(file, location.href).href;
+  try {
+    document.head.insertAdjacentHTML('beforeend', '<style>html,body{margin:0!important;padding:0!important;height:auto!important;min-height:100%;display:block!important;overflow:auto!important;background:#17093a!important}' +
+      '#twv{display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0 12px}#twv canvas{background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.6)}' +
+      '#twvmsg{color:#fff;font:14px system-ui,sans-serif;padding:20px;text-align:center}</style>');
+    document.body.innerHTML = '<div id="twv"><div id="twvmsg">Loading song...</div></div>';
+    const box = document.getElementById('twv');
+    addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const step = ['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key) ? -1 : 0;
+      if (!step) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      scrollBy({ top: step * (innerHeight - 30), behavior: 'smooth' });
+    }, true);
+    const lib = await import(LIB + 'pdf.min.mjs');
+    lib.GlobalWorkerOptions.workerSrc = LIB + 'pdf.worker.min.mjs';
+    const pdf = await lib.getDocument(src).promise;
+    let round = 0;
+    async function draw() {
+      const mine = ++round;
+      const sharp = Math.min(devicePixelRatio || 1, 3);
+      const canvases = [];
+      for (let n = 1; n <= pdf.numPages; n++) {
+        const page = await pdf.getPage(n);
+        const one = page.getViewport({ scale: 1 });
+        const s = Math.max(0.1, Math.min((innerHeight - 20) / one.height, (innerWidth - 24) / one.width));
+        const vp = page.getViewport({ scale: s * sharp });
+        const c = document.createElement('canvas');
+        c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        c.style.width = Math.floor(one.width * s) + 'px'; c.style.height = Math.floor(one.height * s) + 'px';
+        c.setAttribute('aria-label', 'Page ' + n);
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        if (mine !== round) return;
+        canvases.push(c);
+        if (n === 1) { box.replaceChildren(c); scrollTo(0, 0); } else box.appendChild(c);
+      }
+      document.title = 'twvertical ' + pdf.numPages;
+    }
+    await draw();
+    let wait;
+    addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(draw, 200); });
+  } catch (err) {
+    location.replace(src);
+  }
+})();)JS";
     }
 
     // the last chart shown in the Chart window: where it is now (after any clicks) and its song
@@ -95,12 +168,19 @@ namespace ChartView
         void show (const String & url, double shownAt)
         {
             startedAt = shownAt;
+            vertical = drawsVertical(url);   // TW202
             show(url);
         }
         void pageFinishedLoading (const String & url) override
         {
             if (url.startsWithIgnoreCase("http")) {
                 last().url = url;   // "Open in web browser" opens what you're looking at
+                // TW202: Vertical: draw this Lounge chart's pages one under another, whole pages (Mac)
+                if (vertical && url.containsIgnoreCase("pdfview.html")) {
+                    const bool ok = runJavascript(verticalJs());
+                    std::cout << "CHART vertical pages " << (ok ? "drawn by SonobusTW" : "could NOT be drawn") << std::endl;
+                    last().url = pagesUrl(url);   // (your browser: the PDF itself)
+                }
                 std::cout << "CHART window loaded after " << String((Time::getMillisecondCounterHiRes() - startedAt) / 1000.0, 1) << " s: " << url << std::endl;
                 if (noBrowser() && SystemStats::getEnvironmentVariable("TW_NOPROBE", {}).isEmpty()) probe(0);   // test copies: how the chart page is doing
             }
@@ -155,6 +235,7 @@ namespace ChartView
             return false;
         }
         double startedAt = 0.0;
+        bool vertical = false;   // TW202: draw a Lounge chart's pages one under another once it has loaded
     private:
         void probe (int n)
         {
@@ -270,7 +351,7 @@ namespace ChartView
     inline void showInWindow (String url, const String & songTitle)
     {
         if (url.isEmpty()) return;
-        url = pagesUrl(url);   // TW200
+        if (!drawsVertical(url)) url = pagesUrl(url);   // TW200 (TW202: on a Mac the window draws Vertical itself)
         shownScroll() = scrollPages();
         std::cout << "CHART window shows \"" << songTitle << "\": " << url << std::endl;
         last().url = url;
