@@ -265,14 +265,16 @@ namespace ChartView
             const String text = TRANS("This page starts with http:// (not https://), so its connection isn't secure: other people on the network could see it or change what it shows. Don't type passwords or personal details on it.")
                               + "\n\n" + url.substring(0, 200) + "\n\n"
                               + TRANS("Open it anyway? (SonobusTW won't ask again for this website until you quit.)");
-            AlertWindow::showAsync(MessageBoxOptions()
+            // (NativeMessageBox: the result is simply the button's number - 0 = Open anyway. TW214's
+            // AlertWindow::showAsync used the Mac's own box, which counts differently, so Open anyway acted as Cancel)
+            NativeMessageBox::showAsync(MessageBoxOptions()
                                        .withIconType(MessageBoxIconType::WarningIcon)
                                        .withTitle(TRANS("Not a secure page"))
                                        .withMessage(text)
                                        .withButton(TRANS("Open anyway"))
                                        .withButton(TRANS("Cancel"))
                                        .withAssociatedComponent(this),
-                                   [answer] (int result) { answer(result == 1); });
+                                   [answer] (int result) { answer(result == 0); });
         }
     private:
         void probe (int n)
