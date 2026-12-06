@@ -170,9 +170,16 @@ public:
         const String t = input.getText().trim();
         if (t.isEmpty()) return;
         String error;
-        if (proc.addSongRequest(t, error)) { input.clear(); list.refresh(); }
-        else who.setText(error, dontSendNotification);
+        if (proc.addSongRequest(t, error)) { input.clear(); list.refresh(); errorUntil = 0; updateWho(); }
+        else {
+            // TW199: the warning stays (in red) for 6 seconds, so you see why it didn't go
+            std::cout << "REQUEST not sent: " << error << std::endl;
+            errorUntil = Time::getMillisecondCounter() + 6000;
+            who.setColour(Label::textColourId, Colour(0xffff5a5a));
+            who.setText(error, dontSendNotification);
+        }
     }
+    String getNote() const { return who.getText(); }   // test copies
     void twTestRequest (const String & t) { input.setText(t, false); send(); }   // test copies
 
     void resized() override
@@ -197,6 +204,11 @@ private:
     void timerCallback() override { updateWho(); }
     void updateWho()
     {
+        if (errorUntil != 0) {
+            if (Time::getMillisecondCounter() < errorUntil) return;   // the warning is still showing
+            errorUntil = 0;
+            who.setColour(Label::textColourId, Colours::lightgrey);
+        }
         const String l = proc.getRequestLeader();
         const String t = proc.amRequestLeader() ? TRANS("You pick: click a song")
                        : l.isNotEmpty() ? l + TRANS(" picks")
@@ -209,6 +221,7 @@ private:
     Label title, who;
     SongRequestList list;
     TextEditor input;
+    uint32 errorUntil = 0;
 };
 
 

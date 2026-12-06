@@ -1003,13 +1003,20 @@ public:
                                     if (title == "wait") return;   // (just a pause)
                                     // TW195: the Requests box above the chat
                                     if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) {
-                                        if (title.startsWith("boxreq:")) { ed->twTestBoxRequest(title.substring(7)); return; }
+                                        if (title.startsWith("boxreq:")) {
+                                            ed->twTestBoxRequest(title.substring(7));
+                                            Component::SafePointer<SonobusAudioProcessorEditor> sp(ed);   // TW199: is the warning still showing?
+                                            for (int ms : { 3000, 8000 })
+                                                Timer::callAfterDelay(ms, [sp, ms] { if (sp) std::cout << "REQUESTS note after " << ms / 1000 << " s: \"" << sp->twTestRequestNote() << "\"" << std::endl; });
+                                            return;
+                                        }
                                         if (title.startsWith("boxpick:")) { ed->twTestBoxPick(title.substring(8).getIntValue()); return; }
                                         // TW198: Song requests is its own panel, with its own button
                                         if (title == "reqlit") { std::cout << "REQUESTS button lit: " << (ed->twTestRequestsButtonLit() ? "yes" : "no") << std::endl; return; }
                                         if (title == "openreq" || title == "closereq") { ed->twTestShowRequests(title == "openreq"); std::cout << "REQUESTS panel " << (title == "openreq" ? "opened" : "closed") << std::endl; return; }
                                         if (title == "opensb" || title == "closesb") { ed->twTestShowSoundboard(title == "opensb"); std::cout << "SOUNDBOARD " << (title == "opensb" ? "opened" : "closed") << std::endl; return; }
                                         if (title.startsWith("split:")) { ed->twTestSetSplit(title.substring(6).getFloatValue()); std::cout << "REQUESTS split set to " << title.substring(6) << std::endl; return; }
+                                        if (title == "reqnote") { std::cout << "REQUESTS note: \"" << ed->twTestRequestNote() << "\"" << std::endl; return; }
                                         if (title == "layout") { std::cout << "LAYOUT " << ed->twTestLayout() << std::endl; return; }
                                         if (title == "chatlit") { std::cout << "CHAT button lit: " << (ed->twTestChatButtonLit() ? "yes" : "no") << std::endl; return; }
                                         if (title == "openchat" || title == "closechat") { ed->twTestShowChat(title == "openchat"); std::cout << "CHAT panel " << (title == "openchat" ? "opened" : "closed") << std::endl; return; }

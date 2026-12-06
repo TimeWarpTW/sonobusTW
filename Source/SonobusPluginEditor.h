@@ -200,6 +200,7 @@ public:
     void twTestShowRequests (bool show) { showRequestsPanel(show); resized(); }
     bool twTestRequestsButtonLit() const;
     String twTestLayout() const;
+    String twTestRequestNote() const;
     void twTestSetSplit (float f) { processor.setRequestsSplit(f); resized(); }
     void twTestShowSoundboard (bool show) { showSoundboardPanel(show); resized(); }
     // test copies (TW154): press Charts / is the Call a song box open / the song card

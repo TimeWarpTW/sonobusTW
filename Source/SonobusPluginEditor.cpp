@@ -3727,6 +3727,7 @@ void SonobusAudioProcessorEditor::showSongPanelWithRequest (const SonobusAudioPr
 void SonobusAudioProcessorEditor::twTestBoxRequest (const String & t) { if (mSongRequestBox) mSongRequestBox->twTestRequest(t); }
 void SonobusAudioProcessorEditor::twTestBoxPick (int row) { if (mSongRequestBox) { mSongRequestBox->getList().refresh(); mSongRequestBox->getList().pickRow(row); } }
 bool SonobusAudioProcessorEditor::twTestChatButtonLit() const { return mChatButton && mChatButton->getToggleState(); }
+String SonobusAudioProcessorEditor::twTestRequestNote() const { return mSongRequestBox ? mSongRequestBox->getNote() : String(); }
 String SonobusAudioProcessorEditor::twTestLayout() const
 {
     auto desc = [] (const Component * c) { return c->isVisible() ? c->getBounds().toString() : String("hidden"); };
