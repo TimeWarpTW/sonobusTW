@@ -687,12 +687,13 @@ public:
         SongSearch::chosenPage() = jlimit(0, jmax(0, pages.size() - 1), proc.getSongWebListChosen());
         std::cout << "SONGLIST saved web pages: " << pages.size() << std::endl;
     }
-    void savePages()
+    void savePages() { storePages(proc); }
+    static void storePages (SonobusAudioProcessor & p)
     {
         StringArray lines;
-        for (auto & p : SongSearch::savedPages()) lines.add(p.name.replaceCharacter('|', '/') + "|" + p.url);
-        proc.setSongWebLists(lines.joinIntoString("\n"));
-        proc.setSongWebListChosen(SongSearch::chosenPage());
+        for (auto & pg : SongSearch::savedPages()) lines.add(pg.name.replaceCharacter('|', '/') + "|" + pg.url);
+        p.setSongWebLists(lines.joinIntoString("\n"));
+        p.setSongWebListChosen(SongSearch::chosenPage());
         if (auto & f = SongSearch::saveSettingsNow()) f();   // kept even if SonobusTW doesn't quit normally
     }
     void fillListChoice()
@@ -747,24 +748,64 @@ public:
             return;
         }
         if (!l.ok || l.files.size() < 2) return;   // not a page of charts: nothing to ask
-        askSavePage(url, l);
+        askSavePage(proc, this, url, l);
     }
-    void askSavePage (const String & url, const SongSearch::PageListing & l)
+    // TW219: a page link was called (maybe before the question came up): ask now - this window
+    // may be gone by the time the page is read, so the question doesn't need it
+    static void checkCalledPage (SonobusAudioProcessor & p, SafePointer<SongPanel> panel, const String & rawLink)
+    {
+        const String link = SonobusAudioProcessor::SongCard::cleanLink(rawLink.trim());
+        if (!link.startsWithIgnoreCase("http") || link.containsChar(' ')) return;
+        if (link.upToFirstOccurrenceOf("?", false, false).endsWithIgnoreCase(".pdf")) return;   // a chart itself
+        if (SongSearch::driveFolderId(link).isNotEmpty()) return;
+        if (pagesAsked().contains(link)) return;
+        for (auto & pg : SongSearch::savedPages()) if (pg.url == link) return;
+        pagesAsked().add(link);
+        std::cout << "SONGLIST reading called web page " << link << std::endl;
+        SonobusAudioProcessor * pp = &p;
+        Thread::launch([pp, panel, link] {
+            const auto l = SongSearch::pageListing(link);
+            MessageManager::callAsync([pp, panel, link, l] {
+                std::cout << "SONGLIST web page \"" << l.name << "\": " << (l.ok ? String(l.files.size()) + " chart PDFs" : String("couldn't read it")) << std::endl;
+                if (l.ok && l.files.size() >= 2) askSavePage(*pp, panel, link, l);
+            });
+        });
+    }
+    // saves a page as a songlist without this window (TW219)
+    static void addPage (SonobusAudioProcessor & p, const String & name, const String & url, const SongSearch::PageListing & l)
+    {
+        auto & pages = SongSearch::savedPages();
+        pages.add({ name.substring(0, 60), url });
+        SongSearch::chosenPage() = pages.size() - 1;
+        storePages(p);
+        {
+            auto & c = SongSearch::cacheFor(SongSearch::webPage);
+            const ScopedLock sl(c.lock);
+            c.items = l.files;
+            c.at = Time::getMillisecondCounterHiRes();
+            c.of = url;
+        }
+        p.setSongSearchList(SongSearch::webPage);
+        std::cout << "SONGLIST saved \"" << name << "\" (" << l.files.size() << " charts); lists now: " << pages.size() << std::endl;
+    }
+    static void askSavePage (SonobusAudioProcessor & p, SafePointer<SongPanel> panel, const String & url, const SongSearch::PageListing & l)
     {
         auto * aw = new AlertWindow(TRANS("Save as a songlist?"),
                                     TRANS("This page has ") + String(l.files.size()) + TRANS(" charts (PDFs) on it.") + "\n\n"
                                     + TRANS("Do you want to save this as a songlist? It will be in \"Get Charts From\", so you can type a song title and its chart is found on this page.")
                                     + "\n\n" + TRANS("Name:"),
-                                    MessageBoxIconType::QuestionIcon, this);
+                                    MessageBoxIconType::QuestionIcon, panel.getComponent());
         aw->addTextEditor("name", l.name);
         aw->addButton(TRANS("Yes, save it"), 1, KeyPress(KeyPress::returnKey));
         aw->addButton(TRANS("No"), 0, KeyPress(KeyPress::escapeKey));
-        SafePointer<SongPanel> safeThis(this);
         Component::SafePointer<AlertWindow> safeAw(aw);
-        auto answered = [safeThis, safeAw, url, l] (int result) {
+        SonobusAudioProcessor * pp = &p;
+        auto answered = [panel, pp, safeAw, url, l] (int result) {
             const String name = safeAw != nullptr ? safeAw->getTextEditorContents("name").trim() : l.name;
             std::cout << "SONGLIST save \"" << name << "\"? " << (result == 1 ? "yes" : "no") << std::endl;
-            if (result == 1 && safeThis) safeThis->savePage(name.isNotEmpty() ? name : l.name, url, l);
+            if (result != 1) return;
+            if (panel) panel->savePage(name.isNotEmpty() ? name : l.name, url, l);
+            else addPage(*pp, name.isNotEmpty() ? name : l.name, url, l);
         };
         aw->enterModalState(true, ModalCallbackFunction::create([answered] (int r) { answered(r); }), true);
         const String test = SystemStats::getEnvironmentVariable("TW_SONGLIST_ANSWER", {});   // test copies: yes / no
@@ -823,23 +864,11 @@ public:
     void twTestCustom() { listChoice.onCustom(); }   // test copies: as if Custom... was clicked
     void savePage (const String & name, const String & url, const SongSearch::PageListing & l)
     {
-        auto & pages = SongSearch::savedPages();
-        pages.add({ name.substring(0, 60), url });
-        SongSearch::chosenPage() = pages.size() - 1;
-        savePages();
-        {
-            auto & c = SongSearch::cacheFor(SongSearch::webPage);
-            const ScopedLock sl(c.lock);
-            c.items = l.files;
-            c.at = Time::getMillisecondCounterHiRes();
-            c.of = url;
-        }
+        addPage(proc, name, url, l);
         fillListChoice();
         listChoice.setSelectedId(idForList(SongSearch::webPage), dontSendNotification);
-        proc.setSongSearchList(SongSearch::webPage);
         updateJazzControls();
         linkEdit.clear();
-        std::cout << "SONGLIST saved \"" << name << "\" (" << l.files.size() << " charts); lists now: " << pages.size() << std::endl;
         showPageSongs(l);
     }
     void showPageSongs (const SongSearch::PageListing & l)
@@ -1128,6 +1157,7 @@ private:
         // a link you pasted: called with it, and its chart pops up for everyone (TW140)
         if (c.link.isNotEmpty()) {
             c.openAll = true;
+            checkCalledPage(proc, this, c.link);   // TW219: a page of charts: "Save as a songlist?"
             proc.callSong(c);
             pickedDone();
             if (onCalled) onCalled();

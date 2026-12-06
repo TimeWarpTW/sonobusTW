@@ -947,6 +947,16 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     ChartView::scrollPages() = processor.getChartScrollPages();   // TW200
     ChartView::supportDir() = processor.getSupportDir();   // TW216: where remembered not-secure websites are kept
     ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };
+    // TW219: a chart clicked on a web page in the Chart window: called for everyone, with its name in Now Playing
+    ChartView::onPick() = [this] (const String & title, const String & link) {
+        SonobusAudioProcessor::SongCard c;
+        c.title = title.isNotEmpty() ? title.substring(0, 120) : SonobusAudioProcessor::SongCard::titleFromLink(link);
+        c.link = link;
+        c.openAll = true;
+        processor.callSong(c);
+        std::cout << "SONGSEARCH calling \"" << c.title << "\" clicked on the chart page " << link << std::endl;
+        ChartView::open(SonobusAudioProcessor::SongCard::cleanLink(link), c.title);
+    };
     // TW179: lots of chart tabs piling up in the web browser: offer the Chart window (once a session)
     ChartView::onManyTabs() = [this]() {
         if (ChartView::inApp()) return;
@@ -2061,6 +2071,7 @@ SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
 {
     LoungeSongs::close();   // SonobusTW: the Lounge Songs window goes with it
     ChartView::onChanged() = nullptr;
+    ChartView::onPick() = nullptr;   // TW219
     ChartView::onManyTabs() = nullptr;
     ChartView::window().reset();   // TW174: and the Chart window
     if (menuBarModel) {

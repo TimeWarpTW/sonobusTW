@@ -123,6 +123,21 @@ namespace ChartView
     // called when the Chart window opens or closes (the song card's button follows it)
     inline std::function<void()> & onChanged() { static std::function<void()> f; return f; }
     inline void changed() { if (auto & f = onChanged()) f(); }
+    // TW219: a chart (PDF) clicked on a web page in the Chart window: called for everyone (title, link)
+    inline std::function<void (const String &, const String &)> & onPick() { static std::function<void (const String &, const String &)> f; return f; }
+    // TW219: on a web page, clicking a link to a PDF chart tells SonobusTW (instead of just opening it)
+    inline String pickJs()
+    {
+        return "(function(){ if (window.__twPick) return; window.__twPick = 1;"
+               " document.addEventListener('click', function(e) {"
+               "  var a = e.target && e.target.closest ? e.target.closest('a') : null;"
+               "  if (!a || !/\\.pdf([?#]|$)/i.test(a.href)) return;"
+               "  e.preventDefault(); e.stopPropagation();"
+               "  var f = document.createElement('iframe'); f.style.display = 'none';"
+               "  f.src = 'sonobustw://pick?t=' + encodeURIComponent((a.textContent || '').replace(/\\s+/g, ' ').trim()) + '&u=' + encodeURIComponent(a.href);"
+               "  document.body.appendChild(f); setTimeout(function(){ f.remove(); }, 1000);"
+               " }, true); })();";
+    }
 
     // TW188: on Windows these pages show in Microsoft Edge's engine (WebView2). The old
     // Internet Explorer engine (JUCE's default there) can't run today's web pages: it pops up
@@ -182,6 +197,9 @@ namespace ChartView
                     std::cout << "CHART vertical pages " << (ok ? "drawn by SonobusTW" : "could NOT be drawn") << std::endl;
                     last().url = pagesUrl(url);   // (your browser: the PDF itself)
                 }
+                // TW219: a page of charts: clicking one calls it (its name shows in Now Playing for everyone)
+                if (!url.containsIgnoreCase("pdfview.html") && !url.upToFirstOccurrenceOf("?", false, false).upToFirstOccurrenceOf("#", false, false).endsWithIgnoreCase(".pdf"))
+                    runJavascript(pickJs());
                 std::cout << "CHART window loaded after " << String((Time::getMillisecondCounterHiRes() - startedAt) / 1000.0, 1) << " s: " << url << std::endl;
                 if (noBrowser() && SystemStats::getEnvironmentVariable("TW_NOPROBE", {}).isEmpty()) probe(0);   // test copies: how the chart page is doing
             }
@@ -198,6 +216,14 @@ namespace ChartView
                 return false;
             }
             if (noBrowser() && !url.startsWithIgnoreCase("sonobustw:")) std::cout << "CHART about to load: " << url.substring(0, 110) << std::endl;   // test copies
+            if (url.startsWithIgnoreCase("sonobustw://pick")) {   // TW219: a chart clicked on the page
+                const String t = URL::removeEscapeChars(url.fromFirstOccurrenceOf("?t=", false, false).upToFirstOccurrenceOf("&u=", false, false));
+                const String u = URL::removeEscapeChars(url.fromFirstOccurrenceOf("&u=", false, false));
+                std::cout << "CHART clicked on the page: \"" << t << "\" " << u << std::endl;
+                if (u.startsWithIgnoreCase("http"))
+                    MessageManager::callAsync([t, u] { if (auto & f = onPick()) f(t, u); });
+                return false;
+            }
             if (url.startsWithIgnoreCase("sonobustw://chartstate")) {
                 std::cout << "CHART page at " << String((Time::getMillisecondCounterHiRes() - startedAt) / 1000.0, 1) << " s: "
                           << URL::removeEscapeChars(url.fromFirstOccurrenceOf("?s=", false, false)) << std::endl;
@@ -387,6 +413,7 @@ namespace ChartView
         }
         void paint (Graphics & g) override { g.fillAll(TwTheme::tint(Colour(0xff22344a))); }
         bool snapshot (const String & path) { return browser.snapshot(path); }   // test copies
+        bool runJs (const String & js) { return browser.runJavascript(js); }   // test copies
     private:
         Label title;
         TextButton webButton;
