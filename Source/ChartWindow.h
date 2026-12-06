@@ -36,6 +36,14 @@ namespace ChartView
         Browser() : WebBrowserComponent(WebBrowserComponent::Options{}.withKeepPageLoadedWhenBrowserIsHidden()) {}   // Open Chart: as you left it
         void show (const String & url)
         {
+            // TW184: straight into the web view, exactly as given (after a Google Doc, the tiny
+            // page below never moved on, and the next chart stayed blank)
+           #if JUCE_MAC
+            prepareView();
+            for (auto * ch : getChildren())
+                if (auto * nv = dynamic_cast<NSViewComponent*>(ch))
+                    if (twLoadWebViewURL(nv->getView(), url.toRawUTF8())) return;
+           #endif
             // JUCE re-escapes every "%" in an address it loads (that breaks some chart
             // addresses), so jump there from a tiny page instead (its text arrives unchanged)
             goToURL("data:text/html,<script>location.replace(" + JSON::toString(var(url)) + ")</script>");
@@ -55,6 +63,8 @@ namespace ChartView
         }
         bool pageAboutToLoad (const String & url) override
         {
+            prepareView();   // (the web view exists by now)
+            if (noBrowser() && !url.startsWithIgnoreCase("sonobustw:")) std::cout << "CHART about to load: " << url.substring(0, 110) << std::endl;   // test copies
             if (url.startsWithIgnoreCase("sonobustw://chartstate")) {
                 std::cout << "CHART page at " << String((Time::getMillisecondCounterHiRes() - startedAt) / 1000.0, 1) << " s: "
                           << URL::removeEscapeChars(url.fromFirstOccurrenceOf("?s=", false, false)) << std::endl;
@@ -63,18 +73,32 @@ namespace ChartView
             return true;
         }
         // TW174b: keep drawing even when the window is covered (the web view is made when shown)
+        // TW184: also tried before every page loads - when the window first showed, the web view
+        // might not have been there yet, and then it never happened. And the web view names itself
+        // Safari (which it is), so Google Docs etc. don't say "This browser version is no longer supported".
         void visibilityChanged() override
         {
             WebBrowserComponent::visibilityChanged();
-            if (awake || !isShowing()) return;
+            if (isShowing()) prepareView();
+        }
+        void prepareView()
+        {
            #if JUCE_MAC
+            if (awake && named) return;
             for (auto * ch : getChildren())
-                if (auto * nv = dynamic_cast<NSViewComponent*>(ch))
-                    awake = twKeepWebViewAwake(nv->getView());
-            std::cout << "CHART window keeps drawing when covered: " << (awake ? "yes" : "no") << std::endl;
+                if (auto * nv = dynamic_cast<NSViewComponent*>(ch)) {
+                    if (!awake) {
+                        awake = twKeepWebViewAwake(nv->getView());
+                        std::cout << "CHART window keeps drawing when covered: " << (awake ? "yes" : "no") << std::endl;
+                    }
+                    if (!named) {
+                        named = twSetWebViewUserAgent(nv->getView(), "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15");
+                        std::cout << "CHART window names itself Safari: " << (named ? "yes" : "no") << std::endl;
+                    }
+                }
            #endif
         }
-        bool awake = false;
+        bool awake = false, named = false;
         // runs a script in the page (Mac); false if it couldn't
         bool runJavascript (const String & js)
         {
@@ -93,7 +117,7 @@ namespace ChartView
             if (n > 20) return;
             runJavascript("(function(){ var m = document.getElementById('message'); var c = document.querySelectorAll('canvas');"
                           " var s = 'message=' + (m ? JSON.stringify(m.textContent) + (m.hidden ? '(hidden)' : '') : 'none') + ' canvases=' + c.length"
-                          " + ' size=' + innerWidth + 'x' + innerHeight + ' hidden=' + document.hidden + ' files=' + performance.getEntriesByType('resource')"
+                          " + ' size=' + innerWidth + 'x' + innerHeight + ' hidden=' + document.hidden + ' safari=' + /Version\\/[0-9.]+ Safari/.test(navigator.userAgent) + ' text=' + JSON.stringify((document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 90)) + ' files=' + performance.getEntriesByType('resource')"
                           ".map(function(e){ return e.name.split('/').pop().split('?')[0].slice(0,24) + ':' + Math.round(e.duration); }).join(',');"
                           " var f = document.createElement('iframe'); f.style.display = 'none'; f.src = 'sonobustw://chartstate?s=' + encodeURIComponent(s);"
                           " document.body.appendChild(f); setTimeout(function(){ f.remove(); }, 500); })();");

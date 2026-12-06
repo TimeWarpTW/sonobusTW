@@ -44,6 +44,13 @@ String SonobusAudioProcessor::SongCard::chatText() const
     return t;
 }
 
+// TW184: a Google Drive folder link - a song list, never called as a song itself
+bool SonobusAudioProcessor::SongCard::isDriveFolderLink (const String & url)
+{
+    const String u = url.trim();
+    return u.containsIgnoreCase("drive.google.com") && (u.contains("/folders/") || u.containsIgnoreCase("folderview"));
+}
+
 String SonobusAudioProcessor::SongCard::cleanLink (const String & text)
 {
     String s = text.trim();
@@ -102,6 +109,8 @@ void SonobusAudioProcessor::callSong (SongCard card)
     card.tempo = card.tempo.trim();
     card.notes = card.notes.trim();
     card.link = SongCard::cleanLink(card.link);
+    // TW184: a Google Drive folder isn't a song (its songs are picked in the Song window): nothing is sent
+    if (SongCard::isDriveFolderLink(card.link) && SystemStats::getEnvironmentVariable("TW_TEST_OLD_SENDER", {}).isEmpty()) { std::cout << "SONG not calling a Google Drive folder link" << std::endl; return; }
     if (card.title.isEmpty() && card.link.isNotEmpty()) {
         card.title = SongCard::titleFromLink(card.link);
         if (card.title.isEmpty()) card.title = TRANS("(see the link)");
@@ -125,6 +134,18 @@ void SonobusAudioProcessor::callSong (SongCard card)
     }
     if (!card.isEmpty()) addSongToLogAndHistory(card);
     ++mSongChanges;
+}
+
+// TW184: a song call whose link is a Google Drive folder (from an older copy): not shown at all
+bool SonobusAudioProcessor::songChatIsDriveFolder (const StringArray & tags) const
+{
+    for (auto & t : tags) {
+        if (!t.startsWith(dataTagPrefix)) continue;
+        MemoryOutputStream mo;
+        if (!Base64::convertFromBase64(mo, t.substring((int) strlen(dataTagPrefix)))) return false;
+        return SongCard::isDriveFolderLink(JSON::parse(mo.toUTF8()).getProperty("u", "").toString());
+    }
+    return false;
 }
 
 bool SonobusAudioProcessor::handleSongChat (const String & group, const String & from, const StringArray & tags)

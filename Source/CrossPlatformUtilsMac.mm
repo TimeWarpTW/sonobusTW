@@ -37,6 +37,27 @@ bool twKeepWebViewAwake (void * nsview)
 }
 
 
+// TW184: how the web view names itself to websites (Google Docs refuses an unnamed web view:
+// "This browser version is no longer supported")
+bool twSetWebViewUserAgent (void * nsview, const char * userAgent)
+{
+    id v = (__bridge id) nsview;
+    if (v == nil || ! [v isKindOfClass: [WKWebView class]]) return false;
+    ((WKWebView *) v).customUserAgent = [NSString stringWithUTF8String: userAgent];
+    return true;
+}
+
+// TW184: load an address exactly as given (JUCE's goToURL re-escapes every "%")
+bool twLoadWebViewURL (void * nsview, const char * url)
+{
+    id v = (__bridge id) nsview;
+    if (v == nil || ! [v isKindOfClass: [WKWebView class]]) return false;
+    NSURL * u = [NSURL URLWithString: [NSString stringWithUTF8String: url]];
+    if (u == nil) return false;
+    [(WKWebView *) v loadRequest: [NSURLRequest requestWithURL: u]];
+    return true;
+}
+
 void getSafeAreaInsets(void * component, float & top, float & bottom, float & left, float & right)
 {
     top = bottom = left = right = 0;

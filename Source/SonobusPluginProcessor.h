@@ -538,6 +538,7 @@ public:
         String chatText() const;       // the line everyone sees in chat
         static String titleFromLink (const String & url);   // "Girl From Ipanema" from an Ultimate Guitar link
         static String cleanLink (const String & text);      // "" if it isn't a web link
+        static bool isDriveFolderLink (const String & url);  // TW184: a Google Drive folder (a song list, not a song)
     };
     SongCard getNowPlaying() const { const ScopedLock sl(mSongLock); return mSongNow; }
     // TW172: the song that was showing when someone pressed Stop showing song (empty if none)
@@ -1222,6 +1223,7 @@ private:
 
     // Now Playing song card
     bool handleSongChat (const String & group, const String & from, const StringArray & tags);
+    bool songChatIsDriveFolder (const StringArray & tags) const;   // TW184
     void addSongToLogAndHistory (const SongCard & card);
     void loadSongHistory();
     void saveSongHistory();

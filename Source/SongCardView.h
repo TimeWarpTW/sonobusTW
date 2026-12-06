@@ -525,6 +525,7 @@ public:
         recentList.updateContent();
         recentList.repaint();
     }
+    void twTestLink (const String & url) { titleEdit.clear(); linkEdit.setText(url, false); callNow(); }   // test copies: call a pasted link for everyone
     void twTestPaste (const String & text) { titleEdit.setText(text, true); }   // test copies: as if pasted in the title box
     void twTestBrowse (int list) { listChoice.setSelectedId(list + 1, sendNotification); browseButton.triggerClick(); }   // test copies
 

@@ -2784,7 +2784,11 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
 
             if (!isAddressBlocked(endpoint->ipaddr)) {
                 // SonobusTW Now Playing song card (the message itself is still shown as a chat line)
-                if (tagList.contains("twnow")) handleSongChat(group, from, tagList);
+                if (tagList.contains("twnow")) {
+                    // TW184: someone (an older copy) called a Google Drive folder as a song: no card, no chat line
+                    if (songChatIsDriveFolder(tagList)) { std::cout << "SONG ignored a Google Drive folder link called by " << from << std::endl; return false; }
+                    handleSongChat(group, from, tagList);
+                }
 
                 // SonobusTW: a private message that asks for it - answer "received" (straight back to the sender)
                 if (tagList.contains("twackreq") && StringArray::fromTokens(targets, "|", "").contains(getCurrentUsername())) {
