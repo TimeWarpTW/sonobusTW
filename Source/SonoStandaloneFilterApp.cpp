@@ -1041,6 +1041,7 @@ public:
                                         if (title.startsWith("callreq:")) rp.callRow(row); else rp.dismissRow(row);
                                         return;
                                     }
+                                    if (*panel && title.startsWith("panelpick:")) { (*panel)->twTestPickAndPlay(title.substring(10).getIntValue()); return; }   // TW196
                                     if (*panel && title.startsWith("request:")) { (*panel)->twTestRequest(list, title.substring(8)); return; }   // TW190
                                     if (*panel && title == "stop") (*panel)->twTestStop();   // TW172: Stop showing song / Show song again
                                     else if (*panel && title == "random") {

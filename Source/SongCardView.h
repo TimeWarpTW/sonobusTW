@@ -10,6 +10,7 @@
 #include "TWTheme.h"
 #include "LoungeSongsWindow.h"
 #include "SongSearch.h"
+#include "SongRequestBox.h"
 
 // Ultimate Guitar's search page for a song title
 inline URL songSearchUrl (const String & title)
@@ -569,7 +570,15 @@ public:
             requestsListButton.setVisible(n > 0);
         }
 
-        setSize(480, 584);
+        // TW196: the request list (everyone sees it; the leader clicks one to put it in the song box)
+        requestsLabel.setFont(Font(13.0f, Font::bold));
+        requestsLabel.setColour(Label::textColourId, Colour(0xffe8a33d));
+        addAndMakeVisible(requestsLabel);
+        requestsView.onPick = [this] (const SonobusAudioProcessor::SongRequest & r) { fillFromRequest(r); };
+        addAndMakeVisible(requestsView);
+        updateRequestsLabel();
+
+        setSize(480, 664);
     }
 
     void resized() override
@@ -633,6 +642,9 @@ public:
         bottom.removeFromRight(6);
         logButton.setBounds(bottom.removeFromRight(110).reduced(0, 2));
         r.removeFromBottom(8);
+        requestsLabel.setBounds(r.removeFromTop(18));   // TW196
+        requestsView.setBounds(r.removeFromTop(104).reduced(0, 2));
+        r.removeFromTop(6);
         {
             auto lrow = r.removeFromTop(requestsListButton.isVisible() ? 24 : 18);
             if (requestsListButton.isVisible()) { requestsListButton.setBounds(lrow.removeFromRight(110)); lrow.removeFromRight(6); }   // TW190
@@ -925,6 +937,7 @@ private:
         if (c.link.isNotEmpty()) {
             c.openAll = true;
             proc.callSong(c);
+            pickedDone();
             if (onCalled) onCalled();
             close();
             return;
@@ -933,6 +946,7 @@ private:
         // pressed again after "not found": call it without a chart (the chat gets a search link)
         if (pendingNoChart == c.title + "|" + String(list)) {
             proc.callSong(c);
+            pickedDone();
             if (onCalled) onCalled();
             close();
             return;
@@ -1009,6 +1023,7 @@ private:
         }
         PopupMenu::dismissAllActiveMenus();
         proc.callSong(c);
+        pickedDone();
         if (onCalled) onCalled();
         close();
     }
@@ -1075,6 +1090,7 @@ private:
         PopupMenu::dismissAllActiveMenus();
         std::cout << "SONGSEARCH calling \"" << m.title << "\" " << m.url << std::endl;
         SongSearch::callFound(proc, list, m, c);
+        pickedDone();
         if (onCalled) onCalled();
         // TW146: the chart pops up for you too (everyone else gets it from the call)
         showChart(list, m);
@@ -1133,10 +1149,33 @@ public:
     }
     void twTestRandom (int list) { randomPick() = true; listChoice.setSelectedId(list + 1, sendNotification); findButton.triggerClick(); }
     void twTestStop() { clearButton.triggerClick(); }
+    // TW196: click a request in this window, then Play for everyone
+    void twTestPickAndPlay (int row)
+    {
+        requestsView.refresh();
+        requestsView.pickRow(row);
+        std::cout << "SONGSEARCH title box now: \"" << twTestTitle() << "\"" << std::endl;
+        if (proc.amRequestLeader()) findButton.triggerClick();
+    }
     String twTestTitle() const { return titleEdit.getText() + (linkEdit.getText().isNotEmpty() ? "  (link " + linkEdit.getText() + ")" : String()); }
+    void updateRequestsLabel()
+    {
+        const String l = proc.getRequestLeader();
+        requestsLabel.setText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Song requests")
+                              + (proc.amRequestLeader() ? TRANS(" - click one to put it in the song box")
+                                 : l.isNotEmpty() ? TRANS(" - ") + l + TRANS(" picks") : String()), dontSendNotification);
+    }
+    // the request the leader picked is off everyone's list once it's called (whatever the list calls it)
+    void pickedDone()
+    {
+        if (pickedRequest.isEmpty()) return;
+        proc.dismissSongRequest(pickedRequest);
+        pickedRequest.clear();
+    }
     // TW195: the leader picked a request: it goes in the song box; Play for everyone calls it
     void fillFromRequest (const SonobusAudioProcessor::SongRequest & r)
     {
+        pickedRequest = r.song.title;
         titleEdit.setText(r.song.title, false);
         linkEdit.setText(r.song.link, false);
         keyEdit.clear();
@@ -1223,6 +1262,9 @@ private:
     TextButton requestButton;    // TW190: Request (ask the leader for this song)
     TextButton requestsListButton;   // TW190: Requests (N) - the leader's list
     ToggleButton takeRequestsToggle; // TW193: Take requests
+    Label requestsLabel;                                  // TW196
+    SongRequestList requestsView { proc };                // TW196: the request list
+    String pickedRequest;                                 // TW196: the request the leader put in the song box
     Label keyLabel;
     ToggleButton autoToggle;
     Label chartWhereLabel;
