@@ -39,6 +39,7 @@ class LatencyMatchView;
 class SuggestNewGroupView;
 class SongBanner;
 class SongRequestBox;
+class RequestSplitBar;
 
 //==============================================================================
 /**
@@ -196,6 +197,11 @@ public:
     void twTestBoxPick (int row);               // TW195: clicked in the Requests box
     bool twTestChatButtonLit() const;
     void twTestShowChat (bool show) { showChatPanel(show); resized(); }
+    void twTestShowRequests (bool show) { showRequestsPanel(show); resized(); }
+    bool twTestRequestsButtonLit() const;
+    String twTestLayout() const;
+    void twTestSetSplit (float f) { processor.setRequestsSplit(f); resized(); }
+    void twTestShowSoundboard (bool show) { showSoundboardPanel(show); resized(); }
     // test copies (TW154): press Charts / is the Call a song box open / the song card
     void twTestPressCharts();
     bool twTestCallBoxOpen();
@@ -285,6 +291,9 @@ private:
     void showLoadSettingsPreset();
 
     void showChatPanel(bool show, bool allowresize=true);
+    void showRequestsPanel(bool show, bool allowresize=true);   // TW198
+    bool twColumnShown() const;                                 // TW198: chat or Song requests open (they share the right column)
+    void twGrowForColumn(bool allowresize);                     // TW198: widen the window for the column, as the chat used to
     void showSoundboardPanel(bool show, bool allowresize=true);
     void showSessionsPanel(bool show);
 
@@ -349,8 +358,13 @@ private:
     // SonobusTW Now Playing song card
     std::unique_ptr<TextButton> mSongButton;
     std::unique_ptr<SongBanner> mSongBanner;
-    std::unique_ptr<SongRequestBox> mSongRequestBox;   // TW195: above the chat
-    int mRequestsSeenCount = -1;                        // TW195: the request list when you last had the chat open
+    std::unique_ptr<SongRequestBox> mSongRequestBox;   // TW195; TW198: its own panel, above the chat when both are open
+    int mRequestsSeenCount = -1;                        // the request list when you last had Song requests open
+    std::unique_ptr<SonoDrawableButton> mRequestsButton;        // TW198: right of the chat button
+    std::unique_ptr<RequestSplitBar> mRequestSplitBar;          // TW198: the divider between requests and chat
+    std::unique_ptr<ResizableEdgeComponent> mRequestsEdgeResizer;
+    Rectangle<int> mTwColumnArea;                               // TW198: where requests + chat sit
+    bool mTwColumnWasVisible = false;
     int mSongShownChange = -1;
     int mSongWheelShown = -1;   // TW171: the last shared Song Wheel shown
     bool mSongBannerShown = false;

@@ -206,16 +206,6 @@ ChatView::~ChatView()
 {
 }
 
-// SonobusTW TW195: the Requests box sits between the title and the chat (the chat gets shorter)
-void ChatView::setRequestBox (Component * box, int height)
-{
-    if (box == nullptr) return;
-    addAndMakeVisible(box);
-    chatContainerBox.items.insert(2, FlexItem(60, height, *box).withMargin(0).withFlex(0));
-    chatContainerBox.items.insert(3, FlexItem(2, 4).withMargin(0));
-    resized();
-}
-
 void ChatView::paint (Graphics& g)
 {
     g.fillAll (TwTheme::tint(Colour(0xff272727)));

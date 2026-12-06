@@ -1101,6 +1101,11 @@ public:
     int getLastChatWidth() const { return mLastChatWidth; }
     void setLastChatShown(bool shown) { mLastChatShown = shown; }
     bool getLastChatShown() const { return mLastChatShown; }
+    // SonobusTW: the Song requests panel (shares the chat's column) and where its divider sits (part of the height for requests)
+    void setLastRequestsShown(bool shown) { mLastRequestsShown = shown; }
+    bool getLastRequestsShown() const { return mLastRequestsShown; }
+    void setRequestsSplit(float f) { mRequestsSplit = jlimit(0.1f, 0.9f, f); }
+    float getRequestsSplit() const { return mRequestsSplit; }
     void setChatUseFixedWidthFont(bool shown) { mChatUseFixedWidthFont = shown; }
     bool getChatUseFixedWidthFont() const { return mChatUseFixedWidthFont; }
     void setChatFontSizeOffset(int offset) { mChatFontSizeOffset = offset;}
@@ -1467,6 +1472,8 @@ private:
 
     int mLastChatWidth = 250;
     bool mLastChatShown = false;
+    bool mLastRequestsShown = false;
+    float mRequestsSplit = 0.4f;
     bool mChatUseFixedWidthFont = false;
     int mChatFontSizeOffset = 0;
     // chat message storage, thread-safe

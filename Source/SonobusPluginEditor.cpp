@@ -1335,33 +1335,24 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mChatView = std::make_unique<ChatView>(processor, currConnectionInfo);
     mChatView->setVisible(false);
     mChatView->addComponentListener(this);
-    // TW195: the Requests box at the top of the chat panel
+    // TW195/TW198: the Song requests panel (its own panel; above the chat when both are open)
     mSongRequestBox = std::make_unique<SongRequestBox>(processor);
+    mSongRequestBox->setVisible(false);
+    mSongRequestBox->addComponentListener(this);
     mSongRequestBox->getList().onPick = [this] (const SonobusAudioProcessor::SongRequest & r) { showSongPanelWithRequest(r); };
-    mChatView->setRequestBox(mSongRequestBox.get(), 190);
+    mRequestSplitBar = std::make_unique<RequestSplitBar>();
+    mRequestSplitBar->setVisible(false);
+    mRequestSplitBar->onDragTo = [this] (int y) {
+        if (mTwColumnArea.getHeight() <= 0) return;
+        processor.setRequestsSplit((float) (y - mTwColumnArea.getY()) / (float) mTwColumnArea.getHeight());
+        resized();
+    };
+    mRequestSplitBar->onReset = [this] { processor.setRequestsSplit(0.4f); resized(); };
 
     mChatButton = std::make_unique<SonoDrawableButton>("chat", DrawableButton::ButtonStyle::ImageOnButtonBackground);
     std::unique_ptr<Drawable> chatdotsimg(Drawable::createFromImageData(BinaryData::chat_dots_svg, BinaryData::chat_dots_svgSize));
     std::unique_ptr<Drawable> chatimg(Drawable::createFromImageData(BinaryData::chat_svg, BinaryData::chat_svgSize));
-    // TW195: the button opens the chat and the song requests: the chat bubble plus a note with a "+"
-    auto withRequests = [] (Drawable * chat) {
-        Image img(Image::ARGB, 200, 100, true);
-        {
-            Graphics g(img);
-            chat->drawWithin(g, Rectangle<float>(0, 0, 100, 100), RectanglePlacement::centred, 1.0f);
-            g.setColour(Colour(0xffe8a33d));
-            g.setFont(Font(80.0f, Font::bold));
-            g.drawText(String(CharPointer_UTF8("\xe2\x99\xab")), Rectangle<int>(102, 6, 70, 94), Justification::centred);
-            g.setFont(Font(52.0f, Font::bold));
-            g.drawText("+", Rectangle<int>(158, -4, 42, 56), Justification::centred);
-        }
-        auto d = std::make_unique<DrawableImage>();
-        d->setImage(img);
-        return d;
-    };
-    auto chatreqimg = withRequests(chatimg.get());
-    auto chatreqdotsimg = withRequests(chatdotsimg.get());
-    mChatButton->setImages(chatreqimg.get(), nullptr, nullptr, nullptr, chatreqdotsimg.get());
+    mChatButton->setImages(chatimg.get(), nullptr, nullptr, nullptr, chatdotsimg.get());
     mChatButton->onClick = [this]() {
         bool newshown = !mChatView->isVisible();
         // hide soundboard if shown, if the window is already small
@@ -1371,13 +1362,36 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         this->showChatPanel(newshown);
         resized();
     };
-    //mChatButton->setClickingTogglesState(true);
-    //mChatButton->setColour(TextButton::buttonOnColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.7));
-    //mChatButton->setColour(TextButton::buttonColourId, Colours::transparentBlack);
-    //mChatButton->setColour(SonoTextButton::outlineColourId, Colours::transparentBlack);
     mChatButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.7));
-    //mChatButton->setColour(DrawableButton::backgroundColourId, Colours::transparentBlack);
-    mChatButton->setTooltip(TRANS("Show/Hide Chat and Song Requests"));
+    mChatButton->setTooltip(TRANS("Show/Hide Chat"));
+
+    // TW198: the Song requests button (a note with a "+"), right of the chat button
+    mRequestsButton = std::make_unique<SonoDrawableButton>("requests", DrawableButton::ButtonStyle::ImageOnButtonBackground);
+    {
+        Image img(Image::ARGB, 100, 100, true);
+        {
+            Graphics g(img);
+            g.setColour(Colour(0xffe8a33d));
+            g.setFont(Font(80.0f, Font::bold));
+            g.drawText(String(CharPointer_UTF8("\xe2\x99\xab")), Rectangle<int>(0, 6, 70, 94), Justification::centred);
+            g.setFont(Font(52.0f, Font::bold));
+            g.drawText("+", Rectangle<int>(56, -4, 42, 56), Justification::centred);
+        }
+        DrawableImage d;
+        d.setImage(img);
+        mRequestsButton->setImages(&d);
+    }
+    mRequestsButton->onClick = [this]() {
+        bool newshown = !mSongRequestBox->isVisible();
+        if (newshown && mSoundboardView->isVisible() && getWidth() < 800) {
+            this->showSoundboardPanel(false, false);
+        }
+        this->showRequestsPanel(newshown);
+        resized();
+    };
+    mRequestsButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.7));
+    mRequestsButton->setTooltip(TRANS("Show/Hide Song Requests"));
+    mRequestsButton->setTitle(TRANS("Song Requests"));
 
     // SonobusTW: open sessions side panel
     mSessionsView = std::make_unique<SessionsView>(processor, currConnectionInfo);
@@ -1439,6 +1453,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mChatSizeConstrainer = std::make_unique<ComponentBoundsConstrainer>();
     mChatSizeConstrainer->setSizeLimits(180, 100, 1200, 10000);
     mChatEdgeResizer = std::make_unique<ResizableEdgeComponent>(mChatView.get(), mChatSizeConstrainer.get(), ResizableEdgeComponent::leftEdge);
+    mRequestsEdgeResizer = std::make_unique<ResizableEdgeComponent>(mSongRequestBox.get(), mChatSizeConstrainer.get(), ResizableEdgeComponent::leftEdge);
 
 
     File supportDir = processor.getSupportDir();
@@ -1461,9 +1476,10 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSoundboardButton->setImages(soundboardimg.get());
     mSoundboardButton->onClick = [this]() {
         bool newshown = !mSoundboardView->isVisible();
-        // hide chat if shown, if the window is already small
-        if (newshown && mChatView->isVisible() && getWidth() < 800) {
-            this->showChatPanel(false, false);
+        // hide chat (and Song requests) if shown, if the window is already small
+        if (newshown && twColumnShown() && getWidth() < 800) {
+            if (mSongRequestBox->isVisible()) this->showRequestsPanel(false, false);
+            if (mChatView->isVisible()) this->showChatPanel(false, false);
         }
         this->showSoundboardPanel(newshown);
         resized();
@@ -1868,6 +1884,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     
 
     mTopLevelContainer->addAndMakeVisible(mChatButton.get());
+    mTopLevelContainer->addAndMakeVisible(mRequestsButton.get());
     mTopLevelContainer->addAndMakeVisible(mSoundboardButton.get());
     mTopLevelContainer->addAndMakeVisible(mSessionsButton.get());
 
@@ -1906,6 +1923,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
     mTopLevelContainer->addChildComponent(mChatView.get());
     mChatView->addAndMakeVisible(mChatEdgeResizer.get());
+    mTopLevelContainer->addChildComponent(mSongRequestBox.get());
+    mSongRequestBox->addAndMakeVisible(mRequestsEdgeResizer.get());
+    mTopLevelContainer->addChildComponent(mRequestSplitBar.get());
 
     mTopLevelContainer->addChildComponent(mSoundboardView.get());
     mSoundboardView->addAndMakeVisible(mSoundboardEdgeResizer.get());
@@ -2605,12 +2625,18 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
             resized();
         }
 
-        // TW195: new chat, or a new request since you last had the chat open
+        if (processor.getLastRequestsShown() != mSongRequestBox->isVisible()) {
+            showRequestsPanel(processor.getLastRequestsShown(), false);
+            resized();
+        }
+
+        // TW198: the chat button lights for new chat, the requests button for a new request since you last had Song requests open
         {
             const int rc = processor.getSongRequests().size();
-            if (mChatView->isVisible() || mRequestsSeenCount < 0) mRequestsSeenCount = rc;
+            if (mSongRequestBox->isVisible() || mRequestsSeenCount < 0) mRequestsSeenCount = rc;
             else if (rc < mRequestsSeenCount) mRequestsSeenCount = rc;
-            mChatButton->setToggleState(mChatView->haveNewSinceLastView() || rc > mRequestsSeenCount, dontSendNotification);
+            mChatButton->setToggleState(mChatView->haveNewSinceLastView(), dontSendNotification);
+            mRequestsButton->setToggleState(rc > mRequestsSeenCount, dontSendNotification);
         }
 
         auto anyrec = processor.isAnyRemotePeerRecording() || processor.isRecordingToFile();
@@ -3701,6 +3727,15 @@ void SonobusAudioProcessorEditor::showSongPanelWithRequest (const SonobusAudioPr
 void SonobusAudioProcessorEditor::twTestBoxRequest (const String & t) { if (mSongRequestBox) mSongRequestBox->twTestRequest(t); }
 void SonobusAudioProcessorEditor::twTestBoxPick (int row) { if (mSongRequestBox) { mSongRequestBox->getList().refresh(); mSongRequestBox->getList().pickRow(row); } }
 bool SonobusAudioProcessorEditor::twTestChatButtonLit() const { return mChatButton && mChatButton->getToggleState(); }
+String SonobusAudioProcessorEditor::twTestLayout() const
+{
+    auto desc = [] (const Component * c) { return c->isVisible() ? c->getBounds().toString() : String("hidden"); };
+    return "window " + String(getWidth()) + "x" + String(getHeight())
+         + " | requests " + desc(mSongRequestBox.get()) + " | divider " + desc(mRequestSplitBar.get())
+         + " | chat " + desc(mChatView.get()) + " | soundboard " + desc(mSoundboardView.get())
+         + " | split " + String(processor.getRequestsSplit(), 2);
+}
+bool SonobusAudioProcessorEditor::twTestRequestsButtonLit() const { return mRequestsButton && mRequestsButton->getToggleState(); }
 
 void SonobusAudioProcessorEditor::showSongPanel()
 {
@@ -4735,21 +4770,27 @@ void SonobusAudioProcessorEditor::componentVisibilityChanged (Component& compone
     //    DebugLogC("setting vis changed: %d", component.isVisible());
     //}
 
-    if (&component == mChatView.get()) {
-        if (!mChatView->isVisible() && mChatWasVisible) {
+    if (&component == mChatView.get() || &component == mSongRequestBox.get()) {
+        // TW198: chat and Song requests share the right column. The window only shrinks when the last of them closes;
+        // if one is still open it takes the whole column.
+        const bool colnow = twColumnShown();
+        if (!colnow && mTwColumnWasVisible) {
             if (!mChatOverlay && mChatShowDidResize) {
                 // reduce size
-                int newwidth = getWidth() - mChatView->getWidth();
+                int newwidth = getWidth() - component.getWidth();
                 setSize(newwidth, getHeight());
-                //mChatShowDidResize = false;
             } else {
                 resized();
             }
         }
+        else if (colnow) {
+            resized();
+        }
 
+        mTwColumnWasVisible = colnow;
         mChatWasVisible = mChatView->isVisible();
-        //mChatButton->setToggleState(mChatWasVisible, dontSendNotification);
-        processor.setLastChatShown(mChatWasVisible);
+        processor.setLastChatShown(mChatView->isVisible());
+        processor.setLastRequestsShown(mSongRequestBox->isVisible());
 
         mAboutToShowChat = false;
     }
@@ -4786,6 +4827,12 @@ void SonobusAudioProcessorEditor::componentMovedOrResized (Component& component,
             if (!mIgnoreResize) {
                 resized();
             }
+        }
+    }
+    else if (&component == mSongRequestBox.get()) {
+        if (mSongRequestBox->isVisible() && !mIgnoreResize && mTwResizeDepth == 0) {   // TW198: you dragged its left edge
+            processor.setLastChatWidth(mSongRequestBox->getWidth());
+            resized();
         }
     }
     else if (&component == mSoundboardView.get()) {
@@ -5845,12 +5892,16 @@ void SonobusAudioProcessorEditor::showSessionsPanel(bool show)
     resized();
 }
 
-void SonobusAudioProcessorEditor::showChatPanel(bool show, bool allowresize)
+bool SonobusAudioProcessorEditor::twColumnShown() const
 {
+    return (mChatView && mChatView->isVisible()) || (mSongRequestBox && mSongRequestBox->isVisible());
+}
 
+void SonobusAudioProcessorEditor::twGrowForColumn(bool allowresize)
+{
 #if !(JUCE_IOS || JUCE_ANDROID)
     // attempt resize
-    if (allowresize && show && !isNarrow) {
+    if (allowresize && !isNarrow) {
         auto * display = Desktop::getInstance().getDisplays().getPrimaryDisplay();
         int maxwidth = display ? display->userArea.getWidth() : 1600;
         int newwidth = jmin(maxwidth, getWidth() + mChatView->getWidth());
@@ -5867,12 +5918,26 @@ void SonobusAudioProcessorEditor::showChatPanel(bool show, bool allowresize)
             mChatShowDidResize = false;
         }
     }
-    else if (show) {
+    else {
         mChatShowDidResize = false;
     }
 #else
     mChatShowDidResize = false;
 #endif
+}
+
+void SonobusAudioProcessorEditor::showRequestsPanel(bool show, bool allowresize)
+{
+    // TW198: the window only grows if the chat isn't already open (they share the column)
+    if (show && !twColumnShown()) twGrowForColumn(allowresize);
+    mSongRequestBox->setVisible(show);
+    if (show) { mSongRequestBox->getList().refresh(); mRequestsSeenCount = processor.getSongRequests().size(); }
+}
+
+void SonobusAudioProcessorEditor::showChatPanel(bool show, bool allowresize)
+{
+    // TW198: the window only grows if Song requests isn't already open (they share the column)
+    if (show && !twColumnShown()) twGrowForColumn(allowresize);
 
     mChatView->setVisible(show);
 
@@ -5963,9 +6028,10 @@ void SonobusAudioProcessorEditor::resized()
     ++mTwResizeDepth;
     mTwChatShrink = 0;
     resizedLayout();
-    if (mChatView && mChatView->isVisible() && !mChatOverlay && mChatButton && mSoundboardButton) {
+    if (mChatView && twColumnShown() && !mChatOverlay && mChatButton && mSoundboardButton && mRequestsButton) {
         auto rightEdge = [this] (Component * c) { return getLocalArea(c, c->getLocalBounds()).getRight(); };
-        const int need = jmax(rightEdge(mChatButton.get()), rightEdge(mSoundboardButton.get())) + 6 - getLocalArea(mChatView.get(), mChatView->getLocalBounds()).getX();
+        Component * col = mSongRequestBox->isVisible() ? (Component *) mSongRequestBox.get() : (Component *) mChatView.get();
+        const int need = jmax(rightEdge(mRequestsButton.get()), rightEdge(mSoundboardButton.get())) + 6 - getLocalArea(col, col->getLocalBounds()).getX();
         const int room = jmax(0, processor.getLastChatWidth() - 200);
         if (need > 0 && room > 0) {
             mTwChatShrink = jmin(need, room);
@@ -5991,7 +6057,7 @@ void SonobusAudioProcessorEditor::resizedLayout()
 #endif
 
 
-    if (mChatView->isVisible()) {
+    if (twColumnShown()) {
         narrowthresh += mChatView->getWidth();
     }
 
@@ -6038,14 +6104,33 @@ void SonobusAudioProcessorEditor::resizedLayout()
 
     mIgnoreResize = true; // important!
  
-    mChatView->setBounds(getLocalBounds().removeFromRight(chatwidth));
+    // TW198: chat and Song requests share this column on the right. One open: it gets the whole column.
+    // Both open: requests on top (your split, 40% to start), the divider, the chat below.
+    auto column = getLocalBounds().removeFromRight(chatwidth);
 
-    if (mChatView->isVisible() || mAboutToShowChat) {
+    if (twColumnShown() || mAboutToShowChat) {
         if (!isNarrow || !mChatOverlay) {
             // take it off
-            mChatView->setBounds(mainBounds.removeFromRight(chatwidth));
+            column = mainBounds.removeFromRight(chatwidth);
         }
     }
+    mTwColumnArea = column;
+
+    const bool bothshown = mChatView->isVisible() && mSongRequestBox->isVisible();
+    if (bothshown) {
+        const int barh = 8;
+        const int minpart = 110;
+        auto rest = column;
+        int reqh = roundToInt(column.getHeight() * processor.getRequestsSplit()) - barh / 2;
+        reqh = jlimit(jmin(minpart, column.getHeight() / 2), jmax(jmin(minpart, column.getHeight() / 2), column.getHeight() - barh - minpart), reqh);
+        mSongRequestBox->setBounds(rest.removeFromTop(reqh));
+        mRequestSplitBar->setBounds(rest.removeFromTop(barh));
+        mChatView->setBounds(rest);
+    } else {
+        mSongRequestBox->setBounds(column);
+        mChatView->setBounds(column);
+    }
+    if (mRequestSplitBar->isVisible() != bothshown) mRequestSplitBar->setVisible(bothshown);
 
     int soundboardwidth = processor.getLastSoundboardWidth();
     mSoundboardView->setBounds(getLocalBounds().removeFromRight(soundboardwidth));
@@ -6075,6 +6160,7 @@ void SonobusAudioProcessorEditor::resizedLayout()
 
 
     mChatEdgeResizer->setBounds(mChatView->getLocalBounds().withWidth(5));
+    mRequestsEdgeResizer->setBounds(mSongRequestBox->getLocalBounds().withWidth(5));
 
     mSoundboardEdgeResizer->setBounds(mSoundboardView->getLocalBounds().withWidth(5));
 
@@ -6284,7 +6370,9 @@ void SonobusAudioProcessorEditor::updateLayout()
     inputButtonBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
     inputButtonBox.items.add(FlexItem(toolwidth, minitemheight, *mSoundboardButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
-    inputButtonBox.items.add(FlexItem(toolwidth + 30, minitemheight, *mChatButton).withMargin(0).withFlex(0) );   // TW195: wider (chat + requests icons)
+    inputButtonBox.items.add(FlexItem(toolwidth, minitemheight, *mChatButton).withMargin(0).withFlex(0) );
+    inputButtonBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0));
+    inputButtonBox.items.add(FlexItem(30, minitemheight, *mRequestsButton).withMargin(0).withFlex(0) );   // TW198: Song requests, smaller
     inputButtonBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
 
     inputRightBox.items.clear();
