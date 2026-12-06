@@ -47,7 +47,7 @@ namespace TwTheme
             { "rush",         "Rush",          0xff0b0506, 0xff000000, 0xff1a0809, 0xfff2e8e2, 0xffc8141e, 0xffff4a3a, 0xff2c0d10, 0xffe0242c },   // TW205: the 2112 cover - black, the star's red, its glow
             { "acdc",         "AC/DC",         0xff141414, 0xff000000, 0xff1c1c1c, 0xfff2f2f2, 0xffd9161f, 0xffffc72c, 0xff303030, 0xffffc72c },   // black, red, lightning gold
             { "springsteen",  "Springsteen",   0xff35557d, 0xff1d3150, 0xff40618c, 0xfff7f1e4, 0xffc61f30, 0xffeadcbf, 0xff4d72a0, 0xfff7f1e4 },   // denim, red, white
-            { "milesdavis",   "Miles Davis",   0xff0e1f44, 0xff050b1c, 0xff172a55, 0xffe6eefb, 0xff3f86e0, 0xffd6a74a, 0xff23396e, 0xffe2b65a },   // Kind of Blue + trumpet brass
+            { "milesdavis",   "Miles Davis",   0xff221d18, 0xff0d0b09, 0xff1f2a2e, 0xffeeeadf, 0xff6fa0bf, 0xff5f8f98, 0xff35565e, 0xff7fb0cf },   // TW212: Kind of Blue cover - warm dark photo, off-white type, steel-blue title and "on" buttons, blue-grey suit for buttons, panels and sliders
             { "metallica",    "Metallica",     0xff23262b, 0xff08090a, 0xff2a2e34, 0xffe4e7eb, 0xff2c6bd0, 0xffaeb8c4, 0xff3a3f47, 0xffd9dee5 },   // steel, chrome, lightning blue
             { "us",           "US",            0xff1b2a5c, 0xff0e1736, 0xff24356c, 0xffffffff, 0xffc8102e, 0xffe9ecf5, 0xff31447e, 0xffffffff },   // red, white and blue
         };
@@ -247,6 +247,9 @@ namespace TwTheme
         return id == "rush" || id == "acdc" || id == "springsteen" || id == "milesdavis" || id == "metallica" || id == "us";
     }
 
+    // how strong the Miles Davis photo shadow is (1 = normal)
+    inline float & milesShadow() { static float k = 0.55f; return k; }
+
     inline void drawArt (Graphics & g, juce::Rectangle<float> r)
     {
         if (!hasArt() || r.isEmpty()) return;
@@ -356,33 +359,62 @@ namespace TwTheme
             }
         }
         else if (id == "milesdavis") {
-            // smoky blue haze, thin gold swirls and a few music notes
-            const float hz[][3] = { {0.2f,0.3f,0.5f},{0.75f,0.6f,0.6f},{0.5f,0.95f,0.45f} };
-            for (auto & z : hz) {
-                const float cx = r.getX() + z[0] * w, cy = r.getY() + z[1] * h, rr = z[2] * std::hypot(w, h) * 0.5f;
-                g.setGradientFill(ColourGradient(Colour(0xff6fa8ff).withAlpha(0.09f), cx, cy, Colour(0xff6fa8ff).withAlpha(0.0f), cx + rr, cy, true));
+            // TW212: like the Kind of Blue cover - a warm dark photo lit from the lower left (where Miles and his
+            // trumpet are), a hint of his blue-grey suit, and the steel-blue title with the band list at the top right
+            auto glow = [&] (float fx, float fy, float fr, Colour col, float alpha) {
+                const float cx = r.getX() + fx * w, cy = r.getY() + fy * h, rr = fr * std::hypot(w, h);
+                g.setGradientFill(ColourGradient(col.withAlpha(alpha), cx, cy, col.withAlpha(0.0f), cx + rr, cy, true));
                 g.fillRect(r);
+            };
+            glow(0.22f, 0.62f, 0.55f, Colour(0xff8a7a5a), 0.16f);   // the warm light on Miles
+            glow(0.28f, 0.48f, 0.22f, Colour(0xffb8a98a), 0.07f);   // his face
+            glow(0.04f, 1.00f, 0.35f, Colour(0xff4f6f6c), 0.20f);   // the blue-grey suit, bottom left
+            // the shadow of Miles Davis in a suit, playing, on the left (made from a public-domain 1947 photo
+            // by William P. Gottlieb, Library of Congress - see Source/art/trumpeter-SOURCE.txt): the darker the
+            // photo, the deeper the shadow, faded out at the edges; its brightest spots catch a little light
+            {
+                struct Layers { Image shade, light; };
+                static const Layers layers = [] {
+                    Layers l;
+                    const Image src = ImageCache::getFromMemory(BinaryData::trumpeter_jpg, BinaryData::trumpeter_jpgSize);
+                    const int iw = src.getWidth(), ih = src.getHeight();
+                    l.shade = Image(Image::ARGB, iw, ih, true);
+                    l.light = Image(Image::ARGB, iw, ih, true);
+                    const Image::BitmapData in(src, Image::BitmapData::readOnly);
+                    Image::BitmapData sh(l.shade, Image::BitmapData::writeOnly), li(l.light, Image::BitmapData::writeOnly);
+                    for (int y = 0; y < ih; ++y)
+                        for (int x = 0; x < iw; ++x) {
+                            const float dx = ((float) x / iw - 0.45f) / 0.62f, dy = ((float) y / ih - 0.55f) / 0.72f;
+                            float m = jlimit(0.0f, 1.0f, (1.0f - std::sqrt(dx * dx + dy * dy)) / 0.40f);
+                            m = m * m * (3.0f - 2.0f * m);                                     // soft edge
+                            const float lum = in.getPixelColour(x, y).getBrightness();
+                            sh.setPixelColour(x, y, Colour(0xff04070b).withAlpha(std::pow(1.0f - lum, 1.5f) * m));
+                            li.setPixelColour(x, y, Colour(0xffd8d2bc).withAlpha(jmax(0.0f, lum - 0.86f) * 2.2f * m));
+                        }
+                    return l;
+                }();
+                const float aspect = (float) layers.shade.getWidth() / (float) layers.shade.getHeight();
+                float ph = h * 0.86f, pw = ph * aspect;
+                if (pw > w * 0.62f) { pw = w * 0.62f; ph = pw / aspect; }
+                const juce::Rectangle<float> dest(r.getX() - pw * 0.04f, r.getBottom() - ph, pw, ph);
+                g.setImageResamplingQuality(Graphics::highResamplingQuality);
+                const float k = milesShadow();
+                g.setOpacity(jmin(1.0f, 0.80f * k));
+                g.drawImage(layers.shade, dest, RectanglePlacement::stretchToFit);
+                g.setOpacity(jmin(1.0f, 0.30f * k));
+                g.drawImage(layers.light, dest, RectanglePlacement::stretchToFit);
+                g.setOpacity(1.0f);
             }
-            for (int i = 0; i < 3; ++i) {
-                Path p;
-                const float y0 = r.getY() + h * (0.25f + 0.25f * i);
-                p.startNewSubPath(r.getX(), y0);
-                p.cubicTo(r.getX() + w * 0.3f, y0 - h * 0.25f, r.getX() + w * 0.6f, y0 + h * 0.3f, r.getRight(), y0 - h * 0.1f);
-                g.setColour(Colour(0xffe2b65a).withAlpha(0.10f - 0.02f * i));
-                g.strokePath(p, PathStrokeType(1.5f));
-            }
-            for (int i = 0; i < 10; ++i) {
-                const float x = r.getX() + 20 + rnd.nextFloat() * (w - 40), y = r.getY() + 30 + rnd.nextFloat() * (h - 50);
-                const float hs = 6.0f + rnd.nextFloat() * 4.0f;
-                g.setColour(Colour(0xffe2b65a).withAlpha(0.14f + rnd.nextFloat() * 0.06f));
-                Path head; head.addEllipse(-hs, -hs * 0.65f, hs * 2, hs * 1.3f);
-                g.fillPath(head, AffineTransform::rotation(-0.35f).translated(x, y));
-                g.fillRect(x + hs * 0.8f, y - hs * 4.0f, 1.6f, hs * 4.0f);
-                if (i % 2 == 0) {   // a flag on every other note
-                    Path f; f.startNewSubPath(x + hs * 0.8f + 1.6f, y - hs * 4.0f);
-                    f.quadraticTo(x + hs * 2.2f, y - hs * 3.0f, x + hs * 1.8f, y - hs * 1.8f);
-                    g.strokePath(f, PathStrokeType(1.6f));
-                }
+            // top right: the steel-blue title and the band list under it
+            {
+                const float bw = jlimit(90.0f, 190.0f, w * 0.18f);
+                const float x = r.getRight() - bw - jmin(40.0f, w * 0.04f), y = r.getY() + jmin(30.0f, h * 0.05f);
+                g.setColour(Colour(0xff6fa0bf).withAlpha(0.45f));
+                g.fillRoundedRectangle(x, y, bw * 0.75f, 4.0f, 2.0f);
+                const float lens[] = { 0.95f, 0.55f, 0.5f, 0.6f, 0.45f, 0.55f };
+                g.setColour(Colour(0xffeeeadf).withAlpha(0.10f));
+                for (int i = 0; i < 6; ++i)
+                    g.fillRect(x, y + 14.0f + i * 7.0f, bw * lens[i] * 0.8f, 1.5f);
             }
         }
         else if (id == "metallica") {
@@ -419,20 +451,24 @@ namespace TwTheme
     // TW205: the Rush theme's own fonts (2112 cover lettering): Zilla Slab for text, Ultra for the title.
     // TW209: the text font follows the theme straight away too (JUCE's fonts now look their typeface up again
     // after the cache is cleared, so letters don't get mixed up on a Mac).
-    inline int & rushFontsState() { static int s = -1; return s; }   // -1 = not decided yet
+    // TW212: the Miles Davis theme has its own too (Pathway Gothic, tall and narrow like the Kind of Blue cover)
+    inline int & rushFontsState() { static int s = -1; return s; }   // -1 = not decided yet, 0 normal, 1 Rush, 2 Miles Davis
     inline bool rushFonts() { return rushFontsState() == 1; }
+    inline bool milesFonts() { return rushFontsState() == 2; }
+    inline bool themeFonts() { return rushFontsState() > 0; }
     inline bool rushTitle() { return String(current().id) == "rush"; }
+    inline bool milesTitle() { return String(current().id) == "milesdavis"; }
     // call after the theme is set: switches the text font to Zilla Slab (Rush) or back. True if it changed.
     inline bool syncRushFonts()
     {
-        const int want = rushTitle() ? 1 : 0;
+        const int want = rushTitle() ? 1 : milesTitle() ? 2 : 0;
         if (rushFontsState() == want) return false;
         static const String normalFallback = Font::getFallbackFontName();   // kept from before Rush ever ran
         const bool first = rushFontsState() < 0;
         rushFontsState() = want;
         if (!want) Font::setFallbackFontName (normalFallback);
         if (want || !first) Typeface::clearTypefaceCache();
-        std::cout << "THEME text font now: " << (want ? "Zilla Slab (Rush)" : "normal") << std::endl;
+        std::cout << "THEME text font now: " << (want == 1 ? "Zilla Slab (Rush)" : want == 2 ? "Pathway Gothic (Miles Davis)" : "normal") << std::endl;
         return !first;
     }
 

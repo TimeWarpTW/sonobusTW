@@ -1026,6 +1026,7 @@ public:
                                         if (title == "openreq" || title == "closereq") { ed->twTestShowRequests(title == "openreq"); std::cout << "REQUESTS panel " << (title == "openreq" ? "opened" : "closed") << std::endl; return; }
                                         if (title == "opensb" || title == "closesb") { ed->twTestShowSoundboard(title == "opensb"); std::cout << "SOUNDBOARD " << (title == "opensb" ? "opened" : "closed") << std::endl; return; }
                                         if (title.startsWith("split:")) { ed->twTestSetSplit(title.substring(6).getFloatValue()); std::cout << "REQUESTS split set to " << title.substring(6) << std::endl; return; }
+                                        if (title.startsWith("shade:")) { TwTheme::milesShadow() = title.substring(6).getFloatValue(); ed->applyTheme(); std::cout << "THEME Miles shadow strength " << TwTheme::milesShadow() << std::endl; return; }   // TW212 test copies
                                         if (title.startsWith("theme:")) { proc->setThemeId(title.substring(6)); ed->applyTheme(); std::cout << "THEME now " << TwTheme::current().id << std::endl; return; }   // TW205
                                         if (title == "reqnote") { std::cout << "REQUESTS note: \"" << ed->twTestRequestNote() << "\"" << std::endl; return; }
                                         if (title == "layout") { std::cout << "LAYOUT " << ed->twTestLayout() << std::endl; return; }

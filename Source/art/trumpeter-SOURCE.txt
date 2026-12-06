@@ -1,0 +1,5 @@
+trumpeter.jpg (Miles Davis theme background shadow, TW212)
+Miles Davis, New York, ca. 1947. Photo by William P. Gottlieb.
+Library of Congress, William P. Gottlieb Collection - public domain (no known restrictions).
+Source: https://commons.wikimedia.org/wiki/File:Miles_Davis,_(Gottlieb_06851)_(cropped).jpg
+Resized; the app turns it into a soft shadow when it draws it.

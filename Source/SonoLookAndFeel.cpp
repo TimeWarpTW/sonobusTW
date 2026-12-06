@@ -333,11 +333,11 @@ Typeface::Ptr SonoLookAndFeel::getTypefaceForFont (const Font& font)
 {
     // TW205: the Rush theme writes everything in Zilla Slab (a slab serif like the 2112 cover lettering).
     // Built letter by letter, so anything Zilla Slab doesn't have (the music note, arrows...) comes from the normal font.
-    if (TwTheme::rushFonts() && font.getTypefaceName() == "SonobusTW Fallback") {   // symbols Zilla Slab lacks (the music note, arrows...)
+    if (TwTheme::themeFonts() && font.getTypefaceName() == "SonobusTW Fallback") {   // symbols Zilla Slab lacks (the music note, arrows...)
         static Typeface::Ptr dejavu = Typeface::createSystemTypefaceFor (BinaryData::DejaVuSans_ttf, BinaryData::DejaVuSans_ttfSize);
         return dejavu;
     }
-    if (TwTheme::rushFonts() && font.getTypefaceName() == Font::getDefaultSansSerifFontName()) {
+    if (TwTheme::themeFonts() && font.getTypefaceName() == Font::getDefaultSansSerifFontName()) {   // TW212: also Miles Davis
         Font::setFallbackFontName ("SonobusTW Fallback");
         struct Slab : public CustomTypeface
         {
@@ -357,6 +357,10 @@ Typeface::Ptr SonoLookAndFeel::getTypefaceForFont (const Font& font)
                     }
             }
         };
+        if (TwTheme::milesFonts()) {   // Pathway Gothic has no bold: the same letters for both
+            static Typeface::Ptr pathway = new Slab (BinaryData::PathwayGothicOneRegular_ttf, BinaryData::PathwayGothicOneRegular_ttfSize, false);
+            return pathway;
+        }
         static Typeface::Ptr slab = new Slab (BinaryData::ZillaSlabRegular_ttf, BinaryData::ZillaSlabRegular_ttfSize, false);
         static Typeface::Ptr slabBold = new Slab (BinaryData::ZillaSlabBold_ttf, BinaryData::ZillaSlabBold_ttfSize, true);
         return font.isBold() ? slabBold : slab;

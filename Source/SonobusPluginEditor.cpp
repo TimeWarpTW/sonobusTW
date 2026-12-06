@@ -6014,18 +6014,24 @@ void SonobusAudioProcessorEditor::twSetTitleFont()
         static Typeface::Ptr ultra = Typeface::createSystemTypefaceFor (BinaryData::UltraRegular_ttf, BinaryData::UltraRegular_ttfSize);
         mTitleLabel->setFont(Font(ultra).withHeight(19.0f));
     }
+    else if (TwTheme::milesTitle()) {   // TW212: tall narrow letters like "MILES DAVIS" on Kind of Blue
+        static Typeface::Ptr pathway = Typeface::createSystemTypefaceFor (BinaryData::PathwayGothicOneRegular_ttf, BinaryData::PathwayGothicOneRegular_ttfSize);
+        mTitleLabel->setFont(Font(pathway).withHeight(25.0f));
+    }
     else mTitleLabel->setFont(Font(20.0f));
 }
 
 void SonobusAudioProcessorEditor::applyTheme()
 {
     TwTheme::setCurrent(processor.getThemeId());
-    const bool fontChanged = TwTheme::syncRushFonts();   // TW209: Rush's text font comes and goes straight away
+    const bool fontChanged = TwTheme::syncRushFonts();   // TW209: Rush's (TW212: and Miles Davis's) text font comes and goes straight away
     TwTheme::hueShift() = processor.getThemeHue() / 360.0f;
     TwTheme::setUserPicture(processor.getBgPicture(), processor.getBgPictureOpacity(), processor.getBgPictureSize(), processor.getBgPictureBlur());
     SonoLookAndFeel::applyThemeToAll();
     if (mTitleLabel) mTitleLabel->setColour(Label::textColourId, TwTheme::title());
     twSetTitleFont();
+    if (mConnectButton)   // TW212: the Disconnect button turns Kind of Blue steel blue in the Miles Davis theme (purple otherwise)
+        mConnectButton->setColour(TextButton::buttonOnColourId, TwTheme::milesTitle() ? Colour(0xff4f7f9f).withAlpha(0.8f) : Colour::fromFloatRGBA(0.6, 0.4, 0.6, 0.6));
     TwTheme::applyRegistered();
     if (mThemeFlag) { static_cast<TwThemeFlag*>(mThemeFlag.get())->refresh(); updateLayout(); resized(); }
     auto & desk = Desktop::getInstance();
