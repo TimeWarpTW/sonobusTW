@@ -734,9 +734,13 @@ public:
         std::cout << "SONGLIST reading web page " << url << std::endl;
         if (!ask) setStatus(TRANS("Reading the songlist page..."));
         SafePointer<SongPanel> safeThis(this);
-        Thread::launch([safeThis, url, ask] {
+        SonobusAudioProcessor * pp = &proc;
+        Thread::launch([safeThis, pp, url, ask] {
             const auto l = SongSearch::pageListing(url);
-            MessageManager::callAsync([safeThis, url, ask, l] { if (safeThis) safeThis->pageRead(url, ask, l); });
+            MessageManager::callAsync([safeThis, pp, url, ask, l] {
+                if (safeThis) safeThis->pageRead(url, ask, l);
+                else if (ask && l.ok && l.files.size() >= 2) askSavePage(*pp, nullptr, url, l);   // TW220: the song was called meanwhile (this window closed): ask anyway
+            });
         });
     }
     void pageRead (const String & url, bool ask, const SongSearch::PageListing & l)
@@ -790,14 +794,16 @@ public:
     }
     static void askSavePage (SonobusAudioProcessor & p, SafePointer<SongPanel> panel, const String & url, const SongSearch::PageListing & l)
     {
-        auto * aw = new AlertWindow(TRANS("Save as a songlist?"),
+        // TW220: "Name this songlist" - always in front (the Chart window opening at the same moment used to cover it)
+        auto * aw = new AlertWindow(TRANS("Name this songlist"),
                                     TRANS("This page has ") + String(l.files.size()) + TRANS(" charts (PDFs) on it.") + "\n\n"
-                                    + TRANS("Do you want to save this as a songlist? It will be in \"Get Charts From\", so you can type a song title and its chart is found on this page.")
+                                    + TRANS("Give this page of charts a name for the \"Get Charts From\" menu. Then type a song title and its chart is found on this page.")
                                     + "\n\n" + TRANS("Name:"),
                                     MessageBoxIconType::QuestionIcon, panel.getComponent());
         aw->addTextEditor("name", l.name);
-        aw->addButton(TRANS("Yes, save it"), 1, KeyPress(KeyPress::returnKey));
-        aw->addButton(TRANS("No"), 0, KeyPress(KeyPress::escapeKey));
+        aw->addButton(TRANS("Save"), 1, KeyPress(KeyPress::returnKey));
+        aw->addButton(TRANS("Don't save"), 0, KeyPress(KeyPress::escapeKey));
+        aw->setAlwaysOnTop(true);
         Component::SafePointer<AlertWindow> safeAw(aw);
         SonobusAudioProcessor * pp = &p;
         auto answered = [panel, pp, safeAw, url, l] (int result) {
@@ -808,6 +814,9 @@ public:
             else addPage(*pp, name.isNotEmpty() ? name : l.name, url, l);
         };
         aw->enterModalState(true, ModalCallbackFunction::create([answered] (int r) { answered(r); }), true);
+        aw->toFront(true);
+        if (auto * te = aw->getTextEditor("name")) { te->grabKeyboardFocus(); te->selectAll(); }   // just start typing to rename it
+        std::cout << "SONGLIST naming window shown" << (panel ? "" : " (Call a Song window closed)") << ", always in front: " << (aw->isAlwaysOnTop() ? "yes" : "no") << std::endl;
         const String test = SystemStats::getEnvironmentVariable("TW_SONGLIST_ANSWER", {});   // test copies: yes / no
         if (test.isNotEmpty()) {
             const String pics = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
@@ -937,7 +946,10 @@ public:
         forgetSitesButton.setButtonText(n == 0 ? TRANS("No remembered websites") : TRANS("Forget remembered websites") + " (" + String(n) + ")");
         forgetSitesButton.setEnabled(n > 0);
     }
-    void twTestLink (const String & url) { titleEdit.clear(); linkEdit.setText(url, false); callNow(); }   // test copies: call a pasted link for everyone
+    void twTestLink (const String & url) { titleEdit.clear(); linkEdit.setText(url, false); callNow(); }
+    // test copies (TW220): as if this window closed when the song was called (as it does for you)
+    void twTestLinkClosed (const String & url) { twWindowGone = true; twTestLink(url); twWindowGone = false; }
+    bool twWindowGone = false;   // test copies: call a pasted link for everyone
     void twTestPaste (const String & text) { titleEdit.setText(text, true); }   // test copies: as if pasted in the title box
     void twTestBrowse (int list) { listChoice.setSelectedId(idForList(list), sendNotification); browseButton.triggerClick(); }   // test copies
 
@@ -1157,7 +1169,7 @@ private:
         // a link you pasted: called with it, and its chart pops up for everyone (TW140)
         if (c.link.isNotEmpty()) {
             c.openAll = true;
-            checkCalledPage(proc, this, c.link);   // TW219: a page of charts: "Save as a songlist?"
+            checkCalledPage(proc, twWindowGone ? nullptr : this, c.link);   // TW219: a page of charts: "Save as a songlist?"
             proc.callSong(c);
             pickedDone();
             if (onCalled) onCalled();
