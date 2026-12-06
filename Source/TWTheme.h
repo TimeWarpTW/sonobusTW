@@ -292,15 +292,35 @@ namespace TwTheme
                 g.setColour(tint.withAlpha(a));
                 g.fillEllipse(x - sz * 0.5f, y - sz * 0.5f, sz, sz);
             }
-            // the emblem: a red five-pointed star inside a circle, softly glowing
+            // the emblem: a red five-pointed star inside a circle, softly glowing - TW206: tilted back (in perspective,
+            // like a disc leaning away: flatter, and its top a little narrower and farther off than its bottom)
             const Point<float> c(r.getRight() - jmin(w * 0.22f, 260.0f), r.getY() + jmin(h * 0.45f, 260.0f));
             const float rad = jlimit(45.0f, 120.0f, s * 0.22f);
+            const float tilt = MathConstants<float>::pi * 0.25f;        // 45 degrees back
+            const float cosT = std::cos(tilt), sinT = std::sin(tilt), dist = rad * 3.2f;
+            auto tilted = [&] (const Path & flat) {
+                Path out;
+                for (PathFlatteningIterator it (flat, {}, 0.3f); it.next();) {
+                    auto map = [&] (float x, float y) {
+                        const float k = dist / (dist - y * sinT);          // top (y < 0) farther: smaller
+                        return Point<float>(c.x + x * k, c.y + y * cosT * k);
+                    };
+                    const auto p1 = map(it.x1, it.y1), p2 = map(it.x2, it.y2);
+                    if (it.subPathIndex == 0 || out.isEmpty()) out.startNewSubPath(p1);
+                    out.lineTo(p2);
+                    if (it.closesSubPath) out.closeSubPath();
+                }
+                return out;
+            };
             g.setGradientFill(ColourGradient(Colour(0xffff3020).withAlpha(0.16f), c.x, c.y, Colour(0xffff3020).withAlpha(0.0f), c.x + rad * 1.8f, c.y, true));
-            g.fillEllipse(c.x - rad * 1.8f, c.y - rad * 1.8f, rad * 3.6f, rad * 3.6f);
+            g.fillEllipse(c.x - rad * 1.8f, c.y - rad * 1.8f * cosT, rad * 3.6f, rad * 3.6f * cosT);
+            Path ring; ring.addEllipse(-rad, -rad, rad * 2, rad * 2);
             g.setColour(Colour(0xffd01a22).withAlpha(0.45f));
-            g.drawEllipse(c.x - rad, c.y - rad, rad * 2, rad * 2, 2.5f);
-            Path star; star.addStar(c, 5, rad * 0.38f, rad * 0.95f, 0.0f);   // one point up, like the cover
-            g.setGradientFill(ColourGradient(Colour(0xffff5a3a).withAlpha(0.42f), c.x, c.y - rad, Colour(0xff9a0c14).withAlpha(0.42f), c.x, c.y + rad, false));
+            g.strokePath(tilted(ring), PathStrokeType(2.5f));
+            Path flatStar; flatStar.addStar({}, 5, rad * 0.38f, rad * 0.95f, 0.0f);   // one point up, like the cover
+            const Path star = tilted(flatStar);
+            const auto sb = star.getBounds();
+            g.setGradientFill(ColourGradient(Colour(0xffff5a3a).withAlpha(0.42f), c.x, sb.getY(), Colour(0xff9a0c14).withAlpha(0.42f), c.x, sb.getBottom(), false));
             g.fillPath(star);
             g.setColour(Colour(0xffff7a5a).withAlpha(0.35f)); g.strokePath(star, PathStrokeType(1.2f));
         }
