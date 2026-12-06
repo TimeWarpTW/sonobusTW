@@ -1005,6 +1005,16 @@ public:
                                         const auto reqs = proc->getSongRequests();
                                         std::cout << "REQUEST list: " << reqs.size() << " song(s)" << std::endl;
                                         for (auto & r : reqs) std::cout << "REQUEST   \"" << r.song.title << "\" from " << r.from.joinIntoString(", ") << "  " << (r.song.link.isNotEmpty() ? r.song.link : r.song.chartUrl) << std::endl;
+                                        const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+                                        if (dir.isNotEmpty()) {   // a picture of the leader's request list
+                                            SongRequestsPanel rp(*proc, {});
+                                            Image img = rp.createComponentSnapshot(rp.getLocalBounds(), true, 1.0f);
+                                            File png = File(dir).getChildFile("requests-" + String(reqs.size()) + ".png");
+                                            png.deleteFile();
+                                            FileOutputStream out(png);
+                                            PNGImageFormat fmt;
+                                            if (out.openedOk()) fmt.writeImageToStream(img, out);
+                                        }
                                         return;
                                     }
                                     if (title.startsWith("callreq:") || title.startsWith("dismissreq:")) {   // TW190: the leader's list: Call it / x
