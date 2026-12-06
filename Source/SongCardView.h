@@ -219,7 +219,9 @@ class ListChoiceBox : public ComboBox
 {
 public:
     int firstRemovableId = 100;
+    int customId = 99;   // TW218: "Custom..." (last line): opens a link box, never stays chosen
     std::function<void (int id)> onRemove;
+    std::function<void()> onCustom;
     Component::SafePointer<Component> shownMenu;   // test copies: the open menu (for a picture)
 
     void showPopup() override
@@ -227,14 +229,19 @@ public:
         PopupMenu m;
         for (int i = 0; i < getNumItems(); ++i) {
             const int id = getItemId(i);
-            if (id >= firstRemovableId) m.addCustomItem(id, std::make_unique<Item>(*this, id, getItemText(i), id == getSelectedId()), nullptr, getItemText(i));
+            if (id == customId) { m.addSeparator(); m.addItem(id, getItemText(i)); }
+            else if (id >= firstRemovableId) m.addCustomItem(id, std::make_unique<Item>(*this, id, getItemText(i), id == getSelectedId()), nullptr, getItemText(i));
             else m.addItem(id, getItemText(i), isItemEnabled(id), id == getSelectedId());
         }
         Component::SafePointer<ListChoiceBox> safeThis(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(this).withMinimumWidth(jmax(getWidth(), 260))
                             .withItemThatMustBeVisible(getSelectedId()).withStandardItemHeight(24),
                         [safeThis] (int result) {
-                            if (safeThis != nullptr) { safeThis->hidePopup(); if (result != 0) safeThis->setSelectedId(result); }
+                            if (safeThis != nullptr) {
+                                safeThis->hidePopup();
+                                if (result == safeThis->customId) { if (safeThis->onCustom) safeThis->onCustom(); }
+                                else if (result != 0) safeThis->setSelectedId(result);
+                            }
                         });
     }
 
@@ -368,8 +375,15 @@ public:
             // a list that can't be used here right now: Ultimate Guitar for now (your choice is kept)
             listChoice.setSelectedId(idForList(listAllowed(remembered) ? remembered : 0), dontSendNotification);
         }
+        lastListId = listChoice.getSelectedId();
         listChoice.setTooltip(TRANS("Where the song title is looked up for its chart. Stays on your choice until you change it (Ultimate Guitar each time SonobusTW starts)."));
         listChoice.onChange = [this] {
+            if (listChoice.getSelectedId() == customId) {   // TW218: picked with the keyboard: back to the list it was on
+                listChoice.setSelectedId(lastListId, dontSendNotification);
+                askCustomLink();
+                return;
+            }
+            lastListId = listChoice.getSelectedId();
             if (listChoice.getSelectedId() >= firstPageId) {   // TW217: a saved web page
                 SongSearch::chosenPage() = listChoice.getSelectedId() - firstPageId;
                 proc.setSongWebListChosen(SongSearch::chosenPage());
@@ -378,6 +392,8 @@ public:
         };
         listChoice.firstRemovableId = firstPageId;
         listChoice.onRemove = [this] (int id) { removePage(id - firstPageId); };
+        listChoice.customId = customId;
+        listChoice.onCustom = [this] { askCustomLink(); };
         addAndMakeVisible(listChoice);
         for (int k = 0; k < 4; ++k) {
             auto * b = keyButtons.add(new TextButton(RealBook::keyLabel(k)));
@@ -691,7 +707,8 @@ public:
         }
         const auto & pages = SongSearch::savedPages();
         for (int i = 0; i < pages.size(); ++i) listChoice.addItem(pages.getReference(i).name, firstPageId + i);
-        if (was != 0) listChoice.setSelectedId(was, dontSendNotification);
+        listChoice.addItem(TRANS("Custom..."), customId);   // TW218: always the last line
+        if (was != 0 && was != customId) listChoice.setSelectedId(was, dontSendNotification);
     }
     static StringArray & pagesAsked() { static StringArray a; return a; }   // links already asked about (this session)
     void checkPastedPage()
@@ -764,6 +781,46 @@ public:
             });
         }
     }
+    // TW218: Get Charts From > Custom...: type or paste a link; it goes in the link box at the top,
+    // just as if it was pasted there (a chart, a page of charts, or a Google Drive folder)
+    void askCustomLink()
+    {
+        auto * aw = new AlertWindow(TRANS("Custom"),
+                                    TRANS("Paste a link to a chart or a page of charts:"),
+                                    MessageBoxIconType::NoIcon, this);
+        aw->addTextEditor("link", {});
+        if (auto * te = aw->getTextEditor("link")) { te->setTextToShowWhenEmpty("https://...", Colours::grey); te->setSize(jmax(te->getWidth(), 380), te->getHeight()); }
+        aw->addButton(TRANS("Use this link"), 1, KeyPress(KeyPress::returnKey));
+        aw->addButton(TRANS("Cancel"), 0, KeyPress(KeyPress::escapeKey));
+        SafePointer<SongPanel> safeThis(this);
+        Component::SafePointer<AlertWindow> safeAw(aw);
+        auto answered = [safeThis, safeAw] (int result) {
+            const String link = safeAw != nullptr ? safeAw->getTextEditorContents("link").trim() : String();
+            std::cout << "SONGLIST custom link: " << (result == 1 ? (link.isNotEmpty() ? link : String("(empty)")) : String("cancelled")) << std::endl;
+            if (result == 1 && link.isNotEmpty() && safeThis) {
+                auto & e = safeThis->linkEdit;
+                e.setText(link, true);   // same as pasting it in the link box
+                e.grabKeyboardFocus();
+            }
+        };
+        aw->enterModalState(true, ModalCallbackFunction::create([answered] (int r) { answered(r); }), true);
+        if (auto * te = aw->getTextEditor("link")) te->grabKeyboardFocus();
+        const String test = SystemStats::getEnvironmentVariable("TW_CUSTOM_LINK", {});   // test copies: a link, or "cancel"
+        if (test.isNotEmpty()) {
+            const String pics = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+            Timer::callAfterDelay(1500, [safeAw, test, pics] {
+                if (safeAw == nullptr) return;
+                if (test != "cancel") safeAw->getTextEditor("link")->setText(test);
+                if (pics.isNotEmpty()) {
+                    const File f = File(pics).getChildFile("custom-" + String(Time::getMillisecondCounter() / 1000) + ".png");
+                    FileOutputStream out(f);
+                    if (out.openedOk()) { PNGImageFormat().writeImageToStream(safeAw->createComponentSnapshot(safeAw->getLocalBounds(), true, 2.0f), out); std::cout << "SONGLIST custom picture " << f.getFullPathName() << std::endl; }
+                }
+                safeAw->exitModalState(test == "cancel" ? 0 : 1);
+            });
+        }
+    }
+    void twTestCustom() { listChoice.onCustom(); }   // test copies: as if Custom... was clicked
     void savePage (const String & name, const String & url, const SongSearch::PageListing & l)
     {
         auto & pages = SongSearch::savedPages();
@@ -984,6 +1041,8 @@ private:
     // TW217: the menu's item for a list (a saved web page: the chosen one)
     int idForList (int list) const { return list == SongSearch::webPage ? firstPageId + SongSearch::chosenPage() : list + 1; }
     static constexpr int firstPageId = 100;
+    static constexpr int customId = 99;   // TW218
+    int lastListId = 1;
     bool listAllowed (int list) const
     {
         if (list == SongSearch::loungeSongs) return siteAllowed("Sonobus Lounge Songs");
