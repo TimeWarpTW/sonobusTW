@@ -345,6 +345,9 @@ private:
     std::unique_ptr<TextButton> mSongButton;
     std::unique_ptr<SongBanner> mSongBanner;
     int mSongShownChange = -1;
+    int mSongRequestsShown = -1;   // TW190: the request list change we last showed
+    void updateSongRequestsShown();
+    void showSongRequests();
     int mSongWheelShown = -1;   // TW171: the last shared Song Wheel shown
     bool mSongBannerShown = false;
     bool mSongUnseen = false;        // a song was called while the card was hidden

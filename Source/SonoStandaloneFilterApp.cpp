@@ -1007,6 +1007,12 @@ public:
                                         for (auto & r : reqs) std::cout << "REQUEST   \"" << r.song.title << "\" from " << r.from.joinIntoString(", ") << "  " << (r.song.link.isNotEmpty() ? r.song.link : r.song.chartUrl) << std::endl;
                                         return;
                                     }
+                                    if (title.startsWith("callreq:") || title.startsWith("dismissreq:")) {   // TW190: the leader's list: Call it / x
+                                        SongRequestsPanel rp(*proc, {});
+                                        const int row = title.fromFirstOccurrenceOf(":", false, false).getIntValue();
+                                        if (title.startsWith("callreq:")) rp.callRow(row); else rp.dismissRow(row);
+                                        return;
+                                    }
                                     if (*panel && title.startsWith("request:")) { (*panel)->twTestRequest(list, title.substring(8)); return; }   // TW190
                                     if (*panel && title == "stop") (*panel)->twTestStop();   // TW172: Stop showing song / Show song again
                                     else if (*panel && title == "random") {

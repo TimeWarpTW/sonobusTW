@@ -34,6 +34,7 @@ class SongBanner : public Component, public SettableTooltipClient
 public:
     std::function<void()> onClick;
     std::function<void()> onClose;   // TW154: the x - hides the card (it shows again when a song is called)
+    std::function<void()> onRequests;   // TW190: Requests (N) - the leader's request list
     SonobusAudioProcessor * proc = nullptr;
 
     SongBanner()
@@ -54,6 +55,13 @@ public:
         callButton.setColour(TextButton::buttonColourId, Colour(0xff48f773).withAlpha(0.85f));   // green, like Jamulus Mode
         callButton.setColour(TextButton::textColourOffId, Colours::black);
         addAndMakeVisible(callButton);
+
+        // TW190: song requests waiting (only the leader gets them)
+        requestsButton.setColour(TextButton::buttonColourId, Colour(0xff5b8fd6));
+        requestsButton.setColour(TextButton::textColourOffId, Colours::white);
+        requestsButton.setTooltip(TRANS("Songs people have asked you to play - click to see them and call one."));
+        requestsButton.onClick = [this] { if (onRequests) onRequests(); };
+        addChildComponent(requestsButton);
 
         // Real Book key (your own): picking one opens the chart in that key
         for (int k = 0; k < 4; ++k) {
@@ -83,6 +91,16 @@ public:
         openChart();
     }
     String chartButtonText() const { return linkButton.getButtonText(); }
+    // TW190: how many song requests are waiting (0 hides the button)
+    void setRequestCount (int n)
+    {
+        requestsButton.setButtonText(TRANS("Requests (") + String(n) + ")");
+        requestsButton.setVisible(n > 0);
+        resized();
+        repaint();
+    }
+    String requestsButtonText() const { return requestsButton.isVisible() ? requestsButton.getButtonText() : String(); }
+    Component * requestsButtonComponent() { return &requestsButton; }
     void updateChartButton()
     {
         const auto & c = card;
@@ -133,6 +151,7 @@ public:
         r.removeFromRight(6);
         linkButton.setBounds(r.removeFromRight(104));
         r.removeFromRight(6);
+        if (requestsButton.isVisible()) { requestsButton.setBounds(r.removeFromRight(104)); r.removeFromRight(6); }   // TW190
         for (int k = keyButtons.size(); --k >= 0;) {
             keyButtons[k]->setBounds(r.removeFromRight(k == 3 ? 58 : 36));
             r.removeFromRight(2);
@@ -150,6 +169,7 @@ public:
         auto area = getLocalBounds().reduced(12, 2);
         area.removeFromRight(callButton.getWidth() + 6 + closeButton.getWidth() + 6);
         if (linkButton.isVisible()) area.removeFromRight(linkButton.getWidth() + 8);
+        if (requestsButton.isVisible()) area.removeFromRight(requestsButton.getWidth() + 6);   // TW190
         if (keyButtons[0]->isVisible()) area.removeFromRight(4 * 38 + 22 + 6);
 
         if (card.isEmpty()) {
@@ -188,7 +208,135 @@ public:
 private:
     SonobusAudioProcessor::SongCard card;
     TextButton linkButton, callButton, closeButton;
+    TextButton requestsButton;   // TW190
     OwnedArray<TextButton> keyButtons;
+};
+
+
+// TW190: the leader's song requests - the songs people asked for, most asked first.
+// "Call it" calls the song for everyone (its chart pops up for them); x takes it off the list.
+class SongRequestsPanel : public Component, private Timer
+{
+public:
+    SongRequestsPanel (SonobusAudioProcessor & p, std::function<void()> called) : proc(p), onCalled(std::move(called))
+    {
+        title.setText(TRANS("Song requests"), dontSendNotification);
+        title.setFont(Font(15.0f, Font::bold));
+        addAndMakeVisible(title);
+        help.setText(TRANS("Only you see these. Songs asked for by more people are at the top."), dontSendNotification);
+        help.setFont(Font(13.0f));
+        addAndMakeVisible(help);
+        model.owner = this;
+        list.setModel(&model);
+        list.setRowHeight(40);
+        list.setColour(ListBox::backgroundColourId, Colour(0x33000000));
+        addAndMakeVisible(list);
+        refresh();
+        startTimer(1000);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced(10);
+        title.setBounds(r.removeFromTop(22));
+        help.setBounds(r.removeFromTop(20));
+        r.removeFromTop(6);
+        list.setBounds(r);
+    }
+
+    void refresh()
+    {
+        requests = proc.getSongRequests();
+        shownCount = proc.getSongRequestCount();
+        list.updateContent();
+        list.repaint();
+        setSize(480, 74 + 40 * jlimit(2, 8, requests.size()));
+    }
+
+    void callRow (int row)
+    {
+        if (!isPositiveAndBelow(row, requests.size())) return;
+        auto c = requests.getReference(row).song;
+        c.openAll = true;   // its chart pops up for everyone
+        std::cout << "REQUEST calling \"" << c.title << "\" (asked by " << requests.getReference(row).from.joinIntoString(", ") << ")" << std::endl;
+        proc.callSong(c);   // (takes it off the list)
+        if (onCalled) onCalled();
+        openSongChart(proc.getNowPlaying(), proc.getSongJazzKey());   // and for you
+        if (auto * box = findParentComponentOfClass<CallOutBox>()) box->dismiss();
+    }
+    void dismissRow (int row)
+    {
+        if (!isPositiveAndBelow(row, requests.size())) return;
+        proc.dismissSongRequest(requests.getReference(row).song.title);
+        refresh();
+    }
+
+private:
+    void timerCallback() override
+    {
+        if (proc.getSongRequestCount() != shownCount || ++ticks % 30 == 0) refresh();   // (and the "ago" times)
+    }
+
+    static String ago (int64 at)
+    {
+        const int mins = (int) ((Time::currentTimeMillis() - at) / 60000);
+        return mins < 1 ? TRANS("just now") : String(mins) + TRANS(" min ago");
+    }
+
+    struct Model : public ListBoxModel {
+        SongRequestsPanel * owner = nullptr;
+        int getNumRows() override { return jmax(1, owner->requests.size()); }
+        void paintListBoxItem (int row, Graphics & g, int w, int h, bool) override
+        {
+            if (owner->requests.isEmpty()) {
+                g.setColour (TwTheme::fixText(Colours::lightgrey));
+                g.setFont(Font(14.0f));
+                g.drawText(TRANS("No requests right now."), 8, 0, w - 16, h, Justification::centredLeft);
+                return;
+            }
+            if (!isPositiveAndBelow(row, owner->requests.size())) return;
+            const auto & r = owner->requests.getReference(row);
+            // the buttons on the right: Call it, x
+            auto area = Rectangle<int>(0, 0, w, h);
+            auto x = area.removeFromRight(30).reduced(3, 9);
+            area.removeFromRight(4);
+            auto call = area.removeFromRight(74).reduced(0, 7);
+            g.setColour(Colour(0xff48f773).withAlpha(0.85f));
+            g.fillRoundedRectangle(call.toFloat(), 4.0f);
+            g.setColour(Colours::black);
+            g.setFont(Font(13.0f, Font::bold));
+            g.drawText(TRANS("Call it"), call, Justification::centred);
+            g.setColour (TwTheme::fixText(Colours::lightgrey));
+            g.setFont(Font(16.0f));
+            g.drawText(String(CharPointer_UTF8("\xc3\x97")), x, Justification::centred);
+            area.removeFromRight(8);
+            area.removeFromLeft(8);
+            // the song, then who asked
+            const int people = r.from.size();
+            g.setColour (TwTheme::fixText(Colours::white));
+            g.setFont(Font(15.0f, Font::bold));
+            g.drawFittedText(r.song.title, area.removeFromTop(h / 2 + 2).withTrimmedTop(3), Justification::bottomLeft, 1);
+            String who = (people > 1 ? String(people) + TRANS(" people: ") : String()) + r.from.joinIntoString(", ") + "  " + String(CharPointer_UTF8("\xc2\xb7")) + "  " + ago(r.firstAt);
+            const String kt = r.song.keyTempoText();
+            if (kt.isNotEmpty()) who << "  " << String(CharPointer_UTF8("\xc2\xb7")) << "  " << kt;
+            g.setColour(people > 1 ? Colour(0xffe8a33d) : TwTheme::fixText(Colours::lightgrey));
+            g.setFont(Font(12.5f));
+            g.drawFittedText(who, area, Justification::topLeft, 1);
+        }
+        void listBoxItemClicked (int row, const MouseEvent & e) override
+        {
+            const int w = owner->list.getVisibleRowWidth();
+            if (e.x >= w - 32) owner->dismissRow(row);
+            else if (e.x >= w - 32 - 4 - 76) owner->callRow(row);
+        }
+    } model;
+
+    SonobusAudioProcessor & proc;
+    std::function<void()> onCalled;
+    Array<SonobusAudioProcessor::SongRequest> requests;
+    Label title, help;
+    ListBox list;
+    int shownCount = -1, ticks = 0;
 };
 
 
@@ -394,6 +542,22 @@ public:
         };
         addAndMakeVisible(logButton);
 
+        // TW190: the leader's song requests
+        requestsListButton.setColour(TextButton::buttonColourId, Colour(0xff5b8fd6));
+        requestsListButton.setColour(TextButton::textColourOffId, Colours::white);
+        requestsListButton.setTooltip(TRANS("Songs people have asked you to play - click to see them and call one."));
+        requestsListButton.onClick = [this] {
+            auto panel = std::make_unique<SongRequestsPanel>(proc, onCalled);
+            CallOutBox::launchAsynchronously(std::move(panel), requestsListButton.getScreenBounds(), nullptr);
+            close();
+        };
+        {
+            const int n = proc.getSongRequests().size();
+            requestsListButton.setButtonText(TRANS("Requests (") + String(n) + ")");
+            addChildComponent(requestsListButton);
+            requestsListButton.setVisible(n > 0);
+        }
+
         setSize(480, 584);
     }
 
@@ -456,7 +620,11 @@ public:
         bottom.removeFromRight(6);
         logButton.setBounds(bottom.removeFromRight(110).reduced(0, 2));
         r.removeFromBottom(8);
-        recentLabel.setBounds(r.removeFromTop(18));
+        {
+            auto lrow = r.removeFromTop(requestsListButton.isVisible() ? 24 : 18);
+            if (requestsListButton.isVisible()) { requestsListButton.setBounds(lrow.removeFromRight(110)); lrow.removeFromRight(6); }   // TW190
+            recentLabel.setBounds(lrow);
+        }
         recentList.setBounds(r.reduced(0, 2));
     }
 
@@ -1057,6 +1225,7 @@ private:
     TextButton playArrow;        // TW170: the arrow on Play for everyone (Random pick)
     TextButton browseButton;     // TW165: Browse a list... (was the small arrow next to Find)
     TextButton requestButton;    // TW190: Request (ask the leader for this song)
+    TextButton requestsListButton;   // TW190: Requests (N) - the leader's list
     Label keyLabel;
     ToggleButton autoToggle;
     Label chartWhereLabel;
