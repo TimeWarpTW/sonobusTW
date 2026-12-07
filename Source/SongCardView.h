@@ -998,6 +998,7 @@ public:
         forgetSitesButton.setButtonText(n == 0 ? TRANS("No remembered websites") : TRANS("Forget remembered websites") + " (" + String(n) + ")");
         forgetSitesButton.setEnabled(n > 0);
     }
+    void twTestShowMe (const String & t, const String & url) { titleEdit.setText(t, false); linkEdit.setText(url, false); go(false); }   // TW228 test copies: Just show me
     void twTestTitleLink (const String & t, const String & url) { titleEdit.setText(t, false); linkEdit.setText(url, false); callNow(); }   // TW227 test copies: a title and a link, then Play for everyone
     void twTestLink (const String & url) { titleEdit.clear(); linkEdit.setText(url, false); callNow(); }
     // test copies (TW220): as if this window closed when the song was called (as it does for you)
@@ -1109,7 +1110,21 @@ private:
         if (link && SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) { openDriveFolder(linkEdit.getText()); return; }
         if (everyone) { callNow(); return; }
         // just you: a pasted link opens; a title is looked up and its chart shown to you
-        if (link) { LoungeSongs::openInBrowser(SonobusAudioProcessor::SongCard::cleanLink(linkEdit.getText().trim())); return; }
+        if (link) {
+            const String clean = SonobusAudioProcessor::SongCard::cleanLink(linkEdit.getText().trim());
+            if (clean.isEmpty()) { linkNotComplete(); return; }   // TW228: never hand an unreadable link on
+            // TW228: a title + a songlist page: the song is looked up there and shown just to you
+            if (t.isNotEmpty() && looksLikeSongPage(clean)) {
+                SonobusAudioProcessor::SongCard c;
+                c.title = t;
+                onlyFinding = true;
+                lookUpOnPage(c, clean);
+                return;
+            }
+            std::cout << "SONGSEARCH showing the link (just to you) " << clean << std::endl;
+            ChartView::open(clean, t);   // TW228: where your charts show (the Chart window, or your web browser)
+            return;
+        }
         findOnly(list, t);
     }
     void textEditorTextChanged (TextEditor & e) override
@@ -1223,9 +1238,7 @@ private:
         }
         c.link = linkEdit.getText().trim();
         if (linkEdit.getText().trim().isNotEmpty() && SonobusAudioProcessor::SongCard::cleanLink(c.link).isEmpty()) {
-            linkEdit.setColour(TextEditor::outlineColourId, Colours::red);
-            linkEdit.repaint();
-            linkEdit.grabKeyboardFocus();
+            linkNotComplete();   // TW228: (now says why)
             return;
         }
         if (c.title.isEmpty() && c.link.isEmpty()) { titleEdit.grabKeyboardFocus(); return; }
@@ -1237,17 +1250,8 @@ private:
         // TW227: a song title + a songlist page in the link box: the song is looked up on that page
         if (c.link.isNotEmpty() && c.title.isNotEmpty() && !pageLookupSkip && looksLikeSongPage(c.link)
             && !(prefillLink.isNotEmpty() && c.link == prefillLink.trim() && c.title == prefillTitle.trim())) {
-            if (searching) return;
-            searching = true;
-            findButton.setEnabled(false);
-            previewButton.setEnabled(false);
-            setStatus(TRANS("Looking up \"") + c.title + TRANS("\" on that page..."));
-            const String page = SonobusAudioProcessor::SongCard::cleanLink(c.link);
-            SafePointer<SongPanel> safeThis(this);
-            Thread::launch([safeThis, page, c] {
-                const auto l = SongSearch::cachedListing(page);
-                MessageManager::callAsync([safeThis, page, c, l] { if (safeThis) safeThis->pageLookupDone(c, page, l); });
-            });
+            onlyFinding = false;
+            lookUpOnPage(c, SonobusAudioProcessor::SongCard::cleanLink(c.link));
             return;
         }
         // a link you pasted: called with it, and its chart pops up for everyone (TW140)
@@ -1298,6 +1302,29 @@ private:
         for (auto ext : { ".pdf", ".png", ".jpg", ".jpeg", ".gif" }) if (f.endsWithIgnoreCase(ext)) return false;
         return true;
     }
+    // TW227: read the songs on that page (then pageLookupDone)
+    void lookUpOnPage (const SonobusAudioProcessor::SongCard & c, const String & page)
+    {
+        if (searching) return;
+        searching = true;
+        findButton.setEnabled(false);
+        previewButton.setEnabled(false);
+        setStatus(TRANS("Looking up \"") + c.title + TRANS("\" on that page..."));
+        SafePointer<SongPanel> safeThis(this);
+        Thread::launch([safeThis, page, c] {
+            const auto l = SongSearch::cachedListing(page);
+            MessageManager::callAsync([safeThis, page, c, l] { if (safeThis) safeThis->pageLookupDone(c, page, l); });
+        });
+    }
+    // TW228: the link box has something that isn't a usable link
+    void linkNotComplete()
+    {
+        std::cout << "SONGSEARCH link not usable: \"" << linkEdit.getText() << "\"" << std::endl;
+        linkEdit.setColour(TextEditor::outlineColourId, Colours::red);
+        linkEdit.repaint();
+        linkEdit.grabKeyboardFocus();
+        setStatus(TRANS("That link isn't complete - check it starts with https:// and has no spaces."));
+    }
     // TW227: the songs on the page in the link box were read: find the title there
     void pageLookupDone (const SonobusAudioProcessor::SongCard & c, const String & page, const SongSearch::PageListing & l)
     {
@@ -1305,17 +1332,19 @@ private:
         findButton.setEnabled(true);
         previewButton.setEnabled(true);
         if (!l.ok || l.files.size() < 2) {   // not a page of songs: called with that link, as before
-            std::cout << "SONGSEARCH \"" << page << "\" isn't a songlist page: calling \"" << c.title << "\" with it" << std::endl;
+            std::cout << "SONGSEARCH \"" << page << "\" isn't a songlist page: " << (onlyFinding ? "showing" : "calling") << " \"" << c.title << "\" with it" << std::endl;
             setStatus({});
+            if (onlyFinding) { onlyFinding = false; ChartView::open(page, c.title); return; }   // TW228: Just show me
             pageLookupSkip = true;
             callNow();
             pageLookupSkip = false;
             return;
         }
-        checkCalledPage(proc, this, page);   // (offered as a songlist, once)
+        if (!onlyFinding) checkCalledPage(proc, this, page);   // (offered as a songlist, once)
         const auto r = SongSearch::matchNames(l.files, c.title);
         std::cout << "SONGSEARCH \"" << c.title << "\" on the page \"" << l.name << "\" (" << l.files.size() << " songs): " << r.matches.size() << " found, " << r.exact << " exact" << std::endl;
         if (r.matches.isEmpty()) {
+            onlyFinding = false;
             setStatus(TRANS("\"") + c.title + TRANS("\" isn't on ") + l.name + TRANS(". Check the spelling, or clear the link to look it up in Get Charts From."));
             return;
         }

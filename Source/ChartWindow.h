@@ -16,6 +16,8 @@ namespace ChartView
     inline File & supportDir() { static File f; return f; }   // TW216: SonobusTW's settings folder
     inline void openInBrowser (const String & url)
     {
+        // TW228: an empty or unreadable address made the Mac say "The application can't be opened"
+        if (url.trim().isEmpty() || !URL(url).isWellFormed()) { std::cout << "BROWSER not opened - not a usable address: \"" << url << "\"" << std::endl; return; }
         if (noBrowser()) { std::cout << "BROWSER would open: " << URL(url).toString(true) << std::endl; return; }   // (what launchInDefaultBrowser hands over)
         URL(url).launchInDefaultBrowser();
     }
