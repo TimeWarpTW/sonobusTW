@@ -998,6 +998,17 @@ public:
         forgetSitesButton.setButtonText(n == 0 ? TRANS("No remembered websites") : TRANS("Forget remembered websites") + " (" + String(n) + ")");
         forgetSitesButton.setEnabled(n > 0);
     }
+    // TW229 test copies: as if a song was showing (title + link filled in), then something pasted at the end of a box
+    void twTestPasteAfter (bool intoLink, const String & text)
+    {
+        prefillTitle = "Themes"; prefillLink = "https://openjazzbook.com/themes";
+        titleEdit.setText(prefillTitle, false); linkEdit.setText(prefillLink, false); lastLinkText = prefillLink;
+        auto & e = intoLink ? linkEdit : titleEdit;
+        e.moveCaretToEnd();
+        e.insertTextAtCaret(text);
+        SafePointer<SongPanel> safeThis(this);
+        Timer::callAfterDelay(400, [safeThis] { if (safeThis) std::cout << "SONGSEARCH after pasting: title \"" << safeThis->titleEdit.getText() << "\", link \"" << safeThis->linkEdit.getText() << "\"" << std::endl; });
+    }
     void twTestShowMe (const String & t, const String & url) { titleEdit.setText(t, false); linkEdit.setText(url, false); go(false); }   // TW228 test copies: Just show me
     void twTestTitleLink (const String & t, const String & url) { titleEdit.setText(t, false); linkEdit.setText(url, false); callNow(); }   // TW227 test copies: a title and a link, then Play for everyone
     void twTestLink (const String & url) { titleEdit.clear(); linkEdit.setText(url, false); callNow(); }
@@ -1127,8 +1138,36 @@ private:
         }
         findOnly(list, t);
     }
+    // TW229: where each link (http:// or https://) starts in a text
+    static Array<int> linkStarts (const String & t)
+    {
+        Array<int> at;
+        const String low = t.toLowerCase();
+        for (int i = 0; (i = low.indexOf(i, "http")) >= 0; ++i)
+            if (low.substring(i).startsWith("http://") || low.substring(i).startsWith("https://")) at.add(i);
+        return at;
+    }
+    String lastLinkText;   // TW229: the link box before this change
     void textEditorTextChanged (TextEditor & e) override
     {
+        // TW229: a link pasted into the link box next to the one already there (the song that was showing):
+        // keep just the one you pasted - the two run together otherwise ("...themeshttps://...")
+        if (&e == &linkEdit) {
+            const String now = linkEdit.getText(), before = lastLinkText;
+            lastLinkText = now;
+            const auto at = linkStarts(now);
+            if (at.size() >= 2) {
+                String keep;
+                if (before.isNotEmpty() && now.startsWith(before)) keep = now.substring(before.length());
+                else if (before.isNotEmpty() && now.endsWith(before)) keep = now.dropLastCharacters(before.length());
+                if (linkStarts(keep).size() != 1) keep = now.substring(at.getLast());   // (otherwise: the last one)
+                keep = keep.trim().upToFirstOccurrenceOf(" ", false, false);
+                std::cout << "SONGSEARCH link box had two links: kept " << keep << std::endl;
+                lastLinkText = keep;
+                linkEdit.setText(keep, false);
+                linkEdit.moveCaretToEnd();
+            }
+        }
         // a different song typed over the one showing: its link isn't this song's (TW140)
         if (&e == &titleEdit && prefillLink.isNotEmpty() && linkEdit.getText().trim() == prefillLink
             && titleEdit.getText().trim() != prefillTitle) {
@@ -1142,11 +1181,22 @@ private:
             recentList.updateContent();
             recentList.repaint();
         }
-        // a link pasted into the title box goes to the link box
-        if (&e == &titleEdit && titleEdit.getText().trim().startsWithIgnoreCase("http")) {
-            linkEdit.setText(titleEdit.getText().trim(), false);
-            titleEdit.clear();
-            titleEdit.grabKeyboardFocus();
+        // a link pasted into the title box goes to the link box (TW229: also when pasted after a title -
+        // the title stays, unless it was just the song that was showing)
+        if (&e == &titleEdit) {
+            const String tt = titleEdit.getText();
+            const auto at = linkStarts(tt);
+            if (!at.isEmpty()) {
+                const String link = tt.substring(at.getLast()).trim().upToFirstOccurrenceOf(" ", false, false);
+                String rest = tt.substring(0, at.getFirst()).trim();
+                if (rest == prefillTitle.trim()) rest.clear();
+                std::cout << "SONGSEARCH link pasted in the title box: link " << link << ", title \"" << rest << "\"" << std::endl;
+                linkEdit.setText(link, false);
+                lastLinkText = link;
+                titleEdit.setText(rest, false);
+                titleEdit.grabKeyboardFocus();
+                titleEdit.moveCaretToEnd();
+            }
         }
         // TW182: a Google Drive folder link: its songs become a song list
         if (&e == &titleEdit || &e == &linkEdit) {
