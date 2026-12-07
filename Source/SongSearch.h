@@ -9,6 +9,7 @@
 // The lookups run in the background; the answer comes back on the message thread.
 
 #pragma once
+#include <map>
 
 #include <JuceHeader.h>
 #include "RealBook.h"
@@ -251,7 +252,7 @@ namespace SongSearch
     }
 
     // TW217: the chart PDFs a web page links to (each once, named by its link text, else its file name)
-    struct PageListing { String name; Array<Match> files; bool ok = false; bool songPages = false; };   // songPages: each song is a web page, not a file (TW225)
+    struct PageListing { String name; Array<Match> files; bool ok = false; bool songPages = false; bool insideFolders = false; };   // songPages: each song is a web page, not a file (TW225)
     inline String plainText (String html)
     {
         String out; bool tag = false;
@@ -281,6 +282,7 @@ namespace SongSearch
     }
     struct DriveListing { String name; Array<Match> files, folders; bool ok = false; };
     inline DriveListing driveListing (const String & folderId, const String & key);
+    inline DriveListing driveListingWithInside (const String & folderId, const String & key);
     inline String driveFolderId (const String & link);
     inline String driveResourceKey (const String & link);
 
@@ -289,7 +291,7 @@ namespace SongSearch
         PageListing l;
         // TW231: a saved songlist can be a Google Drive folder: its charts
         if (const String id = driveFolderId(pageUrl); id.isNotEmpty()) {
-            const auto d = driveListing(id, driveResourceKey(pageUrl));
+            const auto d = driveListingWithInside(id, driveResourceKey(pageUrl));   // TW232: and the folders inside it
             l.ok = d.ok;
             l.name = d.name;
             l.files = d.files;
@@ -649,6 +651,40 @@ namespace SongSearch
         std::stable_sort(files.begin(), files.end(), [] (const Entry & a, const Entry & b) { return a.raw.compareNatural(b.raw) < 0; });
         for (auto & e : files) d.files.add(e.m);
         return d;
+    }
+
+    // TW232: a folder's charts plus the charts in the folders inside it (and inside those), for a
+    // saved songlist. Up to 3 levels down, 100 folders and 3000 charts. A song name found in more
+    // than one folder gets its folder's name after it, e.g. "Blue Bossa (Set 2)".
+    inline DriveListing driveListingWithInside (const String & folderId, const String & key)
+    {
+        DriveListing top = driveListing(folderId, key);
+        if (!top.ok || top.folders.isEmpty()) return top;
+        struct Found { Match m; String folder; };
+        std::vector<Found> all;
+        for (auto & m : top.files) all.push_back({ m, {} });
+        struct Todo { Match folder; int level; };
+        std::vector<Todo> todo;
+        for (auto & f : top.folders) todo.push_back({ f, 1 });
+        int foldersRead = 0;
+        for (size_t i = 0; i < todo.size() && foldersRead < 100 && all.size() < 3000; ++i) {
+            const auto t = todo[i];
+            const auto d = driveListing(driveFolderId(t.folder.url), driveResourceKey(t.folder.url));
+            ++foldersRead;
+            if (!d.ok) continue;
+            for (auto & m : d.files) { if (all.size() >= 3000) break; all.push_back({ m, t.folder.title }); }
+            if (t.level < 3) for (auto & f : d.folders) todo.push_back({ f, t.level + 1 });
+        }
+        std::map<String, int> seen;
+        for (auto & f : all) seen[f.m.title.toLowerCase()]++;
+        top.files.clear();
+        for (auto & f : all) {
+            Match m = f.m;
+            if (seen[m.title.toLowerCase()] > 1 && f.folder.isNotEmpty()) m.title << " (" << f.folder << ")";
+            top.files.add(m);
+        }
+        top.folders.clear();
+        return top;
     }
 
     // looks the title up in a list (in the background); done is called on the message thread.

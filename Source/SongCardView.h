@@ -715,19 +715,37 @@ public:
         matches.clear();
         for (auto & f : d.folders) matches.add({ TRANS("Folder: ") + f.title, f.url });
         matches.addArray(d.files);
-        if (offerSave && d.files.size() >= 1) {   // TW231: save this folder as its own line in "Get Charts From"?
+        if (offerSave && (d.files.size() >= 1 || d.folders.size() >= 1)) {   // TW231: save this folder as its own line in "Get Charts From"?
             const String url = SongSearch::driveFolderUrl(id, key);
             bool saved = false;
             for (auto & pg : SongSearch::savedPages()) if (SongSearch::driveFolderId(pg.url) == id) saved = true;
             if (!saved && !pagesAsked().contains(url)) {
                 pagesAsked().add(url);
-                SongSearch::PageListing l;
-                l.ok = true;
-                l.name = d.name.isNotEmpty() ? d.name : TRANS("Google Drive folder");
-                l.files = d.files;
                 SafePointer<SongPanel> safeThis(this);
                 SonobusAudioProcessor * pp = &proc;
-                MessageManager::callAsync([safeThis, pp, url, l] { askSavePage(*pp, safeThis, url, l); });
+                const String name = d.name.isNotEmpty() ? d.name : TRANS("Google Drive folder");
+                auto ask = [safeThis, pp, url, name] (const Array<SongSearch::Match> & files, bool inside) {
+                    if (files.isEmpty()) return;
+                    SongSearch::PageListing l;
+                    l.ok = true;
+                    l.name = name;
+                    l.files = files;
+                    l.insideFolders = inside;
+                    askSavePage(*pp, safeThis, url, l);
+                };
+                if (d.folders.isEmpty()) MessageManager::callAsync([ask, files = d.files] { ask(files, false); });
+                else {   // TW232: its folders' charts too (read in the background first)
+                    std::cout << "DRIVE reading the " << d.folders.size() << " folder(s) inside it" << std::endl;
+                    setStatus(TRANS("Reading the folders inside it..."));
+                    Thread::launch([safeThis, ask, id, key] {
+                        const auto all = SongSearch::driveListingWithInside(id, key);
+                        MessageManager::callAsync([safeThis, ask, all] {
+                            std::cout << "DRIVE with the folders inside: " << all.files.size() << " charts" << std::endl;
+                            if (safeThis) safeThis->setStatus({});
+                            ask(all.files, true);
+                        });
+                    });
+                }
             }
         }
         matchList = SongSearch::googleDrive;
@@ -862,7 +880,7 @@ public:
         // TW220: "Name this songlist" - always in front (the Chart window opening at the same moment used to cover it)
         auto * aw = new AlertWindow(TRANS("Name this songlist"),
                                     (SongSearch::driveFolderId(url).isNotEmpty()   // TW231: a Google Drive folder
-                                         ? TRANS("This Google Drive folder has ") + String(l.files.size()) + TRANS(" charts in it.") + "\n\n"
+                                         ? TRANS("This Google Drive folder has ") + String(l.files.size()) + (l.insideFolders ? TRANS(" charts in it (including the folders inside it).") : TRANS(" charts in it.")) + "\n\n"
                                            + TRANS("Give this folder a name for the \"Get Charts From\" menu. Then type a song title and its chart is found in this folder.")
                                          : TRANS("This page has ") + String(l.files.size()) + (l.songPages ? TRANS(" songs on it (each song's chart is on its own page).") : TRANS(" charts (PDFs or pictures) on it.")) + "\n\n"
                                            + TRANS("Give this page of charts a name for the \"Get Charts From\" menu. Then type a song title and its chart is found on this page."))
