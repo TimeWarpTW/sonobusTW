@@ -753,7 +753,7 @@ public:
         }
         const auto & pages = SongSearch::savedPages();
         for (int i = 0; i < pages.size(); ++i) listChoice.addItem(pages.getReference(i).name, firstPageId + i);
-        listChoice.addItem(TRANS("Custom..."), customId);   // TW218: always the last line
+        listChoice.addItem(TRANS("Add New Songlist"), customId);   // TW218: always the last line
         if (was != 0 && was != customId) listChoice.setSelectedId(was, dontSendNotification);
     }
     static StringArray & pagesAsked() { static StringArray a; return a; }   // links already asked about (this session)
@@ -880,7 +880,7 @@ public:
     // just as if it was pasted there (a chart, a page of charts, or a Google Drive folder)
     void askCustomLink()
     {
-        auto * aw = new AlertWindow(TRANS("Custom"),
+        auto * aw = new AlertWindow(TRANS("Add New Songlist"),
                                     TRANS("Paste a link to a chart or a page of charts:"),
                                     MessageBoxIconType::NoIcon, this);
         aw->addTextEditor("link", {});
@@ -893,6 +893,7 @@ public:
             const String link = safeAw != nullptr ? safeAw->getTextEditorContents("link").trim() : String();
             std::cout << "SONGLIST custom link: " << (result == 1 ? (link.isNotEmpty() ? link : String("(empty)")) : String("cancelled")) << std::endl;
             if (result == 1 && link.isNotEmpty() && safeThis) {
+                pagesAsked().removeString(SonobusAudioProcessor::SongCard::cleanLink(link));   // TW222: Add New Songlist always asks
                 auto & e = safeThis->linkEdit;
                 e.setText(link, true);   // same as pasting it in the link box
                 e.grabKeyboardFocus();
@@ -944,6 +945,7 @@ public:
         auto & pages = SongSearch::savedPages();
         if (!isPositiveAndBelow(index, pages.size())) return;
         const String name = pages.getReference(index).name;
+        pagesAsked().removeString(pages.getReference(index).url);   // TW222: adding it again asks again
         const bool wasChosen = listChoice.getSelectedId() == firstPageId + index;
         pages.remove(index);
         if (SongSearch::chosenPage() > index || SongSearch::chosenPage() >= pages.size()) SongSearch::chosenPage() = jmax(0, SongSearch::chosenPage() - 1);
