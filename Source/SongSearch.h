@@ -279,9 +279,22 @@ namespace SongSearch
         dir = dir.length() > root.length() ? dir.upToLastOccurrenceOf("/", true, false) : root + "/";
         return dir + href;
     }
+    struct DriveListing { String name; Array<Match> files, folders; bool ok = false; };
+    inline DriveListing driveListing (const String & folderId, const String & key);
+    inline String driveFolderId (const String & link);
+    inline String driveResourceKey (const String & link);
+
     inline PageListing pageListing (const String & pageUrl)
     {
         PageListing l;
+        // TW231: a saved songlist can be a Google Drive folder: its charts
+        if (const String id = driveFolderId(pageUrl); id.isNotEmpty()) {
+            const auto d = driveListing(id, driveResourceKey(pageUrl));
+            l.ok = d.ok;
+            l.name = d.name;
+            l.files = d.files;
+            return l;
+        }
         const String page = fetchText(pageUrl);
         if (page.isEmpty()) return l;
         l.ok = true;
@@ -382,8 +395,6 @@ namespace SongSearch
         return l;
     }
 
-    struct DriveListing { String name; Array<Match> files, folders; bool ok = false; };
-    inline DriveListing driveListing (const String & folderId, const String & key);
 
     // the whole song list (Lounge Songs or 305Keepers), downloaded or from the 10-minute cache.
     // (call it off the message thread: it may download)

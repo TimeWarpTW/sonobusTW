@@ -673,7 +673,8 @@ public:
     }
     // TW182: read a Google Drive folder, make it the Google Drive song list (remembered), and show
     // its songs here - click one to call it for everyone
-    void openDriveFolder (const String & link)
+    // offerSave (TW231): a pasted folder link - ask to save it as its own songlist (once)
+    void openDriveFolder (const String & link, bool offerSave = false)
     {
         const String id = SongSearch::driveFolderId(link), key = SongSearch::driveResourceKey(link);   // TW185: and its key
         if (id.isEmpty() || readingDrive) return;
@@ -681,12 +682,12 @@ public:
         std::cout << "DRIVE reading folder " << id << (key.isNotEmpty() ? " (with its resource key)" : "") << std::endl;
         setStatus(TRANS("Reading the Google Drive folder..."));
         SafePointer<SongPanel> safeThis(this);
-        Thread::launch([safeThis, id, key] {
+        Thread::launch([safeThis, id, key, offerSave] {
             const auto d = SongSearch::driveListing(id, key);
-            MessageManager::callAsync([safeThis, id, key, d] { if (safeThis) safeThis->driveFolderRead(id, key, d); });
+            MessageManager::callAsync([safeThis, id, key, d, offerSave] { if (safeThis) safeThis->driveFolderRead(id, key, d, offerSave); });
         });
     }
-    void driveFolderRead (const String & id, const String & key, const SongSearch::DriveListing & d)
+    void driveFolderRead (const String & id, const String & key, const SongSearch::DriveListing & d, bool offerSave = false)
     {
         readingDrive = false;
         std::cout << "DRIVE folder \"" << d.name << "\": " << (d.ok ? String(d.files.size()) + " songs, " + String(d.folders.size()) + " folders" : String("couldn't read it")) << std::endl;
@@ -714,6 +715,21 @@ public:
         matches.clear();
         for (auto & f : d.folders) matches.add({ TRANS("Folder: ") + f.title, f.url });
         matches.addArray(d.files);
+        if (offerSave && d.files.size() >= 1) {   // TW231: save this folder as its own line in "Get Charts From"?
+            const String url = SongSearch::driveFolderUrl(id, key);
+            bool saved = false;
+            for (auto & pg : SongSearch::savedPages()) if (SongSearch::driveFolderId(pg.url) == id) saved = true;
+            if (!saved && !pagesAsked().contains(url)) {
+                pagesAsked().add(url);
+                SongSearch::PageListing l;
+                l.ok = true;
+                l.name = d.name.isNotEmpty() ? d.name : TRANS("Google Drive folder");
+                l.files = d.files;
+                SafePointer<SongPanel> safeThis(this);
+                SonobusAudioProcessor * pp = &proc;
+                MessageManager::callAsync([safeThis, pp, url, l] { askSavePage(*pp, safeThis, url, l); });
+            }
+        }
         matchList = SongSearch::googleDrive;
         matchCard = {};
         matchCard.key = keyEdit.getText().trim();
@@ -845,8 +861,11 @@ public:
     {
         // TW220: "Name this songlist" - always in front (the Chart window opening at the same moment used to cover it)
         auto * aw = new AlertWindow(TRANS("Name this songlist"),
-                                    TRANS("This page has ") + String(l.files.size()) + (l.songPages ? TRANS(" songs on it (each song's chart is on its own page).") : TRANS(" charts (PDFs or pictures) on it.")) + "\n\n"
-                                    + TRANS("Give this page of charts a name for the \"Get Charts From\" menu. Then type a song title and its chart is found on this page.")
+                                    (SongSearch::driveFolderId(url).isNotEmpty()   // TW231: a Google Drive folder
+                                         ? TRANS("This Google Drive folder has ") + String(l.files.size()) + TRANS(" charts in it.") + "\n\n"
+                                           + TRANS("Give this folder a name for the \"Get Charts From\" menu. Then type a song title and its chart is found in this folder.")
+                                         : TRANS("This page has ") + String(l.files.size()) + (l.songPages ? TRANS(" songs on it (each song's chart is on its own page).") : TRANS(" charts (PDFs or pictures) on it.")) + "\n\n"
+                                           + TRANS("Give this page of charts a name for the \"Get Charts From\" menu. Then type a song title and its chart is found on this page."))
                                     + "\n\n" + TRANS("Name:"),
                                     MessageBoxIconType::QuestionIcon, panel.getComponent());
         aw->addTextEditor("name", l.name);
@@ -899,6 +918,8 @@ public:
             std::cout << "SONGLIST custom link: " << (result == 1 ? (link.isNotEmpty() ? link : String("(empty)")) : String("cancelled")) << std::endl;
             if (result == 1 && link.isNotEmpty() && safeThis) {
                 pagesAsked().removeString(SonobusAudioProcessor::SongCard::cleanLink(link));   // TW222: Add New Songlist always asks
+                if (const String fid = SongSearch::driveFolderId(link); fid.isNotEmpty())   // TW231: (a Google Drive folder too)
+                    pagesAsked().removeString(SongSearch::driveFolderUrl(fid, SongSearch::driveResourceKey(link)));
                 auto & e = safeThis->linkEdit;
                 e.setText(link, true);   // same as pasting it in the link box
                 e.grabKeyboardFocus();
@@ -1118,7 +1139,7 @@ private:
             return;
         }
         // TW182: a Google Drive folder link: show its songs to pick from
-        if (link && SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) { openDriveFolder(linkEdit.getText()); return; }
+        if (link && SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) { openDriveFolder(linkEdit.getText(), true); return; }
         if (everyone) { callNow(); return; }
         // just you: a pasted link opens; a title is looked up and its chart shown to you
         if (link) {
@@ -1201,7 +1222,7 @@ private:
         // TW182: a Google Drive folder link: its songs become a song list
         if (&e == &titleEdit || &e == &linkEdit) {
             const String id = SongSearch::driveFolderId(linkEdit.getText());
-            if (id.isNotEmpty()) openDriveFolder(linkEdit.getText());
+            if (id.isNotEmpty()) openDriveFolder(linkEdit.getText(), true);   // TW231: and offer to save it as a songlist
             else checkPastedPage();   // TW217: a web page with several chart PDFs: save it as a songlist?
         }
     }
