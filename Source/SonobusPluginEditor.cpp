@@ -2075,6 +2075,8 @@ SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
     ChartView::onChanged() = nullptr;
     ChartView::onPick() = nullptr;   // TW219
     ChartView::onClosed() = nullptr;   // TW223
+    SongWindow::window().reset();   // TW224
+    songWindowCloser() = nullptr;
     ChartView::onManyTabs() = nullptr;
     ChartView::window().reset();   // TW174: and the Chart window
     if (menuBarModel) {
@@ -2558,6 +2560,7 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
         if (mStartupCheckState < 3) startupRoomCheckTick();
         updateSongBanner();
         // TW223: a song called from Call a song opened in your web browser: when you come back to SonobusTW, the window opens again
+        SongWindow::keepAbove(Process::isForegroundProcess());   // TW224
         if (mSongResumePending && !mSongResumeInApp && !ChartView::noBrowser()) {
             if (!Process::isForegroundProcess()) mSongResumeLeft = true;
             else if (mSongResumeLeft) resumeSongPanel();
@@ -3707,6 +3710,7 @@ bool SonobusAudioProcessorEditor::twTestCallBoxOpen()
     for (int i = desk.getNumComponents(); --i >= 0;)
         if (auto * cb = dynamic_cast<CallOutBox*>(desk.getComponent(i)))
             for (auto * ch : cb->getChildren()) if (dynamic_cast<SongPanel*>(ch)) { cb->dismiss(); return true; }
+    if (SongWindow::isOpen()) return true;   // TW224
     return false;
 }
 bool SonobusAudioProcessorEditor::twTestCardShown() const { return mSongBanner && mSongBanner->isVisible(); }
@@ -3743,11 +3747,16 @@ std::function<void()> SonobusAudioProcessorEditor::songCalledHere()
 
 void SonobusAudioProcessorEditor::showSongPanelWithRequest (const SonobusAudioProcessor::SongRequest & r)
 {
+    if (SongWindow::isOpen() && SongWindow::window()->panel() != nullptr) {   // TW224: already open: the request goes in it
+        SongWindow::window()->panel()->fillFromRequest(r);
+        SongWindow::front();
+        return;
+    }
     auto panel = std::make_unique<SongPanel>(processor, songCalledHere());
     panel->fillFromRequest(r);
     if (ChartView::noBrowser()) {   // (test copies: no pop-up)
         std::cout << "SONGSEARCH title box now: \"" << panel->twTestTitle() << "\"" << std::endl; return; }
-    CallOutBox::launchAsynchronously(std::move(panel), mSongBanner->isVisible() ? mSongBanner->getScreenBounds().withWidth(200) : mSongButton->getScreenBounds(), nullptr);
+    SongWindow::show(processor, std::move(panel));   // TW224
 }
 
 void SonobusAudioProcessorEditor::twTestBoxRequest (const String & t) { if (mSongRequestBox) mSongRequestBox->twTestRequest(t); }
@@ -3770,7 +3779,7 @@ void SonobusAudioProcessorEditor::resumeSongPanel()   // TW223
     mSongResumeLeft = false;
     auto panel = std::make_unique<SongPanel>(processor, songCalledHere());
     if (!panel->restoreFromResume()) return;
-    CallOutBox::launchAsynchronously(std::move(panel), mSongBanner->isVisible() ? mSongBanner->getScreenBounds().withWidth(200) : mSongButton->getScreenBounds(), nullptr);
+    SongWindow::show(processor, std::move(panel));   // TW224
 }
 void SonobusAudioProcessorEditor::twTestBackFromBrowser()   // test copies: as if you came back to SonobusTW from the web browser
 {
@@ -3783,8 +3792,8 @@ void SonobusAudioProcessorEditor::showSongPanel()
 {
     mSongResumePending = false;   // TW223: you opened it yourself
     SongPanel::resumeState().valid = false;
-    auto panel = std::make_unique<SongPanel>(processor, songCalledHere());
-    CallOutBox::launchAsynchronously(std::move(panel), mSongBanner->isVisible() ? mSongBanner->getScreenBounds().withWidth(200) : mSongButton->getScreenBounds(), nullptr);
+    if (SongWindow::isOpen()) { SongWindow::front(); return; }   // TW224: only one
+    SongWindow::show(processor, std::make_unique<SongPanel>(processor, songCalledHere()));
 }
 
 void SonobusAudioProcessorEditor::updateSongBanner()

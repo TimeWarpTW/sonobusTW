@@ -332,6 +332,9 @@ private:
     bool over = false;
 };
 
+// TW224: closes the Call a song window (set by SongWindow, below)
+inline std::function<void()> & songWindowCloser() { static std::function<void()> f; return f; }
+
 class SongPanel : public Component, private TextEditor::Listener
 {
 public:
@@ -886,6 +889,7 @@ public:
                                     MessageBoxIconType::NoIcon, this);
         aw->addTextEditor("link", {});
         if (auto * te = aw->getTextEditor("link")) { te->setTextToShowWhenEmpty("https://...", Colours::grey); te->setSize(jmax(te->getWidth(), 380), te->getHeight()); }
+        aw->setAlwaysOnTop(true);   // TW224: (in front of the Call a song window)
         aw->addButton(TRANS("Use this link"), 1, KeyPress(KeyPress::returnKey));
         aw->addButton(TRANS("Cancel"), 0, KeyPress(KeyPress::escapeKey));
         SafePointer<SongPanel> safeThis(this);
@@ -1477,6 +1481,7 @@ private:
     {
         if (proc.getSongChangeCount() != openedAtChange) saveForResume();   // TW223: called a song: remember this window as it is
         if (auto * box = findParentComponentOfClass<CallOutBox>()) box->dismiss();
+        else if (findParentComponentOfClass<DocumentWindow>() != nullptr) { if (auto & f = songWindowCloser()) f(); }   // TW224
     }
 public:
     // TW223: the Call a song window as you left it when you called a song - it opens again like
@@ -1603,4 +1608,55 @@ private:
     bool readingDrive = false;   // TW182
     SonobusAudioProcessor::SongCard matchCard;
     OwnedArray<TextButton> keyButtons;
+};
+
+// TW224: Call a song in its own window - drag it by its title bar; it stays where you put it (also next time),
+// stays open when you click elsewhere, and floats above SonobusTW while SonobusTW is the app in front
+class SongWindow : public DocumentWindow
+{
+public:
+    SongWindow (SonobusAudioProcessor & p, std::unique_ptr<SongPanel> panel)
+        : DocumentWindow(TRANS("Call a song"), TwTheme::tint(Colour(0xff22344a)), DocumentWindow::closeButton), proc(p)
+    {
+        setUsingNativeTitleBar(true);
+        setContentOwned(panel.release(), true);
+        setResizable(false, false);
+        const auto xy = StringArray::fromTokens(proc.getSongWindowPos(), " ", "");
+        bool placed = false;
+        if (xy.size() == 2) {
+            const juce::Rectangle<int> r(xy[0].getIntValue(), xy[1].getIntValue(), getWidth(), getHeight());
+            for (auto & d : Desktop::getInstance().getDisplays().displays)
+                if (d.userArea.contains(r.getPosition().translated(40, 10))) { setTopLeftPosition(r.getPosition()); placed = true; break; }
+        }
+        if (!placed) centreWithSize(getWidth(), getHeight());
+        setAlwaysOnTop(Process::isForegroundProcess());
+        setVisible(true);
+        loaded = true;
+    }
+    ~SongWindow() override { savePos(); }
+    void closeButtonPressed() override { closeLater(); }
+    void moved() override { DocumentWindow::moved(); savePos(); }
+    SongPanel * panel() { return dynamic_cast<SongPanel*>(getContentComponent()); }
+
+    static std::unique_ptr<SongWindow> & window() { static std::unique_ptr<SongWindow> w; return w; }
+    static bool isOpen() { return window() != nullptr; }
+    static void closeLater() { MessageManager::callAsync([] { if (window()) { std::cout << "SONGSEARCH Call a song window closed" << std::endl; window().reset(); } }); }
+    // opens it with this panel (or puts this panel in the one already open)
+    static void show (SonobusAudioProcessor & p, std::unique_ptr<SongPanel> panel)
+    {
+        if (window() != nullptr) window()->setContentOwned(panel.release(), true);
+        else {
+            window() = std::make_unique<SongWindow>(p, std::move(panel));
+            songWindowCloser() = [] { closeLater(); };
+        }
+        window()->toFront(true);
+        std::cout << "SONGSEARCH Call a song window open at " << window()->getX() << " " << window()->getY() << std::endl;
+    }
+    static void front() { if (window()) window()->toFront(true); }
+    // floats above SonobusTW only while SonobusTW is in front (not over your web browser)
+    static void keepAbove (bool sonobusInFront) { if (window() && window()->isAlwaysOnTop() != sonobusInFront) window()->setAlwaysOnTop(sonobusInFront); }
+private:
+    void savePos() { if (loaded) proc.setSongWindowPos(String(getX()) + " " + String(getY())); }
+    SonobusAudioProcessor & proc;
+    bool loaded = false;
 };

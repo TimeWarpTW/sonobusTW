@@ -605,6 +605,9 @@ public:
     String getSongWebLists() const { return mState.state.getProperty("twWebLists", "").toString(); }
     void setSongWebListChosen (int i) { mState.state.setProperty("twWebListChosen", i, nullptr); }
     int getSongWebListChosen() const { return (int) mState.state.getProperty("twWebListChosen", 0); }
+    // TW224: where you last put the Call a song window ("x y" on the screen; empty = not moved yet)
+    void setSongWindowPos (const String & s) { mState.state.setProperty("twSongWinPos", s, nullptr); }
+    String getSongWindowPos() const { return mState.state.getProperty("twSongWinPos", "").toString(); }
     void setSongAutoCharts (bool yes) { mState.state.setProperty("twAutoCharts", yes, nullptr); }
     bool getSongAutoCharts() const { return (bool) mState.state.getProperty("twAutoCharts", false); }
     // TW174: charts show in a SonobusTW Chart window (true) or your web browser (false)

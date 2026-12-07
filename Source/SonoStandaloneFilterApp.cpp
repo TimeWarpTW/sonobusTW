@@ -1004,6 +1004,24 @@ public:
                                             std::cout << "CHART test click " << title << ": " << (c->runJs("(function(){var a=[].filter.call(document.querySelectorAll('a'),function(x){return /\\.pdf/i.test(x.href)})[" + String(title.substring(11).getIntValue()) + "];if(a)a.click();})();") ? "sent" : "FAILED") << std::endl;
                                         return;
                                     }
+                                    // TW224: the Call a song window: open it (as the Charts button does), move it, close it
+                                    if (title == "songwindow") {
+                                        if (auto * e = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) e->twTestPressCharts();
+                                        Timer::callAfterDelay(1500, [] {
+                                            auto & w = SongWindow::window();
+                                            std::cout << "SONGSEARCH Call a song window " << (w ? "open at " + String(w->getX()) + " " + String(w->getY()) + ", " + String(w->getWidth()) + "x" + String(w->getHeight()) + ", draggable title bar: " + (w->isUsingNativeTitleBar() ? "yes" : "no") : String("NOT open")) << std::endl;
+                                            const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+                                            if (w && dir.isNotEmpty()) {
+                                                const File f = File(dir).getChildFile("callasong-window-" + String(Time::getMillisecondCounter() / 1000) + ".png");
+                                                FileOutputStream out(f);
+                                                if (out.openedOk()) PNGImageFormat().writeImageToStream(w->createComponentSnapshot(w->getLocalBounds(), true, 1.0f), out);
+                                            }
+                                        });
+                                        return;
+                                    }
+                                    if (title.startsWith("songwinmove:")) { if (auto & w = SongWindow::window()) { w->setTopLeftPosition(title.substring(12).upToFirstOccurrenceOf(",", false, false).getIntValue(), title.fromFirstOccurrenceOf(",", false, false).getIntValue()); std::cout << "SONGSEARCH Call a song window moved to " << w->getX() << " " << w->getY() << std::endl; } return; }
+                                    if (title.startsWith("songwinlink:")) { if (auto & w = SongWindow::window()) if (auto * sp = w->panel()) sp->twTestLink(title.substring(12)); return; }   // TW224: call a link from the window
+                                    if (title == "songwinclose") { if (SongWindow::window()) SongWindow::window()->closeButtonPressed(); return; }
                                     if (title == "chartclose") { ChartView::close(); return; }   // TW223: as if you closed the Chart window
                                     if (title == "browserback") { if (auto * e = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) e->twTestBackFromBrowser(); return; }   // TW223
                                     if (title == "chartpic") {   // test copies: a picture of what the Chart window's page shows
