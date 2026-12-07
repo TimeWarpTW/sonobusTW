@@ -257,6 +257,13 @@ namespace SongSearch
         String out; bool tag = false;
         for (auto ch : html) { if (ch == '<') { tag = true; out << " "; } else if (ch == '>') tag = false; else if (!tag) out << String::charToString(ch); }   // (TW225: a tag = a space: "Autumn Leaves <span>(1945)</span>")
         out = out.replace("&amp;", "&").replace("&#8211;", "-").replace("&#8217;", "'").replace("&nbsp;", " ").replace("&quot;", "\"").replace("&#039;", "'");
+        for (int at; (at = out.indexOf("&#")) >= 0;) {   // TW227: any other &#8216; etc. -> the character itself
+            const int semi = out.indexOf(at, ";");
+            if (semi < 0 || semi - at > 8) break;
+            const String num = out.substring(at + 2, semi);
+            const int code = num.startsWithIgnoreCase("x") ? num.substring(1).getHexValue32() : num.getIntValue();
+            out = out.substring(0, at) + (code > 0 ? String::charToString((juce_wchar) code) : String()) + out.substring(semi + 1);
+        }
         while (out.contains("  ")) out = out.replace("  ", " ");
         return out.trim();
     }

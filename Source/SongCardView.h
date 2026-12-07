@@ -998,6 +998,7 @@ public:
         forgetSitesButton.setButtonText(n == 0 ? TRANS("No remembered websites") : TRANS("Forget remembered websites") + " (" + String(n) + ")");
         forgetSitesButton.setEnabled(n > 0);
     }
+    void twTestTitleLink (const String & t, const String & url) { titleEdit.setText(t, false); linkEdit.setText(url, false); callNow(); }   // TW227 test copies: a title and a link, then Play for everyone
     void twTestLink (const String & url) { titleEdit.clear(); linkEdit.setText(url, false); callNow(); }
     // test copies (TW220): as if this window closed when the song was called (as it does for you)
     void twTestLinkClosed (const String & url) { twWindowGone = true; twTestLink(url); twWindowGone = false; }
@@ -1233,6 +1234,22 @@ private:
         c.notes = notesEdit.getText().trim();
         const int list = selectedList();
 
+        // TW227: a song title + a songlist page in the link box: the song is looked up on that page
+        if (c.link.isNotEmpty() && c.title.isNotEmpty() && !pageLookupSkip && looksLikeSongPage(c.link)
+            && !(prefillLink.isNotEmpty() && c.link == prefillLink.trim() && c.title == prefillTitle.trim())) {
+            if (searching) return;
+            searching = true;
+            findButton.setEnabled(false);
+            previewButton.setEnabled(false);
+            setStatus(TRANS("Looking up \"") + c.title + TRANS("\" on that page..."));
+            const String page = SonobusAudioProcessor::SongCard::cleanLink(c.link);
+            SafePointer<SongPanel> safeThis(this);
+            Thread::launch([safeThis, page, c] {
+                const auto l = SongSearch::cachedListing(page);
+                MessageManager::callAsync([safeThis, page, c, l] { if (safeThis) safeThis->pageLookupDone(c, page, l); });
+            });
+            return;
+        }
         // a link you pasted: called with it, and its chart pops up for everyone (TW140)
         if (c.link.isNotEmpty()) {
             c.openAll = true;
@@ -1272,23 +1289,63 @@ private:
         }, historyMatches());
     }
 
-    // the lookup's answer
-    void searchDone (int list, SonobusAudioProcessor::SongCard c, const SongSearch::Result & r)
+    // TW227: a link that may be a page of songs (not a chart file, not a Google Drive folder)
+    static bool looksLikeSongPage (const String & link)
+    {
+        const String l = SonobusAudioProcessor::SongCard::cleanLink(link.trim());
+        if (!l.startsWithIgnoreCase("http") || SongSearch::driveFolderId(l).isNotEmpty()) return false;
+        const String f = l.upToFirstOccurrenceOf("?", false, false).upToFirstOccurrenceOf("#", false, false);
+        for (auto ext : { ".pdf", ".png", ".jpg", ".jpeg", ".gif" }) if (f.endsWithIgnoreCase(ext)) return false;
+        return true;
+    }
+    // TW227: the songs on the page in the link box were read: find the title there
+    void pageLookupDone (const SonobusAudioProcessor::SongCard & c, const String & page, const SongSearch::PageListing & l)
     {
         searching = false;
         findButton.setEnabled(true);
         previewButton.setEnabled(true);
-        std::cout << "SONGSEARCH \"" << c.title << "\" in " << SongSearch::listName(list) << ": " << r.matches.size() << " found, "
+        if (!l.ok || l.files.size() < 2) {   // not a page of songs: called with that link, as before
+            std::cout << "SONGSEARCH \"" << page << "\" isn't a songlist page: calling \"" << c.title << "\" with it" << std::endl;
+            setStatus({});
+            pageLookupSkip = true;
+            callNow();
+            pageLookupSkip = false;
+            return;
+        }
+        checkCalledPage(proc, this, page);   // (offered as a songlist, once)
+        const auto r = SongSearch::matchNames(l.files, c.title);
+        std::cout << "SONGSEARCH \"" << c.title << "\" on the page \"" << l.name << "\" (" << l.files.size() << " songs): " << r.matches.size() << " found, " << r.exact << " exact" << std::endl;
+        if (r.matches.isEmpty()) {
+            setStatus(TRANS("\"") + c.title + TRANS("\" isn't on ") + l.name + TRANS(". Check the spelling, or clear the link to look it up in Get Charts From."));
+            return;
+        }
+        lookupPageName = l.name;
+        auto cc = c;
+        cc.link = {};   // (the song's own page comes from the match)
+        searchDone(SongSearch::webPage, cc, r);
+    }
+    bool pageLookupSkip = false;
+    String lookupPageName;   // TW227: the page looked up (instead of the saved songlist's name)
+
+    // the lookup's answer
+    void searchDone (int list, SonobusAudioProcessor::SongCard c, const SongSearch::Result & r)
+    {
+        const String listTitle = (list == SongSearch::webPage && lookupPageName.isNotEmpty()) ? lookupPageName : SongSearch::listName(list);
+        lookupPageName.clear();
+        searching = false;
+        findButton.setEnabled(true);
+        previewButton.setEnabled(true);
+        std::cout << "SONGSEARCH \"" << c.title << "\" in " << listTitle << ": " << r.matches.size() << " found, "
                   << r.exact << " exact" << (r.closest ? " (the closest name)" : "") << (r.failed ? ", couldn't reach it" : "") << std::endl;
         for (auto & m : r.matches) std::cout << "SONGSEARCH   " << m.title << "  " << m.url << std::endl;
         if (r.matches.isEmpty() && onlyFinding) {
             onlyFinding = false;
-            setStatus(TRANS("Not found in ") + SongSearch::listName(list) + ".");
+            setStatus(TRANS("Not found in ") + listTitle + ".");
             return;
         }
         if (r.matches.isEmpty()) {
             pendingNoChart = c.title + "|" + String(list);
-            setStatus((r.failed ? TRANS("Couldn't reach ") + SongSearch::listName(list) : TRANS("Not found in ") + SongSearch::listName(list))
+            setStatus((r.failed ? TRANS("Couldn't reach ") + listTitle : TRANS("Not found in ") + listTitle)
                       + TRANS(". Pick another list, or press Play for everyone again to call it without a chart."));
             return;
         }
@@ -1298,7 +1355,7 @@ private:
         matchCard = c;
         matches = r.matches;
         showingMatches = true;
-        setStatus((r.exact > 1 ? TRANS("Several songs called that in ") : TRANS("Songs like that in ")) + SongSearch::listName(list)
+        setStatus((r.exact > 1 ? TRANS("Several songs called that in ") : TRANS("Songs like that in ")) + listTitle
                   + (onlyFinding ? TRANS(" - pick the one to see:") : TRANS(" - pick the one to call:")));
         recentList.updateContent();
         recentList.repaint();

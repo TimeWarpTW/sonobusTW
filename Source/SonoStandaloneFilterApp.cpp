@@ -1108,6 +1108,7 @@ public:
                                     else if (*panel && title == "custom") (*panel)->twTestCustom();   // TW218
                                     else if (*panel && title == "listmenu") std::cout << "SONGLIST menu: " << (*panel)->twTestListMenu() << std::endl;   // TW217
                                     else if (*panel && (title == "clear:title" || title == "clear:link")) (*panel)->twTestClear(title.endsWith("link"));   // TW221
+                                    else if (*panel && title.startsWith("titlelink:")) (*panel)->twTestTitleLink(title.substring(10).upToFirstOccurrenceOf("|", false, false), title.fromFirstOccurrenceOf("|", false, false));   // TW227
                                     else if (*panel && title.startsWith("linkclosed:")) (*panel)->twTestLinkClosed(title.substring(11));   // TW220
                                     else if (*panel && title.startsWith("link:")) (*panel)->twTestLink(title.substring(5));   // TW184
                                     else if (*panel && title.startsWith("paste:")) (*panel)->twTestPaste(title.substring(6));   // TW182: e.g. a Google Drive folder link
