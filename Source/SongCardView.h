@@ -337,6 +337,7 @@ class SongPanel : public Component, private TextEditor::Listener
 public:
     SongPanel (SonobusAudioProcessor & p, std::function<void()> called) : proc(p), onCalled(std::move(called))
     {
+        openedAtChange = proc.getSongChangeCount();   // TW223: a song called from here = the count moves on
         // songs called since the app opened, the most recent on top
         const auto log = proc.getSongLog();
         for (int i = log.size(); --i >= 0;) recent.add(log.getReference(i));
@@ -1474,8 +1475,58 @@ public:
 private:
     void close()
     {
+        if (proc.getSongChangeCount() != openedAtChange) saveForResume();   // TW223: called a song: remember this window as it is
         if (auto * box = findParentComponentOfClass<CallOutBox>()) box->dismiss();
     }
+public:
+    // TW223: the Call a song window as you left it when you called a song - it opens again like
+    // that once you close the chart (or come back to SonobusTW from your web browser)
+    struct Resume {
+        bool valid = false;
+        String title, key, tempo, notes, link, status;
+        int listId = 1;
+        bool showingMatches = false, onlyFinding = false;
+        Array<SongSearch::Match> matches;
+        int matchList = 0;
+        SonobusAudioProcessor::SongCard matchCard;
+    };
+    static Resume & resumeState() { static Resume r; return r; }
+    void saveForResume()
+    {
+        auto & r = resumeState();
+        r.valid = true;
+        r.title = titleEdit.getText(); r.key = keyEdit.getText(); r.tempo = tempoEdit.getText();
+        r.notes = notesEdit.getText(); r.link = linkEdit.getText();
+        r.listId = listChoice.getSelectedId();
+        r.showingMatches = showingMatches; r.onlyFinding = onlyFinding;
+        r.matches = matches; r.matchList = matchList; r.matchCard = matchCard;
+        r.status = recentLabel.getText();
+        std::cout << "SONGSEARCH Call a song window remembered: \"" << r.title << "\", " << (showingMatches ? String(matches.size()) + " songs listed" : String("recent picks")) << std::endl;
+    }
+    bool restoreFromResume()
+    {
+        auto & r = resumeState();
+        if (!r.valid) return false;
+        r.valid = false;
+        if (r.listId != customId && listChoice.indexOfItemId(r.listId) >= 0 && listChoice.isItemEnabled(r.listId))
+            listChoice.setSelectedId(r.listId, sendNotification);
+        titleEdit.setText(r.title, false); keyEdit.setText(r.key, false); tempoEdit.setText(r.tempo, false);
+        notesEdit.setText(r.notes, false); linkEdit.setText(r.link, false);
+        prefillTitle.clear(); prefillLink.clear();
+        if (r.showingMatches) {
+            matches = r.matches; matchList = r.matchList; matchCard = r.matchCard; onlyFinding = r.onlyFinding;
+            showingMatches = true;
+            setStatus(r.status);
+            recentList.updateContent();
+            recentList.repaint();
+        }
+        repaint();
+        std::cout << "SONGSEARCH Call a song window opened again: title \"" << titleEdit.getText() << "\", link \"" << linkEdit.getText()
+                  << "\", list " << listChoice.getText() << ", " << (showingMatches ? String(matches.size()) + " songs listed" : String("recent picks")) << std::endl;
+        return true;
+    }
+private:
+    int openedAtChange = 0;
 
     struct RecentModel : public ListBoxModel {
         SongPanel * owner = nullptr;

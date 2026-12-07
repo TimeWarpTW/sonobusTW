@@ -123,6 +123,7 @@ namespace ChartView
     // called when the Chart window opens or closes (the song card's button follows it)
     inline std::function<void()> & onChanged() { static std::function<void()> f; return f; }
     inline void changed() { if (auto & f = onChanged()) f(); }
+    inline std::function<void()> & onClosed() { static std::function<void()> f; return f; }   // TW223: you closed the Chart window
     // TW219: a chart (PDF) clicked on a web page in the Chart window: called for everyone (title, link)
     inline std::function<void (const String &, const String &)> & onPick() { static std::function<void (const String &, const String &)> f; return f; }
     // TW219: on a web page, clicking a link to a PDF chart tells SonobusTW (instead of just opening it)
@@ -451,6 +452,7 @@ namespace ChartView
         std::cout << "CHART window closed" << std::endl;
         window()->setVisible(false);
         changed();
+        if (auto & f = onClosed()) MessageManager::callAsync([] { if (auto & g = onClosed()) g(); });   // TW223
     }
     inline void Window::closeButtonPressed() { close(); }
 

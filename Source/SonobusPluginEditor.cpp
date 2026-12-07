@@ -948,6 +948,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     ChartView::supportDir() = processor.getSupportDir();   // TW216: where remembered not-secure websites are kept
     ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };
     // TW219: a chart clicked on a web page in the Chart window: called for everyone, with its name in Now Playing
+    // TW223: closing the chart of a song you called from Call a song opens that window again, as you left it
+    ChartView::onClosed() = [this]() { if (mSongResumePending && mSongResumeInApp) resumeSongPanel(); };
     ChartView::onPick() = [this] (const String & title, const String & link) {
         SonobusAudioProcessor::SongCard c;
         c.title = title.isNotEmpty() ? title.substring(0, 120) : SonobusAudioProcessor::SongCard::titleFromLink(link);
@@ -2072,6 +2074,7 @@ SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
     LoungeSongs::close();   // SonobusTW: the Lounge Songs window goes with it
     ChartView::onChanged() = nullptr;
     ChartView::onPick() = nullptr;   // TW219
+    ChartView::onClosed() = nullptr;   // TW223
     ChartView::onManyTabs() = nullptr;
     ChartView::window().reset();   // TW174: and the Chart window
     if (menuBarModel) {
@@ -2554,6 +2557,11 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
 
         if (mStartupCheckState < 3) startupRoomCheckTick();
         updateSongBanner();
+        // TW223: a song called from Call a song opened in your web browser: when you come back to SonobusTW, the window opens again
+        if (mSongResumePending && !mSongResumeInApp && !ChartView::noBrowser()) {
+            if (!Process::isForegroundProcess()) mSongResumeLeft = true;
+            else if (mSongResumeLeft) resumeSongPanel();
+        }
         // TW171: someone's Song Wheel arrived: spin the same wheel here
         {
             const int wc = processor.getSongWheelCount();
@@ -3721,6 +3729,10 @@ std::function<void()> SonobusAudioProcessorEditor::songCalledHere()
     Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
     return [safeThis] {
         if (!safeThis) return;
+        // TW223: once you're done with its chart, Call a song opens again as you left it
+        safeThis->mSongResumePending = true;
+        safeThis->mSongResumeInApp = ChartView::inApp();
+        safeThis->mSongResumeLeft = false;
         // your own "Now playing" line in the chat, like the one everyone else gets
         const auto c = safeThis->processor.getNowPlaying();
         safeThis->mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SelfType, safeThis->processor.getCurrentJoinedGroup(),
@@ -3752,8 +3764,25 @@ String SonobusAudioProcessorEditor::twTestLayout() const
 }
 bool SonobusAudioProcessorEditor::twTestRequestsButtonLit() const { return mRequestsButton && mRequestsButton->getToggleState(); }
 
+void SonobusAudioProcessorEditor::resumeSongPanel()   // TW223
+{
+    mSongResumePending = false;
+    mSongResumeLeft = false;
+    auto panel = std::make_unique<SongPanel>(processor, songCalledHere());
+    if (!panel->restoreFromResume()) return;
+    CallOutBox::launchAsynchronously(std::move(panel), mSongBanner->isVisible() ? mSongBanner->getScreenBounds().withWidth(200) : mSongButton->getScreenBounds(), nullptr);
+}
+void SonobusAudioProcessorEditor::twTestBackFromBrowser()   // test copies: as if you came back to SonobusTW from the web browser
+{
+    mSongResumeLeft = true;
+    std::cout << "SONGSEARCH back from the web browser (waiting: " << (mSongResumePending && !mSongResumeInApp ? "yes" : "no") << ")" << std::endl;
+    if (mSongResumePending && !mSongResumeInApp) resumeSongPanel();
+}
+
 void SonobusAudioProcessorEditor::showSongPanel()
 {
+    mSongResumePending = false;   // TW223: you opened it yourself
+    SongPanel::resumeState().valid = false;
     auto panel = std::make_unique<SongPanel>(processor, songCalledHere());
     CallOutBox::launchAsynchronously(std::move(panel), mSongBanner->isVisible() ? mSongBanner->getScreenBounds().withWidth(200) : mSongButton->getScreenBounds(), nullptr);
 }
@@ -3784,6 +3813,8 @@ void SonobusAudioProcessorEditor::updateSongBanner()
         openSongChart(c, processor.getSongJazzKey());
     }
     if (show || c.isEmpty()) mSongUnseen = false;
+    // TW223: someone else called a song since: closing its chart doesn't open your Call a song window
+    if (ch != mSongShownChange && mSongShownChange >= 0 && c.by != processor.getCurrentUsername()) mSongResumePending = false;
     mSongShownChange = ch;
     mSongBanner->setCard(c);
     mSongButton->setToggleState(false, dontSendNotification);   // TW154: a plain button now

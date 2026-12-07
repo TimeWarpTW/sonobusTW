@@ -373,6 +373,11 @@ private:
     bool mSongUnseen = false;        // a song was called while the card was hidden
     int64 mSongAutoOpenedAt = 0;     // the song whose chart we last opened automatically
     void showSongPanel();
+    void resumeSongPanel();   // TW223: Call a song again, as you left it
+    bool mSongResumePending = false, mSongResumeInApp = false, mSongResumeLeft = false;
+public:
+    void twTestBackFromBrowser();
+private:
     void showSongPanelWithRequest (const SonobusAudioProcessor::SongRequest & r);   // TW195: the leader picked a request
     void updateSongBanner();
     double mTwPathsAtMs = 0.0;            // next time we share our connection times

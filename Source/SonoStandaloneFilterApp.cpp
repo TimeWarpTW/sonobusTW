@@ -1004,6 +1004,8 @@ public:
                                             std::cout << "CHART test click " << title << ": " << (c->runJs("(function(){var a=[].filter.call(document.querySelectorAll('a'),function(x){return /\\.pdf/i.test(x.href)})[" + String(title.substring(11).getIntValue()) + "];if(a)a.click();})();") ? "sent" : "FAILED") << std::endl;
                                         return;
                                     }
+                                    if (title == "chartclose") { ChartView::close(); return; }   // TW223: as if you closed the Chart window
+                                    if (title == "browserback") { if (auto * e = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) e->twTestBackFromBrowser(); return; }   // TW223
                                     if (title == "chartpic") {   // test copies: a picture of what the Chart window's page shows
                                         const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
                                         if (dir.isNotEmpty() && ChartView::window() != nullptr)
