@@ -84,7 +84,13 @@ String testLocalCountry;   // test option (set once at start)
 
 } // namespace
 
-void GeoLocator::setTestLocalCountry (const String & countryCode) { testLocalCountry = countryCode.trim().toUpperCase(); }
+// "US" or, with a state/province, "US|Ohio"
+void GeoLocator::setTestLocalCountry (const String & countryCode)
+{
+    const String t = countryCode.trim();
+    testLocalCountry = t.upToFirstOccurrenceOf("|", false, false).toUpperCase()
+                     + (t.contains("|") ? "|" + t.fromFirstOccurrenceOf("|", false, false) : String());
+}
 
 String GeoLocator::Location::toShortText() const
 {
@@ -103,7 +109,12 @@ GeoLocator::Location GeoLocator::lookup (const String & ipAddress)
 
     uint32 addr = 0;
     if (!parseIPv4(ip, addr)) return loc;          // IPv6 isn't in our table
-    if (isPrivate(addr)) { loc.isLocal = true; loc.countryCode = testLocalCountry; return loc; }
+    if (isPrivate(addr)) {
+        loc.isLocal = true;
+        loc.countryCode = testLocalCountry.upToFirstOccurrenceOf("|", false, false);
+        loc.region = testLocalCountry.fromFirstOccurrenceOf("|", false, false);
+        return loc;
+    }
 
     auto & t = table();
     if (t.starts.empty()) return loc;
@@ -118,6 +129,33 @@ GeoLocator::Location GeoLocator::lookup (const String & ipAddress)
     loc.countryCode = label.upToFirstOccurrenceOf("|", false, false);
     loc.region      = label.fromFirstOccurrenceOf("|", false, false);
     return loc;
+}
+
+String GeoLocator::shortRegion (const String & countryCode, const String & region)
+{
+    struct Abbr { const char * cc; const char * name; const char * code; };
+    static const Abbr abbrs[] = {
+        {"US","Alabama","AL"},{"US","Alaska","AK"},{"US","Arizona","AZ"},{"US","Arkansas","AR"},{"US","California","CA"},
+        {"US","Colorado","CO"},{"US","Connecticut","CT"},{"US","Delaware","DE"},{"US","District of Columbia","DC"},
+        {"US","Florida","FL"},{"US","Georgia","GA"},{"US","Hawaii","HI"},{"US","Idaho","ID"},{"US","Illinois","IL"},
+        {"US","Indiana","IN"},{"US","Iowa","IA"},{"US","Kansas","KS"},{"US","Kentucky","KY"},{"US","Louisiana","LA"},
+        {"US","Maine","ME"},{"US","Maryland","MD"},{"US","Massachusetts","MA"},{"US","Michigan","MI"},{"US","Minnesota","MN"},
+        {"US","Mississippi","MS"},{"US","Missouri","MO"},{"US","Montana","MT"},{"US","Nebraska","NE"},{"US","Nevada","NV"},
+        {"US","New Hampshire","NH"},{"US","New Jersey","NJ"},{"US","New Mexico","NM"},{"US","New York","NY"},
+        {"US","North Carolina","NC"},{"US","North Dakota","ND"},{"US","Ohio","OH"},{"US","Oklahoma","OK"},{"US","Oregon","OR"},
+        {"US","Pennsylvania","PA"},{"US","Rhode Island","RI"},{"US","South Carolina","SC"},{"US","South Dakota","SD"},
+        {"US","Tennessee","TN"},{"US","Texas","TX"},{"US","Utah","UT"},{"US","Vermont","VT"},{"US","Virginia","VA"},
+        {"US","Washington","WA"},{"US","West Virginia","WV"},{"US","Wisconsin","WI"},{"US","Wyoming","WY"},
+        {"CA","Alberta","AB"},{"CA","British Columbia","BC"},{"CA","Manitoba","MB"},{"CA","New Brunswick","NB"},
+        {"CA","Newfoundland and Labrador","NL"},{"CA","Nova Scotia","NS"},{"CA","Ontario","ON"},{"CA","Prince Edward Island","PE"},
+        {"CA","Quebec","QC"},{"CA","Saskatchewan","SK"},{"CA","Northwest Territories","NT"},{"CA","Nunavut","NU"},{"CA","Yukon","YT"},
+        {"AU","Australian Capital Territory","ACT"},{"AU","ACT","ACT"},{"AU","New South Wales","NSW"},{"AU","Northern Territory","NT"},
+        {"AU","Queensland","QLD"},{"AU","South Australia","SA"},{"AU","Tasmania","TAS"},{"AU","Victoria","VIC"},
+        {"AU","Western Australia","WA"},
+    };
+    for (auto & a : abbrs)
+        if (countryCode.equalsIgnoreCase(a.cc) && region == a.name) return a.code;
+    return region;
 }
 
 String GeoLocator::describe (const String & ipAddress)

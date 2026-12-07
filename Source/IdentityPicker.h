@@ -19,6 +19,8 @@ public:
     // set what to show ("" = nothing); hides itself when both are empty.
     // instrumentId may hold 2 ids as "first,second" (Instruments::combine)
     void setIdentity (const String & countryCode, const String & instrumentId);
+    // their state/province (e.g. "Ohio"), shown in small text under the flag ("" = none)
+    void setRegion (const String & regionName);
 
     void paint (Graphics &) override;
     void parentSizeChanged() override { updateBounds(); }
@@ -36,7 +38,8 @@ public:
 private:
     void updateBounds();
     int flagWidth() const;
-    String country, instrument;
+    void updateTooltip();
+    String country, instrument, region, regionShort;
     OwnedArray<Drawable> icons;
     Label * owner = nullptr;
     String ownerTooltip;

@@ -5,6 +5,7 @@
 #include "CountryFlags.h"
 #include "CountryList.h"
 #include "Instruments.h"
+#include "GeoLocator.h"
 
 #include <map>
 #include "TWTheme.h"
@@ -264,9 +265,7 @@ void IdentityBadge::setIdentity (const String & countryCode, const String & inst
     if (countryCode == country && instrumentId == instrument) return;
     country = countryCode;
     instrument = instrumentId;
-    if (owner != nullptr)
-        owner->setTooltip(isGuessedCountry(country) ? TRANS("Flag guessed from their internet address (they didn't pick a country)")
-                                                     : ownerTooltip);
+    updateTooltip();
     icons.clear();
     for (auto & id : Instruments::split(instrument))
         if (auto d = Instruments::iconFor(id)) icons.add(d.release());
@@ -274,9 +273,41 @@ void IdentityBadge::setIdentity (const String & countryCode, const String & inst
     repaint();
 }
 
+void IdentityBadge::setRegion (const String & regionName)
+{
+    if (regionName == region) return;
+    region = regionName;
+    regionShort = GeoLocator::shortRegion(country, region);
+    updateTooltip();
+    updateBounds();
+    repaint();
+}
+
+void IdentityBadge::updateTooltip()
+{
+    if (owner == nullptr) return;
+    String tip = ownerTooltip;
+    if (region.isNotEmpty()) {
+        String countryName = country.toUpperCase();
+        for (int i = 0; i < CountryFlags::numCountries; ++i)
+            if (countryName == CountryFlags::countryList[i].code) { countryName = CountryFlags::countryList[i].name; break; }
+        tip = region + ", " + countryName + TRANS(" (guessed from their internet address)");
+    }
+    else if (isGuessedCountry(country))
+        tip = TRANS("Flag guessed from their internet address (they didn't pick a country)");
+    owner->setTooltip(tip);
+}
+
+static Font regionFont() { return Font(9.5f, Font::bold); }
+static const int maxRegionWidth = 52;
+
 int IdentityBadge::flagWidth() const
 {
-    return (country.isNotEmpty() && CountryFlags::flagFor(country).isValid()) ? 18 + 3 : 0;
+    if (country.isEmpty() || !CountryFlags::flagFor(country).isValid()) return 0;
+    int w = 18;
+    if (regionShort.isNotEmpty())
+        w = jlimit(18, maxRegionWidth, (int) std::ceil(regionFont().getStringWidthFloat(regionShort)));
+    return w + 3;
 }
 
 void IdentityBadge::updateBounds()
@@ -326,7 +357,18 @@ int IdentityBadge::paintIcons (Graphics & g, juce::Rectangle<int> area, const St
 
 void IdentityBadge::paint (Graphics & g)
 {
-    paintFlag(g, getLocalBounds().withTrimmedLeft(4), country);
+    if (regionShort.isNotEmpty() && flagWidth() > 0) {
+        // flag a little higher, the state/province in small text under it, both centred in one column
+        const int colW = flagWidth() - 3;
+        const int fontH = 11, gap = 1, blockH = 13 + gap + fontH;
+        const int top = (getHeight() - blockH) / 2;
+        auto flagArea = juce::Rectangle<int>(4 + (colW - 18) / 2, top, 18, 13);
+        paintFlag(g, flagArea, country);
+        g.setColour(owner != nullptr ? owner->findColour(Label::textColourId).withMultipliedAlpha(0.8f) : Colours::white);
+        g.setFont(regionFont());
+        g.drawFittedText(regionShort, juce::Rectangle<int>(4, top + 13 + gap, colW, fontH), Justification::centred, 1, 0.8f);
+    }
+    else paintFlag(g, getLocalBounds().withTrimmedLeft(4), country);
     if (icons.isEmpty() || owner == nullptr) return;
     // icons go right after the name text (the label keeps room for them with its right border)
     auto textArea = owner->getBorderSize().subtractedFrom(owner->getLocalBounds());

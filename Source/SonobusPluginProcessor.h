@@ -499,6 +499,9 @@ public:
 
     // what another person picked (SonobusTW users only; empty if none / unknown)
     bool getRemotePeerTwIdentity(int index, String & countryCode, String & instrumentId) const;
+    // their state/province (e.g. "Ohio"), guessed from their internet address; "" if unknown or
+    // if the flag shown isn't the country their address is in. countryCode = the flag shown.
+    String getRemotePeerTwRegion(int index, String & countryCode) const;
     double getRemotePeerJoinMs(int index) const;
     bool isRemotePeerVisitor(int index) const;
     bool wasRecentVisitor(const String & name) const;   // that name was a visitor in the last minute     // SonobusTW: a brief "who's here" visitor (gets no audio)

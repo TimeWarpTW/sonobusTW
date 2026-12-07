@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
-// SonobusTW: offline, approximate IP address -> country (and US state) lookup.
+// SonobusTW: offline, approximate IP address -> country and state/province lookup.
 // Used to guess a flag for people who didn't pick their country themselves.
 //
 // Location data: a table built from the free DB-IP "IP to City Lite" database
@@ -16,7 +16,7 @@ namespace GeoLocator
     struct Location
     {
         String countryCode;   // e.g. "US", "DE"; empty if unknown
-        String region;        // US state, e.g. "Ohio"; empty otherwise
+        String region;        // state or province, e.g. "Ohio", "Ontario", "Bavaria"; empty if unknown
         bool   isLocal = false; // private / same-network address
 
         // short text, e.g. "US (Ohio)", "DE", "Local network", or "" if unknown
@@ -29,6 +29,10 @@ namespace GeoLocator
 
     // e.g. "US (Ohio)" - same as lookup(ip).toShortText()
     String describe (const String & ipAddress);
+
+    // short form for showing under a flag: "OH" for Ohio, "ON" for Ontario, "NSW" for
+    // New South Wales; other places keep their name (e.g. "Bavaria")
+    String shortRegion (const String & countryCode, const String & region);
 
     // test option: pretend addresses on this computer / local network are in this country ("" = off)
     void setTestLocalCountry (const String & countryCode);

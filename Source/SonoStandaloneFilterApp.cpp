@@ -232,6 +232,7 @@ public:
     bool testChartOpenQuit = false;   // --test-chart-open-quit: opens the Chart card, saves and quits (the next start should have it closed)
     float testThemeHue = 0.0f;   // --test-theme-hue <degrees>: Theme color (TW169)
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
+    String testSnap;             // --test-snap <file.png> <seconds>: a picture of the main window after that many seconds
     String testThemeScreens;     // --test-theme-screens <folder> <id,id,...>: pictures of the main window, Settings and Leader in those themes
     String testThemes;           // --test-themes <folder>: shows every theme in turn and saves a picture of each (theme-<id>.png)
     struct TwRepeat : public Timer { std::function<void()> f; void timerCallback() override { if (f) f(); } };
@@ -619,13 +620,14 @@ public:
             }
         }
         // SonobusTW test options: --locate <ip> prints the offline country guess and quits;
-        // --test-guess-local <CC> pretends local addresses are in that country (to see guessed flags)
+        // --test-guess-local <CC> or <CC|State> pretends local addresses are there (to see guessed flags)
         if (arglist.containsOption("--locate")) {
             const int idx = arglist.indexOfOption("--locate");
             String ip = arglist.getValueForOption("--locate").trim();
             if (ip.isEmpty() && idx >= 0 && idx + 1 < arglist.size()) ip = arglist[idx + 1].text.trim();
             const auto loc = GeoLocator::lookup(ip);
             std::cout << ip << " -> country " << (loc.countryCode.isNotEmpty() ? loc.countryCode : String("?"))
+                      << (loc.region.isNotEmpty() ? ", " + loc.region + " (" + GeoLocator::shortRegion(loc.countryCode, loc.region) + ")" : String())
                       << (loc.isLocal ? " (local network)" : "") << std::endl;
             doImmediateQuit = true;
         }
@@ -690,6 +692,10 @@ public:
             if (arglist.containsOption("--test-theme-screens")) {
                 const int idx = arglist.indexOfOption("--test-theme-screens");
                 if (idx >= 0 && idx + 2 < arglist.size()) testThemeScreens = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
+            }
+            if (arglist.containsOption("--test-snap")) {
+                const int idx = arglist.indexOfOption("--test-snap");
+                if (idx >= 0 && idx + 2 < arglist.size()) testSnap = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
             }
             if (arglist.containsOption("--test-themes"))     testThemes = optValue("--test-themes");
             if (arglist.containsOption("--test-theme-hue")) testThemeHue = optValue("--test-theme-hue").getFloatValue();
@@ -1367,6 +1373,21 @@ public:
                                 proc->setBgPictureBlur(blurPct / 100.0f);
                                 if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->applyTheme();
                                 std::cout << "BGPICTURE " << file << " at " << pct << "%: " << (TwTheme::hasUserPicture() ? "showing" : "NOT loaded") << std::endl;
+                            });
+                        }
+                        if (testSnap.isNotEmpty()) {
+                            auto * proc = sonoproc;
+                            const File png(testSnap.upToFirstOccurrenceOf("|", false, false));
+                            const int secs = jmax(1, testSnap.fromFirstOccurrenceOf("|", false, false).getIntValue());
+                            Timer::callAfterDelay(secs * 1000, [proc, png] {
+                                auto * ed = proc->getActiveEditor();
+                                Component * c = ed != nullptr ? ed->getTopLevelComponent() : nullptr;
+                                if (c == nullptr) { std::cout << "SNAP no window" << std::endl; return; }
+                                Image img = c->createComponentSnapshot(c->getLocalBounds(), true, 1.0f);
+                                png.deleteFile();
+                                FileOutputStream out(png);
+                                PNGImageFormat fmt;
+                                std::cout << "SNAP " << png.getFullPathName() << ((out.openedOk() && fmt.writeImageToStream(img, out)) ? " saved" : " FAILED") << std::endl;
                             });
                         }
                         if (testThemeScreens.isNotEmpty()) {

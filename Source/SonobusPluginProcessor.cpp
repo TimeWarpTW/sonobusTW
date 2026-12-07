@@ -371,6 +371,7 @@ struct SonobusAudioProcessor::RemotePeer {
     bool remoteIsRecording = false;
     String remoteTwCountry;      // SonobusTW: country they picked ("" = none/unknown, "-" = hidden)
     mutable String remoteGuessCC;     // SonobusTW: country guessed from their internet address (lower case)
+    mutable String remoteGuessRegion; // SonobusTW: state/province guessed from their internet address
     mutable bool remoteGuessDone = false;
     String remoteTwInstrument;   // SonobusTW: instrument id they picked
     String remoteTwInstrument2;  // SonobusTW: their 2nd instrument (newer SonobusTW only)
@@ -9287,18 +9288,33 @@ bool SonobusAudioProcessor::getRemotePeerTwIdentity(int index, String & countryC
     const ScopedReadLock sl (mCoreLock);
     if (index < 0 || index >= mRemotePeers.size()) return false;
     auto * remote = mRemotePeers.getUnchecked(index);
+    // guess from their internet address (offline table) once
+    if (!remote->remoteGuessDone && remote->endpoint && remote->endpoint->ipaddr.isNotEmpty()) {
+        const auto loc = GeoLocator::lookup(remote->endpoint->ipaddr);
+        remote->remoteGuessCC = loc.countryCode.toLowerCase();
+        remote->remoteGuessRegion = loc.region;
+        remote->remoteGuessDone = true;
+    }
     countryCode = remote->remoteTwCountry;
     if (countryCode.isEmpty()) {
-        // they didn't pick one: guess from their internet address (offline table), shown faded.
-        // A lower-case code means "guessed".
-        if (!remote->remoteGuessDone && remote->endpoint && remote->endpoint->ipaddr.isNotEmpty()) {
-            remote->remoteGuessCC = GeoLocator::lookup(remote->endpoint->ipaddr).countryCode.toLowerCase();
-            remote->remoteGuessDone = true;
-        }
+        // they didn't pick one: use the guess, shown faded. A lower-case code means "guessed".
         countryCode = remote->remoteGuessCC;
     }
     instrumentId = Instruments::combine(remote->remoteTwInstrument, remote->remoteTwInstrument2);
     return true;
+}
+
+String SonobusAudioProcessor::getRemotePeerTwRegion(int index, String & countryCode) const
+{
+    String inst;
+    if (!getRemotePeerTwIdentity(index, countryCode, inst)) return {};
+    const ScopedReadLock sl (mCoreLock);
+    if (index < 0 || index >= mRemotePeers.size()) return {};
+    auto * remote = mRemotePeers.getUnchecked(index);
+    // only when the flag shown is the country their internet address is in
+    // (someone who picked another country - VPN, travelling - shows no state)
+    if (countryCode.length() != 2 || !countryCode.equalsIgnoreCase(remote->remoteGuessCC)) return {};
+    return remote->remoteGuessRegion;
 }
 
 

@@ -3004,6 +3004,9 @@ void ChannelGroupsView::updatePeerModeChannelViews(int specific)
         String cc, inst;
         processor.getRemotePeerTwIdentity(mPeerIndex, cc, inst);
         mPeerBadge->setIdentity(cc, inst);
+        // their state (US) or province, guessed from their internet address, under the flag
+        String regionCC;
+        mPeerBadge->setRegion(processor.getRemotePeerTwRegion(mPeerIndex, regionCC));
     }
 
     if (username.length() > 32) {
