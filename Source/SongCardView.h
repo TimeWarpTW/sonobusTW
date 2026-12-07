@@ -289,6 +289,49 @@ private:
     };
 };
 
+// TW221: an x at the right end of a text box: click it to empty the box (shows only when there's something in it)
+class ClearX : public Component, public SettableTooltipClient
+{
+public:
+    explicit ClearX (TextEditor & e) : editor(e)
+    {
+        setMouseCursor(MouseCursor::PointingHandCursor);
+        setTooltip(TRANS("Clear"));
+        editor.addAndMakeVisible(this);
+        editor.setBorder(BorderSize<int>(1, 1, 1, 26));   // (the text stops short of the x)
+    }
+    std::function<void()> onClear;
+    void place() { const int sz = jmin(22, editor.getHeight() - 4); setBounds(editor.getWidth() - sz - 4, (editor.getHeight() - sz) / 2, sz, sz); }
+    bool hitTest (int, int) override { return !editor.isEmpty(); }
+    void paint (Graphics & g) override
+    {
+        if (editor.isEmpty()) return;
+        const auto txt = editor.findColour(TextEditor::textColourId);
+        auto b = getLocalBounds().toFloat().reduced(1.0f);
+        if (over) { g.setColour(txt.withAlpha(0.18f)); g.fillEllipse(b); }
+        g.setColour(txt.withAlpha(over ? 1.0f : 0.6f));
+        const float d = b.getWidth() * 0.28f;
+        const auto c = b.getCentre();
+        g.drawLine(c.x - d, c.y - d, c.x + d, c.y + d, 1.8f);
+        g.drawLine(c.x - d, c.y + d, c.x + d, c.y - d, 1.8f);
+    }
+    void mouseEnter (const MouseEvent &) override { over = true; repaint(); }
+    void mouseExit (const MouseEvent &) override { over = false; repaint(); }
+    void mouseUp (const MouseEvent & e) override { if (contains(e.getPosition())) click(); }
+    void click()
+    {
+        if (editor.isEmpty()) return;
+        editor.setText({}, true);   // (as if you deleted it yourself)
+        editor.grabKeyboardFocus();
+        over = false;
+        repaint();
+        if (onClear) onClear();
+    }
+private:
+    TextEditor & editor;
+    bool over = false;
+};
+
 class SongPanel : public Component, private TextEditor::Listener
 {
 public:
@@ -320,7 +363,7 @@ public:
         keyEdit.setInputRestrictions(20);
         titleEdit.setInputRestrictions(120);
         notesEdit.setInputRestrictions(200);
-        setupEditor(linkEdit, String(CharPointer_UTF8("\xe2\x80\xa6")) + TRANS("or paste a chart or Google folder link"));
+        setupEditor(linkEdit, String(CharPointer_UTF8("\xe2\x80\xa6")) + TRANS("or paste a chart, webpage with charts or a Google folder link"));   // TW221
         linkEdit.setInputRestrictions(300);
         // TW165: two buttons instead of Find + a "Show everyone" tick box:
         // "Play for everyone" calls the song for the room (its chart pops up for everyone),
@@ -533,8 +576,10 @@ public:
         help.setBounds(r.removeFromTop(20));
         r.removeFromTop(4);
         titleEdit.setBounds(r.removeFromTop(40));
+        titleClear.place();   // TW221
         r.removeFromTop(4);
         linkEdit.setBounds(r.removeFromTop(26));
+        linkClear.place();
         r.removeFromTop(6);
         auto row = r.removeFromTop(28);
         keyEdit.setBounds(row.removeFromLeft(110));
@@ -950,6 +995,21 @@ public:
     // test copies (TW220): as if this window closed when the song was called (as it does for you)
     void twTestLinkClosed (const String & url) { twWindowGone = true; twTestLink(url); twWindowGone = false; }
     bool twWindowGone = false;   // test copies: call a pasted link for everyone
+    void twTestClear (bool link)   // test copies (TW221): fill both boxes, take a picture, click a box's x
+    {
+        titleEdit.setText("Autumn Leaves", false);
+        linkEdit.setText("https://example.com/charts/autumn-leaves.pdf", false);
+        repaint();
+        const String pics = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+        if (pics.isNotEmpty()) {
+            const File f = File(pics).getChildFile(String("boxes-") + (link ? "link" : "title") + ".png");
+            FileOutputStream out(f);
+            if (out.openedOk()) { PNGImageFormat().writeImageToStream(createComponentSnapshot(getLocalBounds().removeFromTop(140), true, 2.0f), out); std::cout << "SONGSEARCH boxes picture " << f.getFullPathName() << std::endl; }
+        }
+        std::cout << "SONGSEARCH before x: title \"" << titleEdit.getText() << "\", link \"" << linkEdit.getText() << "\"" << std::endl;
+        (link ? linkClear : titleClear).click();
+        std::cout << "SONGSEARCH after " << (link ? "link" : "title") << " x: title \"" << titleEdit.getText() << "\", link \"" << linkEdit.getText() << "\"" << std::endl;
+    }
     void twTestPaste (const String & text) { titleEdit.setText(text, true); }   // test copies: as if pasted in the title box
     void twTestBrowse (int list) { listChoice.setSelectedId(idForList(list), sendNotification); browseButton.triggerClick(); }   // test copies
 
@@ -1460,6 +1520,7 @@ private:
 
     Label title, help, recentLabel;
     TextEditor titleEdit, keyEdit, tempoEdit, notesEdit, linkEdit;
+    ClearX titleClear { titleEdit }, linkClear { linkEdit };   // TW221: the x that empties each box
     ListBox recentList;
     TextButton clearButton, logButton, findButton;
     TextButton previewButton;    // TW165: Just show me (was Find with "Show everyone" unticked)
