@@ -436,6 +436,8 @@ public:
                 proc.setSongWebListChosen(SongSearch::chosenPage());
             }
             proc.setSongSearchList(selectedList()); pendingNoChart.clear(); setStatus({}); updateJazzControls();
+            if (selectedList() == SongSearch::googleDrive)   // TW233: the Google Drive line's folder: save it as its own songlist?
+                offerSaveDrive(SongSearch::driveFolder().id, SongSearch::driveFolder().key);
         };
         listChoice.firstRemovableId = firstPageId;
         listChoice.onRemove = [this] (int id) { removePage(id - firstPageId); };
@@ -658,7 +660,7 @@ public:
         std::cout << "SONGSEARCH browse " << SongSearch::listName(list) << std::endl;
         if (list == SongSearch::loungeSongs) { LoungeSongs::open(proc, onCalled, LoungeSongs::lounge); close(); return; }
         if (list == SongSearch::keepers305) { LoungeSongs::open(proc, onCalled, LoungeSongs::keepers); close(); return; }
-        if (list == SongSearch::googleDrive) { openDriveFolder(SongSearch::driveFolderUrl(SongSearch::driveFolder().id, SongSearch::driveFolder().key)); return; }   // TW182: its songs, right here
+        if (list == SongSearch::googleDrive) { openDriveFolder(SongSearch::driveFolderUrl(SongSearch::driveFolder().id, SongSearch::driveFolder().key), true); return; }   // TW182: its songs, right here (TW233: save it as a songlist?)
         if (list == SongSearch::webPage && SongSearch::hasChosenPage()) { readPage(SongSearch::chosenPageUrl(), false); return; }   // TW217: its charts, right here
         LoungeSongs::openInBrowser(list == SongSearch::njamp ? String("https://njamp.us/")
                                    : list == SongSearch::realBook ? String("https://realbook.site/index/")
@@ -685,6 +687,35 @@ public:
         Thread::launch([safeThis, id, key, offerSave] {
             const auto d = SongSearch::driveListing(id, key);
             MessageManager::callAsync([safeThis, id, key, d, offerSave] { if (safeThis) safeThis->driveFolderRead(id, key, d, offerSave); });
+        });
+    }
+    // TW231/233: ask (once each time SonobusTW is open) to save a Google Drive folder as its own songlist,
+    // with the charts in the folders inside it (TW232). d: the folder, if already read.
+    void offerSaveDrive (const String & id, const String & key, const SongSearch::DriveListing * d = nullptr)
+    {
+        const String url = SongSearch::driveFolderUrl(id, key);
+        for (auto & pg : SongSearch::savedPages()) if (SongSearch::driveFolderId(pg.url) == id) return;   // saved already
+        if (id.isEmpty() || pagesAsked().contains(url)) return;
+        pagesAsked().add(url);
+        SafePointer<SongPanel> safeThis(this);
+        SonobusAudioProcessor * pp = &proc;
+        auto ask = [safeThis, pp, url] (const SongSearch::DriveListing & all, bool inside) {
+            if (all.files.isEmpty()) return;
+            SongSearch::PageListing l;
+            l.ok = true;
+            l.name = all.name.isNotEmpty() ? all.name : TRANS("Google Drive folder");
+            l.files = all.files;
+            l.insideFolders = inside;
+            askSavePage(*pp, safeThis, url, l);
+        };
+        if (d != nullptr && d->folders.isEmpty()) { const auto copy = *d; MessageManager::callAsync([ask, copy] { ask(copy, false); }); return; }
+        std::cout << "DRIVE reading folder " << id << " and the folders inside it (to offer it as a songlist)" << std::endl;
+        Thread::launch([safeThis, ask, id, key] {
+            const auto all = SongSearch::driveListingWithInside(id, key);
+            MessageManager::callAsync([safeThis, ask, all] {
+                std::cout << "DRIVE with the folders inside: " << all.files.size() << " charts" << std::endl;
+                ask(all, true);
+            });
         });
     }
     void driveFolderRead (const String & id, const String & key, const SongSearch::DriveListing & d, bool offerSave = false)
@@ -715,39 +746,8 @@ public:
         matches.clear();
         for (auto & f : d.folders) matches.add({ TRANS("Folder: ") + f.title, f.url });
         matches.addArray(d.files);
-        if (offerSave && (d.files.size() >= 1 || d.folders.size() >= 1)) {   // TW231: save this folder as its own line in "Get Charts From"?
-            const String url = SongSearch::driveFolderUrl(id, key);
-            bool saved = false;
-            for (auto & pg : SongSearch::savedPages()) if (SongSearch::driveFolderId(pg.url) == id) saved = true;
-            if (!saved && !pagesAsked().contains(url)) {
-                pagesAsked().add(url);
-                SafePointer<SongPanel> safeThis(this);
-                SonobusAudioProcessor * pp = &proc;
-                const String name = d.name.isNotEmpty() ? d.name : TRANS("Google Drive folder");
-                auto ask = [safeThis, pp, url, name] (const Array<SongSearch::Match> & files, bool inside) {
-                    if (files.isEmpty()) return;
-                    SongSearch::PageListing l;
-                    l.ok = true;
-                    l.name = name;
-                    l.files = files;
-                    l.insideFolders = inside;
-                    askSavePage(*pp, safeThis, url, l);
-                };
-                if (d.folders.isEmpty()) MessageManager::callAsync([ask, files = d.files] { ask(files, false); });
-                else {   // TW232: its folders' charts too (read in the background first)
-                    std::cout << "DRIVE reading the " << d.folders.size() << " folder(s) inside it" << std::endl;
-                    setStatus(TRANS("Reading the folders inside it..."));
-                    Thread::launch([safeThis, ask, id, key] {
-                        const auto all = SongSearch::driveListingWithInside(id, key);
-                        MessageManager::callAsync([safeThis, ask, all] {
-                            std::cout << "DRIVE with the folders inside: " << all.files.size() << " charts" << std::endl;
-                            if (safeThis) safeThis->setStatus({});
-                            ask(all.files, true);
-                        });
-                    });
-                }
-            }
-        }
+        if (offerSave && (d.files.size() >= 1 || d.folders.size() >= 1))   // TW231: save this folder as its own line in "Get Charts From"?
+            offerSaveDrive(id, key, &d);
         matchList = SongSearch::googleDrive;
         matchCard = {};
         matchCard.key = keyEdit.getText().trim();
@@ -1070,6 +1070,7 @@ public:
         std::cout << "SONGSEARCH after " << (link ? "link" : "title") << " x: title \"" << titleEdit.getText() << "\", link \"" << linkEdit.getText() << "\"" << std::endl;
     }
     void twTestPaste (const String & text) { titleEdit.setText(text, true); }   // test copies: as if pasted in the title box
+    void twTestChooseList (int list) { listChoice.setSelectedId(idForList(list), sendNotification); }   // test copies
     void twTestBrowse (int list) { listChoice.setSelectedId(idForList(list), sendNotification); browseButton.triggerClick(); }   // test copies
 
 private:

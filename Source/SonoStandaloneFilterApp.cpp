@@ -1112,6 +1112,8 @@ public:
                                     else if (*panel && title.startsWith("removelist:")) (*panel)->twTestRemoveList(title.substring(11).getIntValue());   // TW217
                                     else if (*panel && title == "listpopup") { const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {}); if (dir.isNotEmpty()) (*panel)->twTestListPopup(File(dir).getChildFile("listmenu-" + String(Time::getMillisecondCounter() / 1000) + ".png").getFullPathName()); }
                                     else if (*panel && title == "custom") (*panel)->twTestCustom();   // TW218
+                                    else if (*panel && title == "browse") (*panel)->twTestBrowse(list);   // TW233: choose the list, Browse this Songlist
+                                    else if (*panel && title == "chooselist") (*panel)->twTestChooseList(list);   // TW233: choose the list in the menu
                                     else if (*panel && title == "listmenu") std::cout << "SONGLIST menu: " << (*panel)->twTestListMenu() << std::endl;   // TW217
                                     else if (*panel && (title == "clear:title" || title == "clear:link")) (*panel)->twTestClear(title.endsWith("link"));   // TW221
                                     else if (*panel && (title.startsWith("pastelink:") || title.startsWith("pastetitle:"))) (*panel)->twTestPasteAfter(title.startsWith("pastelink:"), title.fromFirstOccurrenceOf(":", false, false));   // TW229
