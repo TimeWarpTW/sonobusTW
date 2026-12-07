@@ -999,6 +999,11 @@ public:
                                     // "find:" = Just show me, otherwise Play for everyone
                                     // TW174: "inapp" = charts in the SonobusTW Chart window ("browser" = in the web browser, TW179); "cardbutton" = press the card's orange button
                                     if (title == "inapp") { proc->setChartsInApp(true); ChartView::inApp() = true; std::cout << "CHART setting: SonobusTW Chart window" << std::endl; return; }
+                                    if (title.startsWith("chartfollow:")) {   // TW226 test copies: click the link going to this address on the Chart window's page
+                                        if (ChartView::window() != nullptr) if (auto * c = ChartView::window()->content())
+                                            std::cout << "CHART test follow " << title << ": " << (c->runJs("(function(){var a=[].filter.call(document.querySelectorAll('a'),function(x){return x.getAttribute('href')=='" + title.substring(12) + "'})[0];if(a)a.click();})();") ? "sent" : "FAILED") << std::endl;
+                                        return;
+                                    }
                                     if (title.startsWith("chartclick:")) {   // test copies: click the Nth chart (PDF) link on the Chart window's page
                                         if (ChartView::window() != nullptr) if (auto * c = ChartView::window()->content())
                                             std::cout << "CHART test click " << title << ": " << (c->runJs("(function(){var a=[].filter.call(document.querySelectorAll('a'),function(x){return /\\.pdf/i.test(x.href)})[" + String(title.substring(11).getIntValue()) + "];if(a)a.click();})();") ? "sent" : "FAILED") << std::endl;

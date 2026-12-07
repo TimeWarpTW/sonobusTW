@@ -358,6 +358,23 @@ namespace SongSearch
         return l;
     }
 
+    // TW226: a page's listing, kept for 10 minutes (call off the message thread: it may download)
+    inline PageListing cachedListing (const String & url)
+    {
+        struct Kept { PageListing l; double at = 0.0; };
+        static CriticalSection lock;
+        static std::map<String, Kept> kept;
+        {
+            const ScopedLock sl(lock);
+            auto it = kept.find(url);
+            if (it != kept.end() && Time::getMillisecondCounterHiRes() - it->second.at < 600000.0) return it->second.l;
+        }
+        const auto l = pageListing(url);
+        const ScopedLock sl(lock);
+        kept[url] = { l, Time::getMillisecondCounterHiRes() };
+        return l;
+    }
+
     struct DriveListing { String name; Array<Match> files, folders; bool ok = false; };
     inline DriveListing driveListing (const String & folderId, const String & key);
 

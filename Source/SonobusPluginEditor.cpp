@@ -950,6 +950,29 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     // TW219: a chart clicked on a web page in the Chart window: called for everyone, with its name in Now Playing
     // TW223: closing the chart of a song you called from Call a song opens that window again, as you left it
     ChartView::onClosed() = [this]() { if (mSongResumePending && mSongResumeInApp) resumeSongPanel(); };
+    // TW226: a song clicked on a songlist page whose songs each have their own page (openjazzbook, realbook.site):
+    // called for everyone, its name in Now Playing (the Chart window is already going there)
+    ChartView::onFollowed() = [this] (const String & url, const String & from) {
+        Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+        Thread::launch([safeThis, url, from] {
+            const auto l = SongSearch::cachedListing(from);
+            if (!l.songPages) return;
+            String name;
+            for (auto & m : l.files) if (ChartView::linkKey(m.url) == ChartView::linkKey(url)) { name = m.title; break; }
+            if (name.isEmpty()) return;
+            MessageManager::callAsync([safeThis, url, name] {
+                if (!safeThis) return;
+                SonobusAudioProcessor::SongCard c;
+                c.title = name.substring(0, 120);
+                c.link = url;
+                c.openAll = true;
+                safeThis->processor.callSong(c);
+                ChartView::last().title = c.title;
+                if (auto & w = ChartView::window()) w->setName(TRANS("SonobusTW Chart") + " - " + c.title);
+                std::cout << "SONGSEARCH calling \"" << c.title << "\" clicked on the songlist page " << url << std::endl;
+            });
+        });
+    };
     ChartView::onPick() = [this] (const String & title, const String & link) {
         SonobusAudioProcessor::SongCard c;
         c.title = title.isNotEmpty() ? title.substring(0, 120) : SonobusAudioProcessor::SongCard::titleFromLink(link);
@@ -2074,6 +2097,7 @@ SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
     LoungeSongs::close();   // SonobusTW: the Lounge Songs window goes with it
     ChartView::onChanged() = nullptr;
     ChartView::onPick() = nullptr;   // TW219
+    ChartView::onFollowed() = nullptr;   // TW226
     ChartView::onClosed() = nullptr;   // TW223
     SongWindow::window().reset();   // TW224
     songWindowCloser() = nullptr;

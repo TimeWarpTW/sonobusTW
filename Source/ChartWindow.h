@@ -126,6 +126,15 @@ namespace ChartView
     inline std::function<void()> & onClosed() { static std::function<void()> f; return f; }   // TW223: you closed the Chart window
     // TW219: a chart (PDF) clicked on a web page in the Chart window: called for everyone (title, link)
     inline std::function<void (const String &, const String &)> & onPick() { static std::function<void (const String &, const String &)> f; return f; }
+    // TW226: you followed a link in the Chart window (the address, and the page you were on)
+    inline std::function<void (const String &, const String &)> & onFollowed() { static std::function<void (const String &, const String &)> f; return f; }
+    // the same address? (https/http, www., a / at the end and #... don't matter)
+    inline String linkKey (const String & u)
+    {
+        String k = u.upToFirstOccurrenceOf("#", false, false).fromFirstOccurrenceOf("://", false, false).toLowerCase();
+        if (k.startsWith("www.")) k = k.substring(4);
+        return k.trimCharactersAtEnd("/");
+    }
     // TW219: on a web page, clicking a link to a PDF chart tells SonobusTW (instead of just opening it)
     inline String pickJs()
     {
@@ -167,6 +176,7 @@ namespace ChartView
         Browser() : WebBrowserComponent(browserOptions().withKeepPageLoadedWhenBrowserIsHidden()) {}   // Open Chart: as you left it
         void show (const String & url)
         {
+            expected = url;   // TW226: SonobusTW's own load, not a link you followed
             // TW184: straight into the web view, exactly as given (after a Google Doc, the tiny
             // page below never moved on, and the next chart stayed blank)
            #if JUCE_MAC
@@ -217,6 +227,15 @@ namespace ChartView
                 return false;
             }
             if (noBrowser() && !url.startsWithIgnoreCase("sonobustw:")) std::cout << "CHART about to load: " << url.substring(0, 110) << std::endl;   // test copies
+            // TW226: a link followed on the page you were on (maybe a song on a songlist page: called, see the editor)
+            if (url.startsWithIgnoreCase("http")) {
+                if (expected.isNotEmpty() && linkKey(url) == linkKey(expected)) expected.clear();
+                else {
+                    const String from = last().url;
+                    if (from.isNotEmpty() && linkKey(url) != linkKey(from) && URL(url).getDomain().fromLastOccurrenceOf("www.", false, false) == URL(from).getDomain().fromLastOccurrenceOf("www.", false, false))
+                        MessageManager::callAsync([url, from] { if (auto & f = onFollowed()) f(url, from); });
+                }
+            }
             if (url.startsWithIgnoreCase("sonobustw://pick")) {   // TW219: a chart clicked on the page
                 const String t = URL::removeEscapeChars(url.fromFirstOccurrenceOf("?t=", false, false).upToFirstOccurrenceOf("&u=", false, false));
                 const String u = URL::removeEscapeChars(url.fromFirstOccurrenceOf("&u=", false, false));
@@ -259,6 +278,7 @@ namespace ChartView
            #endif
         }
         bool awake = false, named = false;
+        String expected;   // TW226
         // runs a script in the page (Mac); false if it couldn't
         bool runJavascript (const String & js)
         {
