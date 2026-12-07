@@ -251,14 +251,26 @@ namespace SongSearch
     }
 
     // TW217: the chart PDFs a web page links to (each once, named by its link text, else its file name)
-    struct PageListing { String name; Array<Match> files; bool ok = false; };
+    struct PageListing { String name; Array<Match> files; bool ok = false; bool songPages = false; };   // songPages: each song is a web page, not a file (TW225)
     inline String plainText (String html)
     {
         String out; bool tag = false;
-        for (auto ch : html) { if (ch == '<') tag = true; else if (ch == '>') tag = false; else if (!tag) out << String::charToString(ch); }
+        for (auto ch : html) { if (ch == '<') { tag = true; out << " "; } else if (ch == '>') tag = false; else if (!tag) out << String::charToString(ch); }   // (TW225: a tag = a space: "Autumn Leaves <span>(1945)</span>")
         out = out.replace("&amp;", "&").replace("&#8211;", "-").replace("&#8217;", "'").replace("&nbsp;", " ").replace("&quot;", "\"").replace("&#039;", "'");
         while (out.contains("  ")) out = out.replace("  ", " ");
         return out.trim();
+    }
+    // TW225: a link's full address ("/zoom" on https://site.com/themes is https://site.com/zoom)
+    inline String fullLink (const String & pageUrl, const String & href)
+    {
+        if (href.startsWithIgnoreCase("http:") || href.startsWithIgnoreCase("https:")) return href;
+        const String scheme = pageUrl.upToFirstOccurrenceOf("://", false, false);
+        if (href.startsWith("//")) return scheme + ":" + href;
+        const String root = scheme + "://" + pageUrl.fromFirstOccurrenceOf("://", false, false).upToFirstOccurrenceOf("/", false, false);
+        if (href.startsWithChar('/')) return root + href;
+        String dir = pageUrl.upToFirstOccurrenceOf("?", false, false).upToFirstOccurrenceOf("#", false, false);
+        dir = dir.length() > root.length() ? dir.upToLastOccurrenceOf("/", true, false) : root + "/";
+        return dir + href;
     }
     inline PageListing pageListing (const String & pageUrl)
     {
@@ -281,6 +293,9 @@ namespace SongSearch
             }
         }
         if (l.name.isEmpty()) l.name = URL(pageUrl).getDomain();
+        // every link on the page, in order
+        struct Link { String href, url, name; };
+        Array<Link> links;
         int pos = 0;
         while ((pos = page.indexOfIgnoreCase(pos, "<a ")) >= 0) {
             const int close = page.indexOfIgnoreCase(pos, "</a>");
@@ -294,15 +309,52 @@ namespace SongSearch
             const int he = a.indexOf(h + 6, String::charToString(q));
             if (he < 0) continue;
             const String href = a.substring(h + 6, he).replace("&amp;", "&").trim();
-            if (!href.upToFirstOccurrenceOf("?", false, false).endsWithIgnoreCase(".pdf")) continue;
-            const String url = href.startsWithIgnoreCase("http") ? href : URL(pageUrl).getChildURL(href).toString(true);
-            String name = plainText(a.fromFirstOccurrenceOf(">", false, false));
-            if (name.length() < 2 || name.equalsIgnoreCase("pdf") || name.containsIgnoreCase("download"))
-                name = pdfName(URL::removeEscapeChars(href.upToFirstOccurrenceOf("?", false, false).fromLastOccurrenceOf("/", false, false))).replaceCharacter('-', ' ').replaceCharacter('_', ' ');
-            bool dup = false;
-            for (auto & m : l.files) if (m.url == url) { dup = true; break; }
-            if (!dup) l.files.add({ name, url });
+            if (href.isEmpty() || href.startsWithChar('#') || href.startsWithIgnoreCase("mailto:") || href.startsWithIgnoreCase("javascript:")) continue;
+            const String url = fullLink(pageUrl, href);
+            links.add({ href, url, plainText(a.fromFirstOccurrenceOf(">", false, false).replaceCharacters("\r\n\t", "   ")) });
         }
+        // charts that are files: PDFs (TW225: or pictures of charts)
+        auto isChartFile = [] (const String & href) {
+            const String f = href.upToFirstOccurrenceOf("?", false, false).upToFirstOccurrenceOf("#", false, false);
+            for (auto ext : { ".pdf", ".png", ".jpg", ".jpeg", ".gif" }) if (f.endsWithIgnoreCase(ext)) return true;
+            return false;
+        };
+        for (auto & k : links) {
+            if (!isChartFile(k.href)) continue;
+            String name = k.name;
+            if (name.length() < 2 || name.equalsIgnoreCase("pdf") || name.containsIgnoreCase("download"))
+                name = pdfName(URL::removeEscapeChars(k.href.upToFirstOccurrenceOf("?", false, false).fromLastOccurrenceOf("/", false, false)))
+                           .upToLastOccurrenceOf(".", false, false).replaceCharacter('-', ' ').replaceCharacter('_', ' ');
+            bool dup = false;
+            for (auto & m : l.files) if (m.url == k.url) { dup = true; break; }
+            if (!dup) l.files.add({ name, k.url });
+        }
+        if (l.files.size() >= 2) return l;
+        // TW225: no chart files - a page listing songs that each have their own page (openjazzbook.com/themes:
+        // /26-2, /zoom, ...): the longest run of links, one after another, shaped alike (same site, same
+        // folder), each on the page only once - menus repeat (top and bottom) and break the run
+        auto site = [] (const String & u) { String d = URL(u).getDomain().toLowerCase(); if (d.startsWith("www.")) d = d.substring(4); return d; };
+        auto shape = [] (const String & u) {
+            String path = "/" + URL(u).getSubPath(false).upToFirstOccurrenceOf("?", false, false).upToFirstOccurrenceOf("#", false, false);   // ("/26-2" -> "/*")
+            while (path.endsWithChar('/')) path = path.dropLastCharacters(1);
+            return path.upToLastOccurrenceOf("/", true, false) + "*";
+        };
+        const String home = site(pageUrl), here = URL(pageUrl).toString(false).trimCharactersAtEnd("/");
+        std::map<String, int> seen;
+        for (auto & k : links) seen[k.url]++;
+        Array<Match> run, best;
+        String runShape;
+        for (auto & k : links) {
+            const bool ok = site(k.url) == home && seen[k.url] == 1 && k.name.length() >= 1
+                            && k.url.upToFirstOccurrenceOf("#", false, false).trimCharactersAtEnd("/") != here && URL(k.url).getSubPath(false).isNotEmpty();
+            const String sh = ok ? shape(k.url) : String();
+            if (ok && (run.isEmpty() || sh == runShape)) { if (run.isEmpty()) runShape = sh; run.add({ k.name, k.url }); continue; }
+            if (run.size() > best.size()) best = run;
+            run.clear();
+            if (ok) { runShape = sh; run.add({ k.name, k.url }); }
+        }
+        if (run.size() > best.size()) best = run;
+        if (best.size() >= 10) { l.files = best; l.songPages = true; }
         return l;
     }
 

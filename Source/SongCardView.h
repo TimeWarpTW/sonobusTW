@@ -794,7 +794,7 @@ public:
     }
     void pageRead (const String & url, bool ask, const SongSearch::PageListing & l)
     {
-        std::cout << "SONGLIST web page \"" << l.name << "\": " << (l.ok ? String(l.files.size()) + " chart PDFs" : String("couldn't read it")) << std::endl;
+        std::cout << "SONGLIST web page \"" << l.name << "\": " << (l.ok ? String(l.files.size()) + (l.songPages ? " song pages" : " charts") : String("couldn't read it")) << std::endl;
         if (!ask) {
             if (!l.ok || l.files.isEmpty()) { setStatus(TRANS("Couldn't read the charts on that songlist page.")); return; }
             showPageSongs(l);
@@ -819,7 +819,7 @@ public:
         Thread::launch([pp, panel, link] {
             const auto l = SongSearch::pageListing(link);
             MessageManager::callAsync([pp, panel, link, l] {
-                std::cout << "SONGLIST web page \"" << l.name << "\": " << (l.ok ? String(l.files.size()) + " chart PDFs" : String("couldn't read it")) << std::endl;
+                std::cout << "SONGLIST web page \"" << l.name << "\": " << (l.ok ? String(l.files.size()) + (l.songPages ? " song pages" : " charts") : String("couldn't read it")) << std::endl;
                 if (l.ok && l.files.size() >= 2) askSavePage(*pp, panel, link, l);
             });
         });
@@ -845,7 +845,7 @@ public:
     {
         // TW220: "Name this songlist" - always in front (the Chart window opening at the same moment used to cover it)
         auto * aw = new AlertWindow(TRANS("Name this songlist"),
-                                    TRANS("This page has ") + String(l.files.size()) + TRANS(" charts (PDFs) on it.") + "\n\n"
+                                    TRANS("This page has ") + String(l.files.size()) + (l.songPages ? TRANS(" songs on it (each song's chart is on its own page).") : TRANS(" charts (PDFs or pictures) on it.")) + "\n\n"
                                     + TRANS("Give this page of charts a name for the \"Get Charts From\" menu. Then type a song title and its chart is found on this page.")
                                     + "\n\n" + TRANS("Name:"),
                                     MessageBoxIconType::QuestionIcon, panel.getComponent());
