@@ -33,6 +33,7 @@
 
 #include "GeoLocator.h"
 #include "SessionsView.h"
+#include "ConnectWhosHere.h"
 #include "JuceHeader.h"
 #include "TWVersion.h"  // SonobusTW build version
 #include "PeekClient.h" // SonobusTW peek connection
@@ -1414,6 +1415,13 @@ public:
                                 FileOutputStream out(png);
                                 PNGImageFormat fmt;
                                 std::cout << "WHOSHERE picture " << png.getFullPathName() << ((out.openedOk() && fmt.writeImageToStream(img, out)) ? " saved" : " FAILED") << std::endl;
+                                // TW237: the Connect tab's own Who's here list
+                                ConnectWhosHere cw (*proc, [] { return StringArray { "Test room" }; }, [] { return String(DEFAULT_SERVER_HOST); }, [] { return DEFAULT_SERVER_PORT; });
+                                const Image img2 = cw.twTestPicture("Test room", people, 420, 420);
+                                const File png2 = png.getSiblingFile(png.getFileNameWithoutExtension() + "-connect.png");
+                                png2.deleteFile();
+                                FileOutputStream out2(png2);
+                                std::cout << "WHOSHERE Connect tab picture " << png2.getFullPathName() << ((out2.openedOk() && fmt.writeImageToStream(img2, out2)) ? " saved" : " FAILED") << std::endl;
                             });
                         }
                         if (testSnap.isNotEmpty()) {

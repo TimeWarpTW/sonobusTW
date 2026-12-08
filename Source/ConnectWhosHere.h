@@ -49,6 +49,9 @@ public:
     // your displayed name (from the Connect page), added to the end of messages you send
     std::function<String()> getMyName;
 
+    // test copies (TW237): a picture of this list showing these people in one room
+    Image twTestPicture (const String & room, const Array<PeekClient::Result::Person> & people, int width, int height);
+
 private:
     struct RoomResult {
         bool success = false;
