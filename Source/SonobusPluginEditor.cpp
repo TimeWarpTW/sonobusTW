@@ -6083,14 +6083,19 @@ void SonobusAudioProcessorEditor::twTestShowPanels(bool show)
 
 // SonobusTW: Options > Theme changed - new colours everywhere, right away
 // TW205: the "SonobusTW" title - in the Rush theme in Ultra (heavy slab serif, like "RUSH 2112" on the cover)
+void SonobusAudioProcessorEditor::twTestChat (const String & text) { if (mChatView) mChatView->twTestSend(text); }
+
 void SonobusAudioProcessorEditor::twSetTitleFont()
 {
     if (!mTitleLabel) return;
     if (TwTheme::rushTitle()) {
         static Typeface::Ptr ultra = Typeface::createSystemTypefaceFor (BinaryData::UltraRegular_ttf, BinaryData::UltraRegular_ttfSize);
         mTitleLabel->setFont(Font(ultra).withHeight(19.0f));
+        mTitleLabel->setComponentEffect(TwTheme::rushOutline());   // TW239: a thin pale-pink edge, like "2112" on the cover
+        return;
     }
-    else if (TwTheme::milesTitle()) {   // TW212: tall narrow letters like "MILES DAVIS" on Kind of Blue
+    mTitleLabel->setComponentEffect(nullptr);
+    if (TwTheme::milesTitle()) {   // TW212: tall narrow letters like "MILES DAVIS" on Kind of Blue
         static Typeface::Ptr pathway = Typeface::createSystemTypefaceFor (BinaryData::PathwayGothicOneRegular_ttf, BinaryData::PathwayGothicOneRegular_ttfSize);
         mTitleLabel->setFont(Font(pathway).withHeight(25.0f));
     }
@@ -6106,6 +6111,13 @@ void SonobusAudioProcessorEditor::applyTheme()
     SonoLookAndFeel::applyThemeToAll();
     if (mTitleLabel) mTitleLabel->setColour(Label::textColourId, TwTheme::title());
     twSetTitleFont();
+    // TW239: Rush: the main message, the Chat heading and the Song requests box in the "2112" colours
+    if (mMainMessageLabel) {
+        TwTheme::styleHeading(*mMainMessageLabel, {});
+        if (!TwTheme::rushTitle()) mMainMessageLabel->removeColour(Label::textColourId);   // (other themes: the theme's text colour)
+    }
+    if (mChatView) mChatView->twApplyThemeText();
+    if (mSongRequestBox) mSongRequestBox->applyThemeText();
     if (mConnectButton)   // TW212: the Disconnect button turns Kind of Blue steel blue in the Miles Davis theme (purple otherwise)
         mConnectButton->setColour(TextButton::buttonOnColourId, TwTheme::milesTitle() ? Colour(0xff4f7f9f).withAlpha(0.8f) : Colour::fromFloatRGBA(0.6, 0.4, 0.6, 0.6));
     TwTheme::applyRegistered();

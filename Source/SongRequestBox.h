@@ -100,11 +100,11 @@ private:
             area.removeFromLeft(8);
             area.removeFromRight(4);
             const int people = r.from.size();
-            g.setColour (TwTheme::fixText(Colours::white));
+            g.setColour (TwTheme::rushTitle() ? TwTheme::rushBrightBlue() : TwTheme::fixText(Colours::white));   // TW239: Rush: "2112" blue
             g.setFont(Font(14.0f, Font::bold));
             g.drawFittedText(r.song.title, area.removeFromTop(h / 2 + 1).withTrimmedTop(2), Justification::bottomLeft, 1);
             const String who = (people > 1 ? String(people) + TRANS(" people: ") : String()) + r.from.joinIntoString(", ");
-            g.setColour(people > 1 ? Colour(0xffe8a33d) : TwTheme::fixText(Colours::lightgrey));
+            g.setColour(people > 1 ? Colour(0xffe8a33d) : TwTheme::rushTitle() ? TwTheme::rushPink() : TwTheme::fixText(Colours::lightgrey));
             g.setFont(Font(12.0f));
             g.drawFittedText(who, area, Justification::topLeft, 1);
         }
@@ -160,10 +160,21 @@ public:
         input.onReturnKey = [this] { send(); };
         addAndMakeVisible(input);
         updateWho();
+        applyThemeText();   // TW239
         startTimer(1000);
     }
 
     SongRequestList & getList() { return list; }
+
+    // TW239: the Rush theme's "2112" colours: the heading blue with a pink edge, names pink, typing blue
+    void applyThemeText()
+    {
+        TwTheme::styleHeading(title, Colour(0xffe8a33d));
+        if (errorUntil == 0) who.setColour(Label::textColourId, whoColour());
+        input.setColour(TextEditor::textColourId, TwTheme::rushTitle() ? TwTheme::rushBrightBlue() : getLookAndFeel().findColour(TextEditor::textColourId));
+        list.repaint();
+    }
+    static Colour whoColour() { return TwTheme::rushTitle() ? TwTheme::rushPink() : Colours::lightgrey; }
 
     void send()
     {
@@ -207,7 +218,7 @@ private:
         if (errorUntil != 0) {
             if (Time::getMillisecondCounter() < errorUntil) return;   // the warning is still showing
             errorUntil = 0;
-            who.setColour(Label::textColourId, Colours::lightgrey);
+            who.setColour(Label::textColourId, whoColour());
         }
         const String l = proc.getRequestLeader();
         const String t = proc.amRequestLeader() ? TRANS("You pick: click a song")

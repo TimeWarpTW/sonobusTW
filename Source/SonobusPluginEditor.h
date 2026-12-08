@@ -197,6 +197,7 @@ public:
     void twTestBoxPick (int row);               // TW195: clicked in the Requests box
     bool twTestChatButtonLit() const;
     void twTestShowChat (bool show) { showChatPanel(show); resized(); }
+    void twTestChat (const String & text);   // TW239 test copies: send a chat message
     void twTestShowRequests (bool show) { showRequestsPanel(show); resized(); }
     bool twTestRequestsButtonLit() const;
     String twTestLayout() const;

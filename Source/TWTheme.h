@@ -44,7 +44,7 @@ namespace TwTheme
             { "guitarplayer", "Spicy",         0xff8a2a0c, 0xff4a1206, 0xff7a2a10, 0xfffff1dc, 0xffffb02e, 0xffe0480f, 0xff9a3a14, 0xffffc14d },
             { "crazydrum",    "Purple",        0xff3a2a6a, 0xff1f1445, 0xff3a2a6a, 0xffffffff, 0xffff2e63, 0xff08d9d6, 0xff4a3a80, 0xffffe600 },
             // TW161 band themes
-            { "rush",         "Rush",          0xff0b0506, 0xff000000, 0xff1a0809, 0xfff2e8e2, 0xffc8141e, 0xffff4a3a, 0xff2c0d10, 0xffe0242c },   // TW205: the 2112 cover - black, the star's red, its glow
+            { "rush",         "Rush",          0xff050404, 0xff000000, 0xff0e0b0c, 0xff6a84e6, 0xffc8141e, 0xff3550c0, 0xff1e1517, 0xff13b4d4 },   // TW205: the 2112 cover - black, the star's red, its glow; TW239: text the "2112" blue (brighter, to read), the title the "RUSH" turquoise
             { "acdc",         "AC/DC",         0xff141414, 0xff000000, 0xff1c1c1c, 0xfff2f2f2, 0xffd9161f, 0xffffc72c, 0xff303030, 0xffffc72c },   // black, red, lightning gold
             { "springsteen",  "Springsteen",   0xff35557d, 0xff1d3150, 0xff40618c, 0xfff7f1e4, 0xffc61f30, 0xffeadcbf, 0xff4d72a0, 0xfff7f1e4 },   // denim, red, white
             { "milesdavis",   "Miles Davis",   0xff221d18, 0xff0d0b09, 0xff1f2a2e, 0xffeeeadf, 0xff6fa0bf, 0xff5f8f98, 0xff35565e, 0xff7fb0cf },   // TW212: Kind of Blue cover - warm dark photo, off-white type, steel-blue title and "on" buttons, blue-grey suit for buttons, panels and sliders
@@ -299,33 +299,82 @@ namespace TwTheme
             // like a disc leaning away: flatter, and its top a little narrower and farther off than its bottom)
             const Point<float> c(r.getRight() - jmin(w * 0.22f, 260.0f), r.getY() + jmin(h * 0.45f, 260.0f));
             const float rad = jlimit(45.0f, 120.0f, s * 0.22f);
-            const float tilt = MathConstants<float>::pi * 0.25f;        // 45 degrees back
-            const float cosT = std::cos(tilt), sinT = std::sin(tilt), dist = rad * 3.2f;
-            auto tilted = [&] (const Path & flat) {
-                Path out;
-                for (PathFlatteningIterator it (flat, {}, 0.3f); it.next();) {
-                    auto map = [&] (float x, float y) {
-                        const float k = dist / (dist - y * sinT);          // top (y < 0) farther: smaller
-                        return Point<float>(c.x + x * k, c.y + y * cosT * k);
-                    };
-                    const auto p1 = map(it.x1, it.y1), p2 = map(it.x2, it.y2);
-                    if (it.subPathIndex == 0 || out.isEmpty()) out.startNewSubPath(p1);
-                    out.lineTo(p2);
-                    if (it.closesSubPath) out.closeSubPath();
-                }
-                return out;
+            // TW239: drawn once into a half-size picture, blurred, then stretched back: soft and glowing like the cover's star
+            // (test copies: TW_RUSH_BLUR sets the blur, 0 = sharp as before)
+            static const float blurSetting = SystemStats::getEnvironmentVariable("TW_RUSH_BLUR", {}).isNotEmpty()
+                                           ? SystemStats::getEnvironmentVariable("TW_RUSH_BLUR", {}).getFloatValue() : 1.0f;
+            auto drawEmblem = [rad] (Graphics & eg, Point<float> ec) {
+                const float tilt = MathConstants<float>::pi * 0.25f;        // 45 degrees back
+                const float cosT = std::cos(tilt), sinT = std::sin(tilt), dist = rad * 3.2f;
+                auto tilted = [&] (const Path & flat) {
+                    Path out;
+                    for (PathFlatteningIterator it (flat, {}, 0.3f); it.next();) {
+                        auto map = [&] (float x, float y) {
+                            const float k = dist / (dist - y * sinT);          // top (y < 0) farther: smaller
+                            return Point<float>(ec.x + x * k, ec.y + y * cosT * k);
+                        };
+                        const auto p1 = map(it.x1, it.y1), p2 = map(it.x2, it.y2);
+                        if (it.subPathIndex == 0 || out.isEmpty()) out.startNewSubPath(p1);
+                        out.lineTo(p2);
+                        if (it.closesSubPath) out.closeSubPath();
+                    }
+                    return out;
+                };
+                eg.setGradientFill(ColourGradient(Colour(0xffff3020).withAlpha(0.06f), ec.x, ec.y, Colour(0xffff3020).withAlpha(0.0f), ec.x + rad * 1.8f, ec.y, true));
+                eg.fillEllipse(ec.x - rad * 1.8f, ec.y - rad * 1.8f * cosT, rad * 3.6f, rad * 3.6f * cosT);
+                Path ring; ring.addEllipse(-rad, -rad, rad * 2, rad * 2);
+                const Path ringPath = tilted(ring);
+                eg.setColour(Colour(0xffd01a22).withAlpha(0.7f));
+                eg.strokePath(ringPath, PathStrokeType(3.5f));
+                Path flatStar; flatStar.addStar({}, 5, rad * 0.38f, rad * 0.95f, 0.0f);   // one point up, like the cover
+                const Path star = tilted(flatStar);
+                const auto sb = star.getBounds();
+                // TW239: hollow - only a glowing red edge, like the cover's star
+                eg.setGradientFill(ColourGradient(Colour(0xffff6a4a).withAlpha(0.75f), ec.x, sb.getY(), Colour(0xffc8141e).withAlpha(0.75f), ec.x, sb.getBottom(), false));
+                eg.strokePath(star, PathStrokeType(3.5f, PathStrokeType::mitered));
+                // TW239b: slightly on fire - little flame tongues rising off the red lines, and a hot orange core
+                Random fr(2112);
+                auto flames = [&] (const Path & p, int n) {
+                    const float total = p.getLength();
+                    for (int i = 0; i < n; ++i) {
+                        const auto pt = p.getPointAlongPath(total * (i + fr.nextFloat() * 0.7f) / (float) n);
+                        const float hgt = rad * (0.07f + fr.nextFloat() * 0.14f), wdt = rad * (0.018f + fr.nextFloat() * 0.02f);
+                        const float sway = (fr.nextFloat() - 0.5f) * hgt * 0.7f;
+                        Path f;
+                        f.startNewSubPath(pt.x - wdt, pt.y);
+                        f.quadraticTo(pt.x - wdt * 0.7f + sway * 0.3f, pt.y - hgt * 0.55f, pt.x + sway, pt.y - hgt);
+                        f.quadraticTo(pt.x + wdt * 0.7f + sway * 0.3f, pt.y - hgt * 0.55f, pt.x + wdt, pt.y);
+                        f.closeSubPath();
+                        const bool hot = fr.nextFloat() < 0.25f;
+                        eg.setGradientFill(ColourGradient(Colour(hot ? 0xffffa030 : 0xffff3a18).withAlpha(0.5f), pt.x, pt.y,
+                                                          Colour(0xffffd070).withAlpha(0.0f), pt.x + sway, pt.y - hgt, false));
+                        eg.fillPath(f);
+                    }
+                };
+                flames(ringPath, 80);
+                flames(star, 90);
+                eg.setColour(Colour(0xffff4a24).withAlpha(0.45f));
+                eg.strokePath(ringPath, PathStrokeType(1.2f));
+                eg.strokePath(star, PathStrokeType(1.2f, PathStrokeType::mitered));
             };
-            g.setGradientFill(ColourGradient(Colour(0xffff3020).withAlpha(0.16f), c.x, c.y, Colour(0xffff3020).withAlpha(0.0f), c.x + rad * 1.8f, c.y, true));
-            g.fillEllipse(c.x - rad * 1.8f, c.y - rad * 1.8f * cosT, rad * 3.6f, rad * 3.6f * cosT);
-            Path ring; ring.addEllipse(-rad, -rad, rad * 2, rad * 2);
-            g.setColour(Colour(0xffd01a22).withAlpha(0.45f));
-            g.strokePath(tilted(ring), PathStrokeType(2.5f));
-            Path flatStar; flatStar.addStar({}, 5, rad * 0.38f, rad * 0.95f, 0.0f);   // one point up, like the cover
-            const Path star = tilted(flatStar);
-            const auto sb = star.getBounds();
-            g.setGradientFill(ColourGradient(Colour(0xffff5a3a).withAlpha(0.42f), c.x, sb.getY(), Colour(0xff9a0c14).withAlpha(0.42f), c.x, sb.getBottom(), false));
-            g.fillPath(star);
-            g.setColour(Colour(0xffff7a5a).withAlpha(0.35f)); g.strokePath(star, PathStrokeType(1.2f));
+            if (blurSetting <= 0.0f) drawEmblem(g, c);
+            else {
+                static Image soft;
+                static float softRad = -1.0f;
+                const float pad = rad * 2.1f, k = 2.0f;   // the picture: half size, with room round it for the blur to spread
+                if (!soft.isValid() || softRad != rad) {
+                    const int side = (int) std::ceil(pad * 2.0f / k);
+                    Image im(Image::ARGB, side, side, true);
+                    { Graphics ig(im); ig.addTransform(AffineTransform::scale(1.0f / k)); drawEmblem(ig, { pad, pad }); }
+                    ImageConvolutionKernel kern(9);
+                    kern.createGaussianBlur(jlimit(0.5f, 7.0f, rad * 0.012f * blurSetting));   // light: about 3 px at full size
+                    Image out(Image::ARGB, side, side, true);
+                    kern.applyToImage(out, im, im.getBounds());
+                    soft = out; softRad = rad;
+                }
+                g.setImageResamplingQuality(Graphics::highResamplingQuality);
+                g.drawImageTransformed(soft, AffineTransform::scale(k).translated(c.x - pad, c.y - pad));
+            }
         }
         else if (id == "acdc") {
             // jagged lightning bolts, gold with a red shadow
@@ -480,5 +529,29 @@ namespace TwTheme
         g.setGradientFill(ColourGradient(Colour(t.bgTop), (float) area.getX(), (float) area.getY(),
                                          Colour(t.bgBottom), (float) area.getRight(), (float) area.getBottom(), false));
         g.fillRect(area);
+    }
+
+    // TW239: the Rush theme's cover lettering: headings turquoise with a pale-pink edge (like the SonobusTW title),
+    // the "2112" blue made brighter to read on black, and the pink for names
+    inline Colour rushHeading() { return Colour(0xff13b4d4); }   // the "RUSH" turquoise (like the SonobusTW title)
+    inline Colour rushBrightBlue() { return Colour(0xff6a84e6); }
+    inline Colour rushPink() { return Colour(0xffdcc6d3); }
+    struct RushOutline : public ImageEffectFilter {
+        void applyEffect (Image & image, Graphics & g, float scaleFactor, float alpha) override {
+            const int d = jmax(1, roundToInt(scaleFactor));   // about 1 point
+            g.setColour(rushPink().withMultipliedAlpha(alpha));
+            for (int dx = -d; dx <= d; dx += d)
+                for (int dy = -d; dy <= d; dy += d)
+                    if (dx != 0 || dy != 0) g.drawImageAt(image, dx, dy, true);
+            g.setOpacity(alpha);
+            g.drawImageAt(image, 0, 0, false);
+        }
+    };
+    inline ImageEffectFilter * rushOutline() { static RushOutline o; return &o; }
+    // a heading: "2112" blue with the pink edge in the Rush theme, otherwise its normal colour
+    inline void styleHeading (Label & l, Colour normal)
+    {
+        l.setColour(Label::textColourId, rushTitle() ? rushHeading() : normal);
+        l.setComponentEffect(rushTitle() ? rushOutline() : nullptr);
     }
 }

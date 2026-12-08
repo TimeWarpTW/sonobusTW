@@ -1080,6 +1080,7 @@ public:
                                         if (title.startsWith("theme:")) { proc->setThemeId(title.substring(6)); ed->applyTheme(); std::cout << "THEME now " << TwTheme::current().id << std::endl; return; }   // TW205
                                         if (title == "reqnote") { std::cout << "REQUESTS note: \"" << ed->twTestRequestNote() << "\"" << std::endl; return; }
                                         if (title == "layout") { std::cout << "LAYOUT " << ed->twTestLayout() << std::endl; return; }
+                                        if (title.startsWith("chat:")) { ed->twTestChat(title.substring(5)); std::cout << "CHAT test sent: " << title.substring(5) << std::endl; return; }   // TW239
                                         if (title == "chatlit") { std::cout << "CHAT button lit: " << (ed->twTestChatButtonLit() ? "yes" : "no") << std::endl; return; }
                                         if (title == "openchat" || title == "closechat") { ed->twTestShowChat(title == "openchat"); std::cout << "CHAT panel " << (title == "openchat" ? "opened" : "closed") << std::endl; return; }
                                         if (title == "mainpic") {

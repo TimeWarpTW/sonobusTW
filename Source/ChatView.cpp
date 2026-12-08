@@ -64,6 +64,7 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     mTitleLabel->setJustificationType(Justification::centred);
     mTitleLabel->setFont(Font(18, Font::bold));
     mTitleLabel->setColour(Label::textColourId, Colour(0xeeffffff));
+    twApplyThemeText();
 
     mChatTabs = std::make_unique<SonobusChatTabbedButtonBar>(TabbedButtonBar::Orientation::TabsAtBottom, *this);
     mChatTabs->setMinimumTabScaleFactor(0.2f);
@@ -792,16 +793,23 @@ void ChatView::deletePrivateChatTab(int index)
 }
 
 
+void ChatView::twApplyThemeText()
+{
+    if (mTitleLabel) TwTheme::styleHeading(*mTitleLabel, Colour(0xeeffffff));
+}
+
 void ChatView::processNewChatMessages(int index, int count)
 {
     if (index < 0) return;
 
     // for now just add their text to the big texteditor showing all chats
-    const Colour selfNameColour(0xaaeeeeff);
+    // TW239: in the Rush theme, names in the "2112" pink and messages in its blue (made brighter to read)
+    const bool rush = TwTheme::rushTitle();
+    const Colour selfNameColour(rush ? TwTheme::rushPink().withAlpha(0.85f) : Colour(0xaaeeeeff));
     const Colour selfBgColour(0x88222244);
-    const Colour otherNameColour(0xaaffffaa);
-    const Colour selfTextColour(0xffeeeeee);
-    const Colour otherTextColour(0xffffffaa);
+    const Colour otherNameColour(rush ? TwTheme::rushPink() : Colour(0xaaffffaa));
+    const Colour selfTextColour(rush ? TwTheme::rushBrightBlue().brighter(0.25f) : Colour(0xffeeeeee));
+    const Colour otherTextColour(rush ? TwTheme::rushBrightBlue() : Colour(0xffffffaa));
     const Colour sysTextColour(0xffffaaaa);
     const Colour urlTextColour(0xff44aaff);
 
@@ -905,11 +913,12 @@ void ChatView::processNewChatMessages(int index, int count)
             usecolor = sysTextColour;
         }
         else {
-            usecolor = getOrGenerateUserColor(event.from);
+            usecolor = rush ? otherTextColour : getOrGenerateUserColor(event.from);   // TW239: Rush: everyone in the "2112" blue
             gotuser = true;
         }
 
         Colour namecolor = usecolor.withAlpha(0.7f);
+        if (rush && event.type != SBChatEvent::SystemType) namecolor = event.type == SBChatEvent::SelfType ? selfNameColour : otherNameColour;   // TW239: names pink
 
         mChatTextEditor->setFont(mChatSpacerFont);
         mChatTextEditor->insertTextAtCaret("\n");

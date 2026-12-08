@@ -24,6 +24,9 @@ public:
 class ChatView : public Component
 {
 public:
+    void twApplyThemeText();   // TW239: the Rush theme's colours on the heading
+    void twTestSend (const String & text) { mChatSendTextEditor->setText(text, false); commitChatMessage(); }   // test copies
+
     ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connectinfo);
     ~ChatView();
 
