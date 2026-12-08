@@ -54,6 +54,32 @@ enum {
 
 using namespace SonoAudio;
 
+// TW243: the "SonobusTW" title. In the Rush theme it's drawn in two lines like the 2112 cover: "Sono" like "RUSH"
+// (Ultra, turquoise with a white edge) and "busTW" like "2112" (Titan One, deep blue with a pale-pink edge).
+class TwTitleLabel : public Label
+{
+public:
+    using Label::Label;
+    void paint (Graphics & g) override
+    {
+        if (!TwTheme::rushTitle()) { Label::paint(g); return; }
+        static Typeface::Ptr ultra = Typeface::createSystemTypefaceFor (BinaryData::UltraRegular_ttf, BinaryData::UltraRegular_ttfSize);
+        static Typeface::Ptr titan = Typeface::createSystemTypefaceFor (BinaryData::TitanOneRegular_ttf, BinaryData::TitanOneRegular_ttfSize);
+        auto area = getLocalBounds().toFloat().reduced(2.0f, 1.0f);
+        const float lineH = jmin(area.getHeight() * 0.5f, 19.0f);
+        auto block = area.withSizeKeepingCentre(area.getWidth(), lineH * 2.0f);
+        auto line = [&] (const String & text, Font f, juce::Rectangle<float> r, Colour fill, Colour edge) {
+            GlyphArrangement ga;
+            ga.addFittedText(f, text, r.getX() + 2.0f, r.getY(), r.getWidth() - 4.0f, r.getHeight(), Justification::centredLeft, 1, 1.0f);
+            Path p; ga.createPath(p);
+            g.setColour(edge); g.strokePath(p, PathStrokeType(2.2f, PathStrokeType::curved, PathStrokeType::rounded));
+            g.setColour(fill); g.fillPath(p);
+        };
+        line("Sono", Font(ultra).withHeight(lineH * 0.98f), block.removeFromTop(lineH), Colour(0xff13b4d4), Colour(0xffe9f2f1));
+        line("busTW", Font(titan).withHeight(lineH * 0.98f), block, Colour(0xff203b98), Colour(0xffdcc6d3));
+    }
+};
+
 
 class SonobusAudioProcessorEditor::PatchMatrixView : public Component, public BeatToggleGridDelegate
 {
@@ -782,7 +808,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         currConnectionInfo.userName = lastusername;
     }
 
-    mTitleLabel = std::make_unique<Label>("title", TRANS("SonobusTW"));
+    mTitleLabel = std::make_unique<TwTitleLabel>("title", TRANS("SonobusTW"));
     twSetTitleFont();   // TW205 (Rush: Ultra)
     mTitleLabel->setAccessible(false);
     mTitleLabel->setColour(Label::textColourId, TwTheme::title()); // Classic: green, matches the SonobusTW icon
@@ -6096,11 +6122,12 @@ void SonobusAudioProcessorEditor::twSetTitleFont()
     if (TwTheme::rushTitle()) {
         static Typeface::Ptr ultra = Typeface::createSystemTypefaceFor (BinaryData::UltraRegular_ttf, BinaryData::UltraRegular_ttfSize);
         mTitleLabel->setFont(Font(ultra).withHeight(19.0f));
-        mTitleLabel->setComponentEffect(TwTheme::rushOutline());   // TW239: a thin pale-pink edge, like "2112" on the cover
+        mTitleLabel->setComponentEffect(nullptr);   // TW243: drawn in two lines, each with its own edge (TwTitleLabel)
+        mTitleLabel->repaint();
         return;
     }
     mTitleLabel->setComponentEffect(nullptr);
-    if (TwTheme::u2Title()) {   // TW240: a brush script in gold, like "U2 The Unforgettable Fire" on the cover
+    if (TwTheme::u2Title() || TwTheme::stevieTitle()) {   // TW240 (TW243: Stevie Wonder too): a brush script in gold, like "U2 The Unforgettable Fire" on the cover
         static Typeface::Ptr kaushan = Typeface::createSystemTypefaceFor (BinaryData::KaushanScriptRegular_ttf, BinaryData::KaushanScriptRegular_ttfSize);
         mTitleLabel->setFont(Font(kaushan).withHeight(25.0f));
     }

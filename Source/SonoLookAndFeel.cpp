@@ -343,7 +343,8 @@ Typeface::Ptr SonoLookAndFeel::getTypefaceForFont (const Font& font)
         struct Slab : public CustomTypeface
         {
             // scale (TW238): letters drawn this much bigger (Pathway Gothic is tall and narrow, so it reads small)
-            Slab (const void * data, size_t size, bool bold, float scale = 1.0f)
+            // thicken (TW243): each letter's outline traced this thick (a fraction of the letter height), to make thin fonts bolder
+            Slab (const void * data, size_t size, bool bold, float scale = 1.0f, float thicken = 0.0f)
             {
                 Typeface::Ptr src = Typeface::createSystemTypefaceFor (data, size);
                 setCharacteristics ("SonobusTW Slab", bold ? "Bold" : "Regular", src->getAscent(), ' ');
@@ -355,18 +356,24 @@ Typeface::Ptr SonoLookAndFeel::getTypefaceForFont (const Font& font)
                         if (glyphs.isEmpty() || glyphs.getFirst() <= 0 || offsets.size() < 2) continue;   // not in Zilla Slab
                         Path p;
                         src->getOutlineForGlyph (glyphs.getFirst(), p);
+                        if (thicken > 0.0f && !p.isEmpty()) {
+                            Path edge;
+                            PathStrokeType (thicken, PathStrokeType::curved, PathStrokeType::rounded).createStrokedPath (edge, p);
+                            p.addPath (edge);
+                        }
                         if (scale != 1.0f) p.applyTransform (AffineTransform::scale (scale));   // (around the baseline)
-                        addGlyph (c, p, offsets[1] * scale);
+                        addGlyph (c, p, (offsets[1] + thicken) * scale);
                     }
             }
         };
         if (TwTheme::milesFonts()) {   // Pathway Gothic has no bold: the same letters for both
             static Typeface::Ptr pathway = new Slab (BinaryData::PathwayGothicOneRegular_ttf, BinaryData::PathwayGothicOneRegular_ttfSize, false,
-                SystemStats::getEnvironmentVariable("TW_MILES_SCALE", {}).isNotEmpty() ? SystemStats::getEnvironmentVariable("TW_MILES_SCALE", {}).getFloatValue() : 1.15f);   // TW238: 15% bigger (test copies: TW_MILES_SCALE)
+                SystemStats::getEnvironmentVariable("TW_MILES_SCALE", {}).isNotEmpty() ? SystemStats::getEnvironmentVariable("TW_MILES_SCALE", {}).getFloatValue() : 1.22f, 0.03f);   // TW238: bigger (test copies: TW_MILES_SCALE); TW243: 22%, and thicker
             return pathway;
         }
-        static Typeface::Ptr slab = new Slab (BinaryData::ZillaSlabRegular_ttf, BinaryData::ZillaSlabRegular_ttfSize, false);
-        static Typeface::Ptr slabBold = new Slab (BinaryData::ZillaSlabBold_ttf, BinaryData::ZillaSlabBold_ttfSize, true);
+        // TW243: thicker and a bit bigger to read: normal text in Zilla Slab Bold, bold text thickened a little more
+        static Typeface::Ptr slab = new Slab (BinaryData::ZillaSlabBold_ttf, BinaryData::ZillaSlabBold_ttfSize, false, 1.08f);
+        static Typeface::Ptr slabBold = new Slab (BinaryData::ZillaSlabBold_ttf, BinaryData::ZillaSlabBold_ttfSize, true, 1.08f, 0.02f);
         return font.isBold() ? slabBold : slab;
     }
     DBG("get typeface for font " << font.getTypefaceName() << " with defaultsansser: " << Font::getDefaultSansSerifFontName());

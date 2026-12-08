@@ -33,28 +33,22 @@ namespace TwTheme
             { "stoner",       "Shamrock",      0xff1f5a28, 0xff123a18, 0xff2f6a35, 0xffeefbdc, 0xff6bdc4a, 0xffc58cff, 0xff3d7f44, 0xffb8f55a },
             { "christmas",    "Christmas Mint", 0xfffff8f0, 0xffeef5ee, 0xffffffff, 0xff1a1a1a, 0xffd6001c, 0xff1f9d4c, 0xffe6eee6, 0xffc8102e, true },
             { "newyear",      "New Year",      0xff1a1d4a, 0xff10123a, 0xff2a2e60, 0xfffdf6e3, 0xffd4a13a, 0xffffd76a, 0xff3a3e70, 0xffffd76a },
-            { "american",     "GTI",           0xff060606, 0xff000000, 0xff121212, 0xffffffff, 0xffb31b34, 0xff5d9bff, 0xff3a5a9a, 0xffffffff },
             { "canadian",     "Pink Poodle",   0xfffff5f5, 0xfff5e8e8, 0xffffffff, 0xff1a1a1a, 0xffc8102e, 0xff8f0a20, 0xfff0dede, 0xffc8102e, true },
-            { "french",       "French",        0xfff2f4ff, 0xfffff2f2, 0xffffffff, 0xff14183a, 0xff002395, 0xffed2939, 0xffe2e6f5, 0xff002395, true },
-            { "football",     "Spring Green",  0xff2e8a3c, 0xff1f6b2a, 0xff2f7d3a, 0xffffffff, 0xffffb000, 0xffffe27a, 0xff7a4a25, 0xffffb000 },
             { "grey",         "Grey",          0xff4c4f55, 0xff383b40, 0xff575a61, 0xfff2f2f2, 0xffc4c8cf, 0xff8fa3b8, 0xff676b73, 0xffe6e6e6 },   // TW153 (Hippie removed)
             { "newyork",      "Evening",       0xff2a3040, 0xff151a28, 0xff323a4e, 0xfff5f7ff, 0xffffcc00, 0xffffd54a, 0xff454d63, 0xffffcc00 },
             { "halloween",    "Autumn",        0xff4a2205, 0xff2a1203, 0xff5a2a08, 0xffffeedd, 0xffff7a00, 0xffffa630, 0xff7a3a0c, 0xffff8a1a },
             { "bassplayer",   "Earth",         0xff4a3422, 0xff2a1d14, 0xff5a4430, 0xfff7ead3, 0xfff2b441, 0xff6fbf4a, 0xff6a4a2a, 0xfff2b441 },
-            { "guitarplayer", "Spicy",         0xff8a2a0c, 0xff4a1206, 0xff7a2a10, 0xfffff1dc, 0xffffb02e, 0xffe0480f, 0xff9a3a14, 0xffffc14d },
-            { "crazydrum",    "Purple",        0xff3a2a6a, 0xff1f1445, 0xff3a2a6a, 0xffffffff, 0xffff2e63, 0xff08d9d6, 0xff4a3a80, 0xffffe600 },
             // TW161 band themes
-            { "rush",         "Rush",          0xff050404, 0xff000000, 0xff0e0b0c, 0xff6a84e6, 0xffc8141e, 0xff3550c0, 0xff1e1517, 0xff13b4d4 },   // TW205: the 2112 cover - black, the star's red, its glow; TW239: text the "2112" blue (brighter, to read), the title the "RUSH" turquoise
+            { "rush",         "Rush",          0xff050404, 0xff000000, 0xff0e0b0c, 0xff6a84e6, 0xff9e3236, 0xff3550c0, 0xff1e1517, 0xff13b4d4 },   // TW205: the 2112 cover - black, the star's red, its glow; TW239: text the "2112" blue (brighter, to read), the title the "RUSH" turquoise
             { "acdc",         "AC/DC",         0xff141414, 0xff000000, 0xff1c1c1c, 0xfff2f2f2, 0xffd9161f, 0xffffc72c, 0xff303030, 0xffffc72c },   // black, red, lightning gold
-            { "springsteen",  "Springsteen",   0xff35557d, 0xff1d3150, 0xff40618c, 0xfff7f1e4, 0xffc61f30, 0xffeadcbf, 0xff4d72a0, 0xfff7f1e4 },   // denim, red, white
             { "milesdavis",   "Miles Davis",   0xff221d18, 0xff0d0b09, 0xff1f2a2e, 0xffeeeadf, 0xff6fa0bf, 0xff5f8f98, 0xff35565e, 0xff7fb0cf },   // TW212: Kind of Blue cover - warm dark photo, off-white type, steel-blue title and "on" buttons, blue-grey suit for buttons, panels and sliders
             { "metallica",    "Metallica",     0xff0d0d0d, 0xff050505, 0xff141414, 0xffcfcfcf, 0xff6a6a6a, 0xff545454, 0xff1e1e1e, 0xff9a9a9a },   // TW241: the "Black Album" - black, with dark greys
-            { "us",           "US",            0xff1b2a5c, 0xff0e1736, 0xff24356c, 0xffffffff, 0xffc8102e, 0xffe9ecf5, 0xff31447e, 0xffffffff },   // red, white and blue
+            { "stevie",       "Stevie Wonder", 0xff3a1f19, 0xff22120e, 0xff35201b, 0xfffbe8d2, 0xffc9694a, 0xffd9a35e, 0xff4a2c24, 0xffeec07a },   // TW243: Songs in the Key of Life - its oranges, corals and golds, softened and darkened
             { "u2",           "U2",            0xff2b2520, 0xff100e0b, 0xff2a1a1e, 0xffeae4d9, 0xff8a1839, 0xffa2804c, 0xff3a2a26, 0xffc29a5c },   // TW240: The Unforgettable Fire cover - raspberry-maroon bands, gold lettering, a sepia photo with cream highlights
         };
         return list;
     }
-    inline int count() { return 23; }   // TW240: U2 added   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
+    inline int count() { return 17; }   // TW240: U2 added; TW243: Stevie Wonder in; Spicy, Purple, Springsteen, Spring Green, French, US and GTI out   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
 
     inline int & currentIndex() { static int idx = 0; return idx; }
     // TW169: Options > Theme color - turns all of a theme's colours around the colour wheel
@@ -245,7 +239,7 @@ namespace TwTheme
     {
         if (hasUserPicture()) return true;
         const String id = current().id;
-        return id == "rush" || id == "acdc" || id == "springsteen" || id == "milesdavis" || id == "metallica" || id == "us" || id == "u2";
+        return id == "rush" || id == "acdc" || id == "milesdavis" || id == "metallica" || id == "u2" || id == "stevie";
     }
 
     // how strong the Miles Davis photo shadow is (1 = normal)
@@ -394,25 +388,6 @@ namespace TwTheme
                 g.setColour(Colour(0xffffd75a).withAlpha(0.22f)); g.strokePath(p, PathStrokeType(1.2f));
             }
         }
-        else if (id == "springsteen") {
-            // denim weave, with a thin stars-and-stripes strip along the bottom
-            g.setColour(Colours::white.withAlpha(0.035f));
-            for (float x = r.getX() - h; x < r.getRight(); x += 5.0f) g.drawLine(x, r.getBottom(), x + h, r.getY(), 1.0f);
-            g.setColour(Colours::black.withAlpha(0.05f));
-            for (float x = r.getX() - h; x < r.getRight(); x += 9.0f) g.drawLine(x, r.getY(), x + h, r.getBottom(), 1.0f);
-            const float sh = 5.0f;
-            for (int i = 0; i < 5; ++i) {
-                g.setColour((i % 2 == 0 ? Colour(0xffc61f30) : Colour(0xfff7f1e4)).withAlpha(0.13f));
-                g.fillRect(r.getX(), r.getBottom() - (i + 1) * sh, w, sh);
-            }
-            const float bandH = 5 * sh;
-            g.setColour(Colour(0xff1d3150).withAlpha(0.35f));
-            g.fillRect(r.getX(), r.getBottom() - bandH, jmin(160.0f, w * 0.3f), bandH);
-            g.setColour(Colours::white.withAlpha(0.22f));
-            for (float x = r.getX() + 10; x < r.getX() + jmin(160.0f, w * 0.3f) - 5; x += 16) {
-                Path p; p.addStar({x, r.getBottom() - bandH * 0.5f}, 5, 2.2f, 5.5f); g.fillPath(p);
-            }
-        }
         else if (id == "milesdavis") {
             // TW212: like the Kind of Blue cover - a warm dark photo lit from the lower left (where Miles and his
             // trumpet are), a hint of his blue-grey suit, and the steel-blue title with the band list at the top right
@@ -536,17 +511,64 @@ namespace TwTheme
                 g.strokePath(tongue, PathStrokeType(line * 0.8f));
             }
         }
-        else if (id == "us") {
-            // faint red and white stripes, a row of stars across the top
-            const float sh = jmax(14.0f, h / 13.0f);
-            int i = 0;
-            for (float y = r.getY(); y < r.getBottom(); y += sh, ++i) {
-                g.setColour((i % 2 == 0 ? Colour(0xffc8102e).withAlpha(0.06f) : Colours::white.withAlpha(0.025f)));
-                g.fillRect(r.getX(), y, w, sh);
+        else if (id == "stevie") {
+            // TW243: like Songs in the Key of Life - wavy, uneven rings rippling out from a glowing centre (right of
+            // middle), getting lighter inward; soft, muted colours so it's easy on the eyes
+            const Point<float> c(r.getRight() - w * 0.27f, r.getCentreY());
+            const float maxR = std::hypot(jmax(c.x - r.getX(), r.getRight() - c.x), h) * 0.95f;
+            const int rings = 16;
+            for (int i = 0; i < rings; ++i) {
+                const float t = (float) i / (float) (rings - 1);          // 0 outside .. 1 centre
+                const float R = maxR * (1.0f - t * 0.94f);
+                const float k1 = 5.0f + rnd.nextInt(5), k2 = 11.0f + rnd.nextInt(7), ph1 = rnd.nextFloat() * 6.28f, ph2 = rnd.nextFloat() * 6.28f;
+                Path ring;
+                for (int s = 0; s <= 180; ++s) {
+                    const float a = s / 180.0f * MathConstants<float>::twoPi;
+                    const float rr = R * (1.0f + 0.045f * std::sin(k1 * a + ph1) + 0.02f * std::sin(k2 * a + ph2));
+                    const Point<float> p(c.x + std::cos(a) * rr, c.y + std::sin(a) * rr * 0.92f);
+                    if (s == 0) ring.startNewSubPath(p); else ring.lineTo(p);
+                }
+                ring.closeSubPath();
+                // each ring its own band (drawn over the last): red, orange, gold in turn - darker outside, lighter inward
+                const Colour band[] = { Colour(0xffa8443a), Colour(0xffc46a44), Colour(0xffcf9a5a) };
+                const Colour col = band[i % 3].interpolatedWith(Colour(0xfff0d2a8), t * t * 0.6f).darker(0.95f * (1.0f - t));
+                g.setColour(col.withAlpha(0.9f));
+                g.fillPath(ring);
+                g.setColour(Colour(0xff2a120e).withAlpha(0.25f));   // a thin darker edge on each ring, like the cover's shading
+                g.strokePath(ring, PathStrokeType(2.0f));
             }
-            g.setColour(Colours::white.withAlpha(0.16f));
-            for (float x = r.getX() + 18; x < r.getRight() - 8; x += 34) {
-                Path p; p.addStar({x, r.getY() + 16}, 5, 3.0f, 7.5f, MathConstants<float>::pi); g.fillPath(p);
+            // TW243b: in the middle, his face (a 1975 photo, UCLA Library, CC BY 4.0 - see Source/art/stevie-1975-SOURCE.txt)
+            // on white, fading out to white at the edges, like the portrait at the centre of the cover
+            {
+                const float Rw = jlimit(34.0f, 80.0f, jmin(h, w) * 0.13f);   // TW243c: about the cover's proportion
+                Path disc;   // a white middle with a gently wavy edge
+                for (int s2 = 0; s2 <= 120; ++s2) {
+                    const float a = s2 / 120.0f * MathConstants<float>::twoPi;
+                    const float rr = Rw * (1.0f + 0.03f * std::sin(7.0f * a + 1.3f) + 0.015f * std::sin(13.0f * a));
+                    const Point<float> p(c.x + std::cos(a) * rr, c.y + std::sin(a) * rr);
+                    if (s2 == 0) disc.startNewSubPath(p); else disc.lineTo(p);
+                }
+                disc.closeSubPath();
+                g.setColour(Colour(0xfffbf4ea));
+                g.fillPath(disc);
+                static const Image face = ImageCache::getFromMemory(BinaryData::stevie1975_jpg, BinaryData::stevie1975_jpgSize);
+                if (face.isValid()) {
+                    const float fh = Rw * 1.5f, fw = fh * face.getWidth() / (float) face.getHeight();
+                    const juce::Rectangle<float> fr = juce::Rectangle<float>(c.x - fw * 0.5f, c.y - fh * 0.52f, fw, fh).toNearestInt().toFloat();
+                    Graphics::ScopedSaveState keep(g);
+                    g.reduceClipRegion(disc);
+                    g.setImageResamplingQuality(Graphics::highResamplingQuality);
+                    g.setOpacity(0.3f);   // TW243c: faint, so it melts into the white like the cover's sketch
+                    // mirrored, so he looks the other way
+                    g.drawImageTransformed(face, AffineTransform::scale(-fw / face.getWidth(), fh / face.getHeight()).translated(fr.getRight(), fr.getY()));
+                    g.setOpacity(1.0f);
+                    // fade to white toward the oval's edge
+                    ColourGradient fade(Colour(0xfffbf4ea).withAlpha(0.0f), fr.getCentreX(), fr.getCentreY() - fh * 0.04f,
+                                        Colour(0xfffbf4ea), fr.getCentreX() + fw * 0.5f, fr.getCentreY(), true);
+                    fade.addColour(0.45, Colour(0xfffbf4ea).withAlpha(0.0f));
+                    g.setGradientFill(fade);
+                    g.fillRect(fr.expanded(2.0f));   // (a little past the photo, so its edges don't show)
+                }
             }
         }
         else if (id == "u2") {
@@ -664,6 +686,7 @@ namespace TwTheme
     inline bool rushTitle() { return String(current().id) == "rush"; }
     inline bool milesTitle() { return String(current().id) == "milesdavis"; }
     inline bool u2Title() { return String(current().id) == "u2"; }
+    inline bool stevieTitle() { return String(current().id) == "stevie"; }   // TW243
     inline bool metallicaTitle() { return String(current().id) == "metallica"; }   // TW241: grey metal letters, tilted up
     // TW241: the letters filled with brushed grey metal (light at the top and bottom, darker in the middle), with a
     // dark shadow below and a faint light edge above, like the "Black Album" cover's logo

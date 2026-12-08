@@ -562,7 +562,9 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/fonts/ZillaSlab-Bold.ttf
         Source/fonts/PathwayGothicOne-Regular.ttf
         Source/fonts/KaushanScript-Regular.ttf
+        Source/fonts/TitanOne-Regular.ttf
         Source/art/trumpeter.jpg
+        Source/art/stevie-1975.jpg
 	Source/DejaVuSans.ttf
         localization/localized_de.txt
         localization/localized_es.txt
