@@ -597,8 +597,11 @@ void PeekClient::run()
         if (f != contacts.end()) {
             p.pingMs = (float) f->second.bestRttMs;
             p.countryCode = f->second.twCountry;
+            const auto loc = GeoLocator::lookup(f->second.ipAddress);
             if (p.countryCode.isEmpty())   // didn't pick one: guess offline from their address (lower case = guessed)
-                p.countryCode = GeoLocator::lookup(f->second.ipAddress).countryCode.toLowerCase();
+                p.countryCode = loc.countryCode.toLowerCase();
+            if (p.countryCode.length() == 2 && p.countryCode.equalsIgnoreCase(loc.countryCode))
+                p.region = loc.region;   // TW234: their state/province (only if it's the country of the flag)
             p.instrument = f->second.twInstrument;
             p.twLimit = f->second.twLimit;
             p.twLimitOff = f->second.twLimitOff;

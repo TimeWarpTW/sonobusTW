@@ -8,6 +8,7 @@
 
 #include "SonobusPluginProcessor.h"
 #include "PeekClient.h"
+#include "CountryList.h"
 #include <map>
 
 class SessionsView : public Component, public Timer
@@ -33,6 +34,9 @@ public:
     // called when the panel is shown but we aren't connected to the server:
     // should connect (without joining a group) so the public list can be shown
     std::function<void()> onNeedServerConnection;
+
+    // test copies (TW234): a picture of the "Who's here?" list with these people in it
+    Image twTestPeoplePicture (const Array<PeekClient::Result::Person> & people, int width, int height);
 
 private:
     class GroupsListModel : public ListBoxModel
@@ -67,6 +71,13 @@ private:
         void returnKeyPressed (int rowNumber) override;
         String getTooltipForRow (int row) override
         {
+            if (row >= 0 && row < people.size() && people.getReference(row).region.isNotEmpty()) {   // TW234
+                const auto & p = people.getReference(row);
+                String countryName = p.countryCode.toUpperCase();
+                for (int i = 0; i < CountryFlags::numCountries; ++i)
+                    if (countryName == CountryFlags::countryList[i].code) { countryName = CountryFlags::countryList[i].name; break; }
+                return p.region + ", " + countryName + TRANS(" (guessed from their internet address)");
+            }
             if (row >= 0 && row < people.size() && people.getReference(row).countryCode.length() == 2
                 && people.getReference(row).countryCode != people.getReference(row).countryCode.toUpperCase())
                 return TRANS("Flag guessed from their internet address (they didn't pick a country)");

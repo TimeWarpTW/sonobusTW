@@ -32,6 +32,8 @@ public:
             float pingMs = -1.0f;
             String countryCode;   // e.g. "US", picked by them; "" if none / not SonobusTW
             String instrument;    // instrument id, e.g. "drums"; "" if none
+            String region;        // TW234: their state/province, e.g. "Ohio", guessed from their internet
+                                  // address; "" if unknown or they picked another country
 
             // what their SonoBus app reported about its own audio delays
             // (-1 if it didn't tell us in time)

@@ -2,6 +2,7 @@
 // SonobusTW: side panel listing the public groups (sessions) that are open.
 
 #include "SessionsView.h"
+#include "GeoLocator.h"
 #include "IdentityPicker.h"
 #include "Instruments.h"
 #include "TWTheme.h"
@@ -115,6 +116,18 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
     g.drawFittedText(p.name, textX, 0, maxTextW, line1, Justification::centredLeft, 1, 0.85f);
     if (iconsW > 0) IdentityBadge::paintIcons(g, juce::Rectangle<int>(textX + textW + 3, 0, iconsW, line1), p.instrument);
 
+    // TW234: their state/province in small text under the flag, e.g. "OH", "ON", "Bavaria"
+    int line2X = textX;
+    if (flagW > 0 && p.region.isNotEmpty()) {
+        const String shortName = GeoLocator::shortRegion(p.countryCode, p.region);
+        const Font regionFont (10.5f, Font::bold);
+        const int regionW = jmin(60, (int) std::ceil(regionFont.getStringWidthFloat(shortName)) + 1);
+        g.setFont(regionFont);
+        g.setColour (TwTheme::fixText(Colours::whitesmoke.withAlpha(0.8f)));
+        g.drawFittedText(shortName, pad, line1 - 2, jmax(flagW - 2, regionW), height - line1, Justification::centredLeft, 1, 0.8f);
+        line2X = jmax(textX, pad + regionW + 6);
+    }
+
     // plain network ping on the second line, e.g. "ping 24 ms"
     String line2;
     if (p.pingMs >= 0.0f) {
@@ -124,7 +137,7 @@ void SessionsView::PeopleListModel::paintListBoxItem (int rowNumber, Graphics & 
     }
     g.setFont(Font(12.0f));
     g.setColour (TwTheme::fixText(Colours::whitesmoke.withAlpha(0.55f)));
-    g.drawFittedText(line2, textX, line1 - 2, width - textX - pad, height - line1, Justification::centredLeft, 1, 0.85f);
+    g.drawFittedText(line2, line2X, line1 - 2, width - line2X - pad, height - line1, Justification::centredLeft, 1, 0.85f);
 }
 
 String SessionsView::PeopleListModel::getNameForRow (int rowNumber)
@@ -806,4 +819,15 @@ void SessionsView::sendMessage (const String & group, const String & toUser, con
         st.text = TRANS("Couldn't send right now, try again in a moment.");
     }
     updateDetails();
+}
+
+Image SessionsView::twTestPeoplePicture (const Array<PeekClient::Result::Person> & people, int width, int height)
+{
+    peopleModel.people = people;
+    peopleModel.roundTripMs.clearQuick();
+    for (auto & person : people) peopleModel.roundTripMs.add(estimateRoundTrip(person));
+    peopleListBox->setBounds(0, 0, width, height);
+    peopleListBox->setVisible(true);
+    peopleListBox->updateContent();
+    return peopleListBox->createComponentSnapshot(peopleListBox->getLocalBounds(), true, 2.0f);
 }

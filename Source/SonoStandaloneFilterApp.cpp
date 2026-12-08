@@ -32,6 +32,7 @@
 
 
 #include "GeoLocator.h"
+#include "SessionsView.h"
 #include "JuceHeader.h"
 #include "TWVersion.h"  // SonobusTW build version
 #include "PeekClient.h" // SonobusTW peek connection
@@ -232,6 +233,7 @@ public:
     bool testChartOpenQuit = false;   // --test-chart-open-quit: opens the Chart card, saves and quits (the next start should have it closed)
     float testThemeHue = 0.0f;   // --test-theme-hue <degrees>: Theme color (TW169)
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
+    String testWhosHerePic;      // --test-whoshere-pic <file.png> (TW234)
     String testSnap;             // --test-snap <file.png> <seconds>: a picture of the main window after that many seconds
     String testThemeScreens;     // --test-theme-screens <folder> <id,id,...>: pictures of the main window, Settings and Leader in those themes
     String testThemes;           // --test-themes <folder>: shows every theme in turn and saves a picture of each (theme-<id>.png)
@@ -506,6 +508,10 @@ public:
             }
             String peekname = arglist.getValueForOption(userNameSpec).trim();
             if (peekname.isEmpty()) peekname = "SonobusTW test";
+            if (arglist.containsOption("--test-guess-local")) {   // TW234: (so the peek's guesses use it too)
+                const int gi = arglist.indexOfOption("--test-guess-local");
+                if (gi >= 0 && gi + 1 < arglist.size()) GeoLocator::setTestLocalCountry(arglist[gi + 1].text.trim());
+            }
 
             if (peekgroup.isEmpty()) {
                 std::cout << "Usage: --peek <group name> [-n <peek name>]" << std::endl;
@@ -522,6 +528,8 @@ public:
                         if (person.countryCode.isNotEmpty() || person.instrument.isNotEmpty())
                             std::cout << "  {country " << (person.countryCode.isNotEmpty() ? person.countryCode : String("-"))
                                       << ", instrument " << (person.instrument.isNotEmpty() ? person.instrument : String("-")) << "}";
+                        if (person.region.isNotEmpty())
+                            std::cout << "  {state/province " << person.region << " -> " << GeoLocator::shortRegion(person.countryCode, person.region) << "}";
                         if (person.remoteJitterMs >= 0.0f)
                             std::cout << "  [their in " << person.remoteInLatMs << " ms, out " << person.remoteOutLatMs
                                       << " ms, jitter buffer " << person.remoteJitterMs << " ms]";
@@ -705,6 +713,10 @@ public:
                 if (idx >= 0 && idx + 3 < arglist.size() && !arglist[idx + 3].text.startsWith("-")) testBgPicture << "|" << arglist[idx + 3].text.trim();
                 if (idx >= 0 && idx + 4 < arglist.size() && !arglist[idx + 4].text.startsWith("-")) testBgPicture << "|" << arglist[idx + 4].text.trim();
             }
+        }
+        if (arglist.containsOption("--test-whoshere-pic")) {   // TW234: picture of the Who's here list with made-up people
+            const int idx = arglist.indexOfOption("--test-whoshere-pic");
+            if (idx >= 0 && idx + 1 < arglist.size()) testWhosHerePic = arglist[idx + 1].text.trim();
         }
         if (arglist.containsOption("--test-ear")) testEar = true;
         if (arglist.containsOption("--test-lead-adjust")) {
@@ -1375,6 +1387,29 @@ public:
                                 proc->setBgPictureBlur(blurPct / 100.0f);
                                 if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->applyTheme();
                                 std::cout << "BGPICTURE " << file << " at " << pct << "%: " << (TwTheme::hasUserPicture() ? "showing" : "NOT loaded") << std::endl;
+                            });
+                        }
+                        if (testWhosHerePic.isNotEmpty()) {   // TW234
+                            auto * proc = sonoproc;
+                            const File png (testWhosHerePic);
+                            Timer::callAfterDelay(3000, [proc, png] {
+                                AooServerConnectionInfo info;
+                                SessionsView view (*proc, info);
+                                Array<PeekClient::Result::Person> people;
+                                auto add = [&people] (const char * n, const char * cc, const char * region, const char * inst, float ping) {
+                                    PeekClient::Result::Person p; p.name = n; p.countryCode = cc; p.region = region; p.instrument = inst; p.pingMs = ping; people.add(p); };
+                                add("Bob", "US", "Ohio", "eguitar", 24.0f);
+                                add("Alice", "ca", "Ontario", "", 41.0f);
+                                add("Hans", "DE", "Bavaria", "drums", 112.0f);
+                                add("Maria", "AU", "New South Wales", "", 190.0f);
+                                add("Sam", "GB", "", "bass", 87.0f);
+                                add("Kim", "", "", "", -1.0f);
+                                view.setSize(420, 400);
+                                const Image img = view.twTestPeoplePicture(people, 360, 6 * 44);
+                                png.deleteFile();
+                                FileOutputStream out(png);
+                                PNGImageFormat fmt;
+                                std::cout << "WHOSHERE picture " << png.getFullPathName() << ((out.openedOk() && fmt.writeImageToStream(img, out)) ? " saved" : " FAILED") << std::endl;
                             });
                         }
                         if (testSnap.isNotEmpty()) {
