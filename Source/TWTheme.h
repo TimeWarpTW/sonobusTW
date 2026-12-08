@@ -851,7 +851,7 @@ namespace TwTheme
                     Graphics::ScopedSaveState keep(g);
                     g.reduceClipRegion(disc);
                     g.setImageResamplingQuality(Graphics::highResamplingQuality);
-                    g.setOpacity(0.3f);   // TW243c: faint, so it melts into the white like the cover's sketch
+                    g.setOpacity(0.13f);  // TW245: barely there (TW243c had 0.3), so it melts into the white like the cover's sketch
                     // mirrored, so he looks the other way
                     g.drawImageTransformed(face, AffineTransform::scale(-fw / face.getWidth(), fh / face.getHeight()).translated(fr.getRight(), fr.getY()));
                     g.setOpacity(1.0f);
