@@ -286,9 +286,14 @@ namespace SongSearch
     inline String driveFolderId (const String & link);
     inline String driveResourceKey (const String & link);
 
+    inline String sheetId (const String & link);
+    inline PageListing sheetListing (const String & id);
+
     inline PageListing pageListing (const String & pageUrl)
     {
         PageListing l;
+        // TW235: a shared Google Sheet: the charts linked in its cells
+        if (const String sid = sheetId(pageUrl); sid.isNotEmpty()) return sheetListing(sid);
         // TW231: a saved songlist can be a Google Drive folder: its charts
         if (const String id = driveFolderId(pageUrl); id.isNotEmpty()) {
             const auto d = driveListingWithInside(id, driveResourceKey(pageUrl));   // TW232: and the folders inside it
@@ -651,6 +656,94 @@ namespace SongSearch
         std::stable_sort(files.begin(), files.end(), [] (const Entry & a, const Entry & b) { return a.raw.compareNatural(b.raw) < 0; });
         for (auto & e : files) d.files.add(e.m);
         return d;
+    }
+
+    // TW235: docs.google.com/spreadsheets/d/<id>/... -> <id> ("" if it isn't a Google Sheet)
+    inline String sheetId (const String & link)
+    {
+        const String t = link.trim();
+        if (!t.containsIgnoreCase("docs.google.com/spreadsheets/d/")) return {};
+        const String id = t.fromFirstOccurrenceOf("/spreadsheets/d/", false, true).upToFirstOccurrenceOf("/", false, false)
+                           .upToFirstOccurrenceOf("?", false, false).upToFirstOccurrenceOf("#", false, false);
+        return id.containsOnly("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") && id.length() > 10 ? id : String();
+    }
+    // TW235: a shared Google Sheet as a songlist: every chart linked in a cell (Google Drive files,
+    // PDFs; not videos). The song's name is the cell's text; a cell with several linked versions,
+    // e.g. "29 North (C, Bb)" with C and Bb linked, gives "29 North (C)" and "29 North (Bb)".
+    // All the sheet's tabs are read (up to 20).
+    inline PageListing sheetListing (const String & id)
+    {
+        PageListing l;
+        const String base = "https://docs.google.com/spreadsheets/d/" + id;
+        const String top = fetchText(base + "/htmlview");
+        if (top.isEmpty()) return l;
+        l.name = plainText(top.fromFirstOccurrenceOf("<title>", false, true).upToFirstOccurrenceOf("</title>", false, true))
+                    .upToLastOccurrenceOf(" - Google", false, false).trim().substring(0, 60);
+        if (l.name.isEmpty()) l.name = "Google Sheet";
+        StringArray gids;
+        for (int at = 0; (at = top.indexOf(at, "gid=")) >= 0;) {
+            at += 4;
+            const String g = top.substring(at).initialSectionContainingOnly("0123456789");
+            if (g.isNotEmpty()) gids.addIfNotAlreadyThere(g);
+        }
+        if (gids.isEmpty()) gids.add("0");
+        auto chartLink = [] (String href) -> String {
+            href = href.replace("&amp;", "&");
+            if (href.containsIgnoreCase("google.com/url?")) href = URL::removeEscapeChars(href.fromFirstOccurrenceOf("q=", false, false).upToFirstOccurrenceOf("&", false, false));
+            if (!href.startsWithIgnoreCase("http")) return {};
+            const String lower = href.toLowerCase();
+            if (lower.contains("youtu") || lower.contains("/drive/folders/")) return {};
+            const bool chart = lower.contains("drive.google.com/file/d/") || lower.contains("drive.google.com/open?id=")
+                            || lower.contains("docs.google.com/document/") || lower.upToFirstOccurrenceOf("?", false, false).endsWith(".pdf");
+            if (!chart) return {};
+            // a Drive file's own link, keeping its resource key if it has one
+            if (lower.contains("drive.google.com/file/d/")) {
+                const String key = driveResourceKey(href);
+                return href.upToFirstOccurrenceOf("?", false, false) + (key.isNotEmpty() ? "?resourcekey=" + key : String());
+            }
+            return href;
+        };
+        StringArray seen;
+        for (int t = 0; t < jmin(20, gids.size()); ++t) {
+            const String page = gids.size() == 1 && gids[0] == "0" && top.contains("<td") ? top
+                              : fetchText(base + "/htmlview/sheet?headers=true&gid=" + gids[t]);
+            if (page.isEmpty()) continue;
+            l.ok = true;
+            for (int at = 0; (at = page.indexOf(at, "<td")) >= 0;) {
+                const int end = page.indexOf(at, "</td>");
+                if (end < 0) break;
+                const String cell = page.substring(at, end);
+                at = end;
+                if (!cell.contains("<a ")) continue;
+                // the cell's links that are charts, and their text
+                StringArray urls, texts;
+                for (int a = 0; (a = cell.indexOf(a, "<a ")) >= 0;) {
+                    const int close = cell.indexOf(a, "</a>");
+                    if (close < 0) break;
+                    const String anchor = cell.substring(a, close);
+                    a = close;
+                    const String url = chartLink(anchor.fromFirstOccurrenceOf("href=\"", false, false).upToFirstOccurrenceOf("\"", false, false));
+                    if (url.isEmpty()) continue;
+                    urls.add(url);
+                    texts.add(plainText(anchor.fromFirstOccurrenceOf(">", false, false)).trimCharactersAtStart("(,; ").trimCharactersAtEnd("),; "));   // ("(C," -> "C")
+                }
+                if (urls.isEmpty()) continue;
+                const String text = plainText(cell.fromFirstOccurrenceOf(">", false, false));
+                // "29 North (C, Bb)" -> "29 North"
+                const String name = text.contains("(") ? text.upToFirstOccurrenceOf("(", false, false).trim() : text;
+                for (int i = 0; i < urls.size(); ++i) {
+                    String title = texts[i];
+                    if (texts[i].isEmpty() || texts[i] == text) title = text.isNotEmpty() ? text : texts[i];
+                    else if (name.isNotEmpty() && texts[i].length() <= 12 && !texts[i].equalsIgnoreCase(name)) title = name + " (" + texts[i] + ")";   // a version: "C", "Bb", "Bb 2nd"
+                    else if (texts[i].length() <= 12 && name.isNotEmpty()) title = name;
+                    title = title.trim().substring(0, 120);
+                    if (title.isEmpty() || seen.contains(urls[i])) continue;
+                    seen.add(urls[i]);
+                    l.files.add({ title, urls[i] });
+                }
+            }
+        }
+        return l;
     }
 
     // TW232: a folder's charts plus the charts in the folders inside it (and inside those), for a

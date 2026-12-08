@@ -333,6 +333,29 @@ private:
 };
 
 // TW224: closes the Call a song window (set by SongWindow, below)
+// TW235: a small x (draws itself; onClick when pressed) - the "clear the list" x above the songs list
+class SmallX : public Component, public SettableTooltipClient
+{
+public:
+    SmallX() { setMouseCursor(MouseCursor::PointingHandCursor); }
+    std::function<void()> onClick;
+    void paint (Graphics & g) override { paintX(g, getLocalBounds().toFloat().reduced(1.0f), findColour(Label::textColourId), over); }   // (the colour of the heading next to it)
+    static void paintX (Graphics & g, juce::Rectangle<float> b, Colour c, bool hot)
+    {
+        if (hot) { g.setColour(c.withAlpha(0.18f)); g.fillEllipse(b); }
+        g.setColour(c.withAlpha(hot ? 1.0f : 0.6f));
+        const float d = b.getWidth() * 0.28f;
+        const auto m = b.getCentre();
+        g.drawLine(m.x - d, m.y - d, m.x + d, m.y + d, 1.8f);
+        g.drawLine(m.x - d, m.y + d, m.x + d, m.y - d, 1.8f);
+    }
+    void mouseEnter (const MouseEvent &) override { over = true; repaint(); }
+    void mouseExit (const MouseEvent &) override { over = false; repaint(); }
+    void mouseUp (const MouseEvent & e) override { if (contains(e.getPosition()) && onClick) onClick(); }
+private:
+    bool over = false;
+};
+
 inline std::function<void()> & songWindowCloser() { static std::function<void()> f; return f; }
 
 class SongPanel : public Component, private TextEditor::Listener
@@ -343,7 +366,8 @@ public:
         openedAtChange = proc.getSongChangeCount();   // TW223: a song called from here = the count moves on
         // songs called since the app opened, the most recent on top
         const auto log = proc.getSongLog();
-        for (int i = log.size(); --i >= 0;) recent.add(log.getReference(i));
+        for (int i = log.size(); --i >= 0;)
+            if (!hiddenRecent().contains(recentKey(log.getReference(i)))) recent.add(log.getReference(i));   // TW235: (not the ones you removed)
 
         title.setText(TRANS("Call a song"), dontSendNotification);
         title.setFont(Font(15.0f, Font::bold));
@@ -436,6 +460,14 @@ public:
                 proc.setSongWebListChosen(SongSearch::chosenPage());
             }
             proc.setSongSearchList(selectedList()); pendingNoChart.clear(); setStatus({}); updateJazzControls();
+            if (showingMatches || matches.size() > 0) {   // TW235: a new songlist: the songs listed from the last one go
+                std::cout << "SONGLIST new songlist chosen: cleared " << matches.size() << " songs listed" << std::endl;
+                matches.clear();
+                showingMatches = false;
+                recentList.deselectAllRows();
+                recentList.updateContent(); updateClearListX();
+                recentList.repaint();
+            }
             if (selectedList() == SongSearch::googleDrive)   // TW233: the Google Drive line's folder: save it as its own songlist?
                 offerSaveDrive(SongSearch::driveFolder().id, SongSearch::driveFolder().key);
         };
@@ -547,8 +579,13 @@ public:
                                              : TRANS("Recent picks (this session, most recent on top) - click one to fill it in:"), dontSendNotification);
         recentLabel.setFont(Font(13.0f, Font::bold));
         addAndMakeVisible(recentLabel);
+        // TW235: x at the top right of the songs list: removes all the songs listed
+        clearListX.setTooltip(TRANS("Remove all the songs listed"));
+        clearListX.onClick = [this] { removeAllListed(); };
+        addChildComponent(clearListX);
         recentModel.owner = this;   // (before setModel - the list asks it for rows right away)
         recentList.setModel(&recentModel);
+        updateClearListX();   // TW235
         recentList.setRowHeight(24);
         recentList.setColour(ListBox::backgroundColourId, Colour(0x33000000));
         addAndMakeVisible(recentList);
@@ -647,6 +684,8 @@ public:
         r.removeFromTop(6);
         {
             auto lrow = r.removeFromTop(18);
+            clearListX.setBounds(lrow.removeFromRight(20).withSizeKeepingCentre(18, 18));   // TW235
+            lrow.removeFromRight(4);
             recentLabel.setBounds(lrow);
         }
         recentList.setBounds(r.reduced(0, 2));
@@ -756,7 +795,7 @@ public:
         onlyFinding = false;
         showingMatches = true;
         setStatus(TRANS("Google Drive: ") + SongSearch::driveFolder().name + " - " + String(d.files.size()) + TRANS(" songs. Click one to call it for everyone:"));
-        recentList.updateContent();
+        recentList.updateContent(); updateClearListX();
         recentList.repaint();
     }
     // ---- TW217: web pages saved as songlists ----
@@ -981,7 +1020,7 @@ public:
         onlyFinding = false;
         showingMatches = true;
         setStatus(SongSearch::listName(SongSearch::webPage) + " - " + String(l.files.size()) + TRANS(" songs. Click one to call it for everyone:"));
-        recentList.updateContent();
+        recentList.updateContent(); updateClearListX();
         recentList.repaint();
     }
     void removePage (int index)   // TW217: the x on a saved songlist
@@ -999,7 +1038,7 @@ public:
         std::cout << "SONGLIST removed \"" << name << "\"; lists now: " << pages.size() << std::endl;
         if (wasChosen) {   // it was in use: back to Ultimate Guitar
             listChoice.setSelectedId(SongSearch::ultimateGuitar + 1, sendNotification);
-            if (showingMatches && matchList == SongSearch::webPage) { showingMatches = false; recentList.updateContent(); recentList.repaint(); }
+            if (showingMatches && matchList == SongSearch::webPage) { showingMatches = false; recentList.updateContent(); updateClearListX(); recentList.repaint(); }
         }
         else if (keep != 0) listChoice.setSelectedId(keep, dontSendNotification);
         if (keep >= firstPageId) SongSearch::chosenPage() = keep - firstPageId;
@@ -1218,7 +1257,7 @@ private:
             showingMatches = false;
             pendingNoChart.clear();
             setStatus({});
-            recentList.updateContent();
+            recentList.updateContent(); updateClearListX();
             recentList.repaint();
         }
         // a link pasted into the title box goes to the link box (TW229: also when pasted after a title -
@@ -1476,7 +1515,7 @@ private:
         showingMatches = true;
         setStatus((r.exact > 1 ? TRANS("Several songs called that in ") : TRANS("Songs like that in ")) + listTitle
                   + (onlyFinding ? TRANS(" - pick the one to see:") : TRANS(" - pick the one to call:")));
-        recentList.updateContent();
+        recentList.updateContent(); updateClearListX();
         recentList.repaint();
         showMatchesPopup(r);
     }
@@ -1548,7 +1587,7 @@ private:
             titleEdit.setText(m.title, false);
             showingMatches = false;
             setStatus(TRANS("Showing \"") + m.title + TRANS("\" - press Play for everyone to call it."));
-            recentList.updateContent();
+            recentList.updateContent(); updateClearListX();
             return;
         }
         callMatch(list, c, m);
@@ -1639,7 +1678,7 @@ public:
         prefillLink.clear();
         pendingNoChart.clear();
         showingMatches = false;
-        recentList.updateContent();
+        recentList.updateContent(); updateClearListX();
         setStatus(TRANS("Requested by ") + r.from.joinIntoString(", ") + TRANS(" - press Play for everyone to call it."));
         titleEdit.grabKeyboardFocus();
         titleEdit.selectAll();
@@ -1698,7 +1737,7 @@ public:
             matches = r.matches; matchList = r.matchList; matchCard = r.matchCard; onlyFinding = r.onlyFinding;
             showingMatches = true;
             setStatus(r.status);
-            recentList.updateContent();
+            recentList.updateContent(); updateClearListX();
             recentList.repaint();
         }
         repaint();
@@ -1720,7 +1759,8 @@ private:
                 if (selected) g.fillAll(Colour(0x44e8a33d));
                 g.setColour (TwTheme::fixText(Colours::white));
                 g.setFont(Font(14.0f, Font::bold));
-                g.drawFittedText(owner->matches.getReference(row).title, 8, 0, w - 16, h, Justification::centredLeft, 1);
+                g.drawFittedText(owner->matches.getReference(row).title, 8, 0, w - 16 - xW, h, Justification::centredLeft, 1);
+                paintRowX(g, w, h, row);
                 return;
             }
             if (!isPositiveAndBelow(row, owner->recent.size())) return;
@@ -1736,13 +1776,23 @@ private:
             g.setFont(Font(13.0f));
             const int rightW = right.isEmpty() ? 0 : jmin(w / 2, g.getCurrentFont().getStringWidth(right) + 10);
             g.setColour (TwTheme::fixText(Colour(0xffe8a33d)));
-            g.drawFittedText(right, w - rightW - 6, 0, rightW, h, Justification::centredRight, 1);
+            g.drawFittedText(right, w - rightW - 6 - xW, 0, rightW, h, Justification::centredRight, 1);
             g.setColour (TwTheme::fixText(Colours::white));
             g.setFont(Font(14.0f, Font::bold));
-            g.drawFittedText(s.title, 72, 0, w - rightW - 84, h, Justification::centredLeft, 1);
+            g.drawFittedText(s.title, 72, 0, w - rightW - 84 - xW, h, Justification::centredLeft, 1);
+            paintRowX(g, w, h, row);
         }
-        void listBoxItemClicked (int row, const MouseEvent &) override
+        // TW235: the x at the right of each song removes it from the list
+        static constexpr int xW = 24;
+        int hotRow = -1;
+        void paintRowX (Graphics & g, int w, int h, int row)
         {
+            SmallX::paintX(g, juce::Rectangle<float>((float) (w - xW + 2), (h - 18) * 0.5f, 18.0f, 18.0f),
+                           TwTheme::fixText(Colours::white), row == hotRow);
+        }
+        void listBoxItemClicked (int row, const MouseEvent & e) override
+        {
+            if (e.eventComponent != nullptr && e.x >= e.eventComponent->getWidth() - xW) { owner->removeListed(row); return; }
             if (owner->showingMatches) owner->twTestPickMatch(row);   // (calls the one clicked)
             else owner->pickRecent(row);
         }
@@ -1751,6 +1801,72 @@ private:
     SonobusAudioProcessor & proc;
     std::function<void()> onCalled;
     Array<SonobusAudioProcessor::SongCard> recent;
+    SmallX clearListX;   // TW235
+    // TW235: recent picks you removed (until SonobusTW closes; the Song Log isn't changed)
+    static StringArray & hiddenRecent() { static StringArray a; return a; }
+    static String recentKey (const SonobusAudioProcessor::SongCard & c) { return c.title + "|" + String(c.at); }
+public:
+    // TW235: the x on a song / the x above the list
+    void removeListed (int row)
+    {
+        if (showingMatches) {
+            if (!isPositiveAndBelow(row, matches.size())) return;
+            std::cout << "SONGLIST x: removed \"" << matches.getReference(row).title << "\" from the songs listed" << std::endl;
+            matches.remove(row);
+        } else {
+            if (!isPositiveAndBelow(row, recent.size())) return;
+            std::cout << "SONGLIST x: removed \"" << recent.getReference(row).title << "\" from recent picks" << std::endl;
+            hiddenRecent().addIfNotAlreadyThere(recentKey(recent.getReference(row)));
+            recent.remove(row);
+            if (recent.isEmpty()) showRecentLabel();
+        }
+        recentList.deselectAllRows();
+        recentList.updateContent(); updateClearListX();
+        recentList.repaint();
+        updateClearListX();
+    }
+    void removeAllListed()
+    {
+        std::cout << "SONGLIST x: removed all " << (showingMatches ? String(matches.size()) + " songs listed" : String(recent.size()) + " recent picks") << std::endl;
+        if (showingMatches) matches.clear();
+        else {
+            for (auto & c : recent) hiddenRecent().addIfNotAlreadyThere(recentKey(c));
+            recent.clear();
+            showRecentLabel();
+        }
+        recentList.deselectAllRows();
+        recentList.updateContent(); updateClearListX();
+        recentList.repaint();
+        updateClearListX();
+    }
+    void updateClearListX() { clearListX.setVisible(recentModel.getNumRows() > 0); }
+    int twTestListedCount() { return recentModel.getNumRows(); }
+    // test copies (TW235): the x buttons and choosing a new songlist, on a list of found songs, in one go
+    void twTestXFlow (const File & pic)
+    {
+        auto fill = [this] {
+            matches.clear();
+            for (auto t : { "29 North (C)", "29 North (Bb)", "502 Blues (C)", "Acrobat, The (C)", "Acrobat, The (Bb)" }) matches.add({ t, "https://example.com/" + String(t).replaceCharacter(' ', '-') });
+            matchList = SongSearch::webPage; showingMatches = true;
+            recentList.updateContent(); updateClearListX(); recentList.repaint();
+        };
+        fill();
+        std::cout << "XTEST shown: " << twTestListedNames() << " (clear-all x " << (clearListX.isVisible() ? "showing" : "hidden") << ")" << std::endl;
+        if (pic != File()) {
+            FileOutputStream out(pic);
+            if (out.openedOk()) PNGImageFormat().writeImageToStream(createComponentSnapshot(getLocalBounds(), true, 1.0f), out);
+            std::cout << "XTEST picture " << pic.getFullPathName() << std::endl;
+        }
+        removeListed(1);
+        std::cout << "XTEST after x on row 2: " << twTestListedNames() << std::endl;
+        removeAllListed();
+        std::cout << "XTEST after clear-all x: " << twTestListedCount() << " songs (clear-all x " << (clearListX.isVisible() ? "showing" : "hidden") << ")" << std::endl;
+        fill();
+        twTestChooseList(SongSearch::loungeSongs);   // (a different songlist from the one chosen)
+        std::cout << "XTEST after choosing another songlist: " << twTestListedCount() << " songs listed, showing " << (showingMatches ? "found songs" : "recent picks") << std::endl;
+    }
+    String twTestListedNames() { StringArray n; if (showingMatches) for (auto & m : matches) n.add(m.title); else for (auto & c : recent) n.add(c.title); return n.joinIntoString(" | "); }
+private:
 
     Label title, help, recentLabel;
     TextEditor titleEdit, keyEdit, tempoEdit, notesEdit, linkEdit;
