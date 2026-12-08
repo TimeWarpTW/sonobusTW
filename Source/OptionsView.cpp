@@ -412,16 +412,23 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mThemeHueSlider->setValue(processor.getThemeHue(), dontSendNotification);
     mThemeHueSlider->setDoubleClickReturnValue(true, 0.0);
     mThemeHueSlider->setScrollWheelEnabled(false);
-    mThemeHueSlider->setTooltip(TRANS("Turns all the theme's colours around the colour wheel. 0 = the theme's own colours (double-click for 0). Level meters and warnings keep their colours. Doesn't change Classic."));
+    mThemeHueSlider->setTooltip(TRANS("Turns the theme's colours around the colour wheel. 0 = the theme's own colours (Reset, or double-click, for 0). Each theme remembers its own. Level meters and warnings keep their colours. In Classic, its greys stay grey."));
+    // TW238: Reset - back to the theme's own colours (exactly 0)
+    mThemeHueResetButton = std::make_unique<TextButton>(TRANS("Reset"));
+    mThemeHueResetButton->setTooltip(TRANS("Back to the theme's own colours (0)"));
+    mThemeHueResetButton->onClick = [this] {
+        mThemeHueSlider->setValue(0.0, sendNotificationSync);
+        if (saveSettingsIfNeeded) saveSettingsIfNeeded();
+    };
     mThemeHueSlider->onValueChange = [this] {
         processor.setThemeHue((float) mThemeHueSlider->getValue());
         if (themeChanged) themeChanged();
     };
     mThemeHueSlider->onDragEnd = [this] { if (saveSettingsIfNeeded) saveSettingsIfNeeded(); };
-    mThemeHueSlider->setEnabled(TwTheme::indexOf(processor.getThemeId()) != 0);
-    mThemeHueLabel->setEnabled(TwTheme::indexOf(processor.getThemeId()) != 0);
+    // TW238: works in Classic too
     mOptionsComponent->addAndMakeVisible(mThemeHueLabel.get());
     mOptionsComponent->addAndMakeVisible(mThemeHueSlider.get());
+    mOptionsComponent->addAndMakeVisible(mThemeHueResetButton.get());
 
     // TW168: Background picture: [Choose...] [Remove], and how see-through it is
     mBgPictureLabel = std::make_unique<Label>("", TRANS("Background picture:"));
@@ -719,6 +726,9 @@ void OptionsView::configEditor(TextEditor *editor, bool passwd)
 
 void OptionsView::updateState(bool ignorecheck)
 {
+    // TW238: the theme and its own Theme color (it may have changed since this panel was made)
+    mOptionsThemeChoice->setSelectedId(TwTheme::indexOf(processor.getThemeId()) + 1, dontSendNotification);
+    mThemeHueSlider->setValue(processor.getThemeHue(), dontSendNotification);
     mOptionsFormatChoiceDefaultChoice->setSelectedItemIndex(processor.getDefaultAudioCodecFormat(), dontSendNotification);
     mOptionsAutosizeDefaultChoice->setSelectedId((int)processor.getDefaultAutoresizeBufferMode(), dontSendNotification);
 
@@ -964,7 +974,9 @@ void OptionsView::updateLayout()
     optionsThemeHueBox.flexDirection = FlexBox::Direction::row;
     optionsThemeHueBox.items.add(FlexItem(minButtonWidth-10, minitemheight, *mThemeHueLabel).withMargin(0).withFlex(0.5f));
     optionsThemeHueBox.items.add(FlexItem(minButtonWidth, minitemheight, *mThemeHueSlider).withMargin(0).withFlex(3));
-    optionsThemeHueBox.items.add(FlexItem(minButtonWidth-10, minitemheight).withMargin(0).withFlex(1.0));
+    optionsThemeHueBox.items.add(FlexItem(6, 6));
+    optionsThemeHueBox.items.add(FlexItem(56, minitemheight, *mThemeHueResetButton).withMargin(0).withFlex(0));   // TW238
+    optionsThemeHueBox.items.add(FlexItem(minButtonWidth-70, minitemheight).withMargin(0).withFlex(1.0));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsThemeHueBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(4, 4));
     // TW168: Background picture: [Choose...] [Remove] / Picture strength: ----o---- 35%
@@ -1430,8 +1442,7 @@ void OptionsView::choiceButtonSelected(SonoChoiceButton *comp, int index, int id
     if (comp == mOptionsThemeChoice.get()) {
         const int idx = jlimit(0, TwTheme::count() - 1, ident - 1);
         processor.setThemeId(TwTheme::themes()[idx].id);
-        mThemeHueSlider->setEnabled(idx != 0);   // Classic keeps the original colours
-        mThemeHueLabel->setEnabled(idx != 0);
+        mThemeHueSlider->setValue(processor.getThemeHue(), dontSendNotification);   // TW238: this theme's own setting
         if (themeChanged) themeChanged();
         if (saveSettingsIfNeeded) saveSettingsIfNeeded();
         return;

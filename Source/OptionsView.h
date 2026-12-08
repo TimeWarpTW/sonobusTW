@@ -135,6 +135,7 @@ protected:
     // TW169: Theme color
     std::unique_ptr<Label> mThemeHueLabel;
     std::unique_ptr<Slider> mThemeHueSlider;
+    std::unique_ptr<TextButton> mThemeHueResetButton;   // TW238: Theme color back to 0
     FlexBox optionsThemeHueBox;
     // TW168: your own background picture
     std::unique_ptr<Label> mBgPictureLabel, mBgOpacityLabel, mBgSizeLabel, mBgBlurLabel;

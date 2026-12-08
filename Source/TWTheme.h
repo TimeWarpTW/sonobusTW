@@ -57,12 +57,12 @@ namespace TwTheme
 
     inline int & currentIndex() { static int idx = 0; return idx; }
     // TW169: Options > Theme color - turns all of a theme's colours around the colour wheel
-    // (0 = the theme's own colours; -0.5..0.5 = a half turn either way). Classic isn't changed.
+    // (0 = the theme's own colours; -0.5..0.5 = a half turn either way). TW238: Classic too (its coloured parts).
     inline float & hueShift() { static float h = 0.0f; return h; }
     inline const Theme & current()
     {
         const Theme & base = themes()[jlimit(0, count() - 1, currentIndex())];
-        if (currentIndex() == 0 || hueShift() == 0.0f) return base;
+        if (hueShift() == 0.0f) return base;
         static Theme shifted = base;
         static int forIndex = -1;
         static float forShift = 0.0f;
@@ -93,7 +93,7 @@ namespace TwTheme
 
     inline Colour tint (Colour original)
     {
-        if (isClassic()) return original;
+        if (isClassic()) return hueShift() == 0.0f ? original : original.withRotatedHue(hueShift());   // TW238
         if (isLight()) {
             // white themes: the darker the original panel, the closer to the theme's white;
             // lighter originals (raised panels) become a little greyer, so the layering stays

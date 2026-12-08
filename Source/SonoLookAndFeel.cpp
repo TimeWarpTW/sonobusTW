@@ -85,7 +85,8 @@ void SonoLookAndFeel::applyThemeColours()
     }
 
     if (TwTheme::isClassic()) {
-        // the original SonoBus / SonobusTW colours
+        // the original SonoBus / SonobusTW colours (TW238: turned by Options > Theme color)
+        auto setColour = [this] (int id, Colour c) { LookAndFeel_V4::setColour(id, TwTheme::hueShift() == 0.0f ? c : c.withRotatedHue(TwTheme::hueShift())); };
         setColour (Label::textColourId, Colour (0xffcccccc));
         setColour (ResizableWindow::backgroundColourId, Colour(0xff111111));
         setColour (TextButton::buttonColourId, Colour::fromFloatRGBA(0.15, 0.15, 0.15, 0.7));
@@ -341,7 +342,8 @@ Typeface::Ptr SonoLookAndFeel::getTypefaceForFont (const Font& font)
         Font::setFallbackFontName ("SonobusTW Fallback");
         struct Slab : public CustomTypeface
         {
-            Slab (const void * data, size_t size, bool bold)
+            // scale (TW238): letters drawn this much bigger (Pathway Gothic is tall and narrow, so it reads small)
+            Slab (const void * data, size_t size, bool bold, float scale = 1.0f)
             {
                 Typeface::Ptr src = Typeface::createSystemTypefaceFor (data, size);
                 setCharacteristics ("SonobusTW Slab", bold ? "Bold" : "Regular", src->getAscent(), ' ');
@@ -353,12 +355,14 @@ Typeface::Ptr SonoLookAndFeel::getTypefaceForFont (const Font& font)
                         if (glyphs.isEmpty() || glyphs.getFirst() <= 0 || offsets.size() < 2) continue;   // not in Zilla Slab
                         Path p;
                         src->getOutlineForGlyph (glyphs.getFirst(), p);
-                        addGlyph (c, p, offsets[1]);
+                        if (scale != 1.0f) p.applyTransform (AffineTransform::scale (scale));   // (around the baseline)
+                        addGlyph (c, p, offsets[1] * scale);
                     }
             }
         };
         if (TwTheme::milesFonts()) {   // Pathway Gothic has no bold: the same letters for both
-            static Typeface::Ptr pathway = new Slab (BinaryData::PathwayGothicOneRegular_ttf, BinaryData::PathwayGothicOneRegular_ttfSize, false);
+            static Typeface::Ptr pathway = new Slab (BinaryData::PathwayGothicOneRegular_ttf, BinaryData::PathwayGothicOneRegular_ttfSize, false,
+                SystemStats::getEnvironmentVariable("TW_MILES_SCALE", {}).isNotEmpty() ? SystemStats::getEnvironmentVariable("TW_MILES_SCALE", {}).getFloatValue() : 1.15f);   // TW238: 15% bigger (test copies: TW_MILES_SCALE)
             return pathway;
         }
         static Typeface::Ptr slab = new Slab (BinaryData::ZillaSlabRegular_ttf, BinaryData::ZillaSlabRegular_ttfSize, false);

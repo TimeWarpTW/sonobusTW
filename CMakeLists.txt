@@ -184,6 +184,8 @@ set (MacPList "<plist version=\"1.0\">
          </array>
       </dict>
    </array>
+<key>NSAppleEventsUsageDescription</key>
+<string>SonobusTW closes the web browser tab of the last song chart when you call a new one, so old charts don't use up memory.</string>
 <key>NSAppTransportSecurity</key>
 <dict>
      <key>NSAllowsArbitraryLoadsInWebContent</key>

@@ -22,6 +22,58 @@ namespace ChartView
         URL(url).launchInDefaultBrowser();
     }
 
+    // TW238: the chart last opened in your web browser (its address as handed over). When the next chart is
+    // called, that tab is closed first, so tabs of old charts don't pile up and use memory. Mac only: it asks
+    // Safari / Chrome / Edge / Brave / Arc / Vivaldi / Opera (the ones installed and running) to close tabs
+    // showing that address. The first time, the Mac asks you to allow SonobusTW to control the browser.
+    // (Firefox can't be asked, so its tabs stay.)
+    inline String & lastBrowserChart() { static String s; return s; }
+    inline String appleScriptText (const String & t) { return "\"" + t.replace("\\", "\\\\").replace("\"", "\\\"") + "\""; }
+    inline String closeTabsScript (const String & url)
+    {
+        // match the address without #... and without http(s)://, also in its un-%-coded form
+        const String base = url.upToFirstOccurrenceOf("#", false, false).fromFirstOccurrenceOf("://", false, false);
+        if (base.length() < 8) return {};
+        const String k1 = appleScriptText(base), k2 = appleScriptText(URL::removeEscapeChars(base));
+        const char * apps[] = { "Safari", "Google Chrome", "Microsoft Edge", "Brave Browser", "Arc", "Vivaldi", "Opera" };
+        String script;
+        for (auto * a : apps) {
+            const String app(a);
+            const bool installed = File("/Applications/" + app + ".app").exists()
+                                || File::getSpecialLocation(File::userHomeDirectory).getChildFile("Applications/" + app + ".app").exists();
+            if (!installed) continue;
+            script << "try\nif application \"" << app << "\" is running then\ntell application \"" << app << "\"\n"
+                   << "repeat with w in windows\ntry\nrepeat with i from (count of tabs of w) to 1 by -1\ntry\n"
+                   << "set u to URL of tab i of w\nif u contains " << k1 << " or u contains " << k2 << " then close tab i of w\n"
+                   << "end try\nend repeat\nend try\nend repeat\nend tell\nend if\nend try\n";
+        }
+        return script;
+    }
+    // closes the last chart's browser tab (if any), then opens url there (empty: only close)
+    inline void replaceBrowserChart (const String & url)
+    {
+        const String old = lastBrowserChart();
+        lastBrowserChart() = url;
+        if (old.isEmpty()) { if (url.isNotEmpty()) openInBrowser(url); return; }
+       #if JUCE_MAC
+        const String script = closeTabsScript(old);
+        if (noBrowser()) {
+            std::cout << "BROWSER would close the last chart's tab: " << old << (script.isEmpty() ? " (no browser to ask)" : "") << std::endl;
+            if (url.isNotEmpty()) openInBrowser(url);
+            return;
+        }
+        if (script.isEmpty()) { if (url.isNotEmpty()) openInBrowser(url); return; }
+        // in the background (the Mac may be asking you to allow it); the new chart opens once it's done
+        Thread::launch([script, url] {
+            ChildProcess p;
+            if (p.start(StringArray { "/usr/bin/osascript", "-e", script }, 0)) p.waitForProcessToFinish(10000);
+            if (url.isNotEmpty()) MessageManager::callAsync([url] { openInBrowser(url); });
+        });
+       #else
+        if (url.isNotEmpty()) openInBrowser(url);
+       #endif
+    }
+
     // true = charts show in the SonobusTW Chart window (a setting, kept in step by the editor)
     inline bool & inApp() { static bool b = false; return b; }
     // TW200: multi-page charts one page under another (scroll down), instead of the Lounge viewer's pages side by side
@@ -415,7 +467,7 @@ namespace ChartView
             addAndMakeVisible(title);
             webButton.setButtonText(TRANS("Open in web browser"));
             webButton.setTooltip(TRANS("Show this chart in your normal web browser instead"));
-            webButton.onClick = [] { if (last().url.isNotEmpty()) openInBrowser(last().url); };
+            webButton.onClick = [] { if (last().url.isNotEmpty()) replaceBrowserChart(last().url); };   // TW238: closes the last chart's tab
             addAndMakeVisible(webButton);
             addAndMakeVisible(browser);
             setSize(900, 1000);
@@ -536,8 +588,12 @@ namespace ChartView
     // opens a song's chart: in the Chart window or your web browser (the setting)
     inline void open (const String & url, const String & songTitle)
     {
-        if (inApp()) { showInWindow(url, songTitle); return; }
-        openInBrowser(pagesUrl(url));   // TW200
+        if (inApp()) {
+            if (lastBrowserChart().isNotEmpty()) replaceBrowserChart({});   // TW238: the last chart you opened in the browser closes
+            showInWindow(url, songTitle);
+            return;
+        }
+        replaceBrowserChart(pagesUrl(url));   // TW200; TW238: the last chart's tab closes first
         if (++browserCharts() == manyTabs) {
             std::cout << "CHART " << manyTabs << " charts opened in the web browser this session: reminder" << std::endl;
             MessageManager::callAsync([] { if (auto & f = onManyTabs()) f(); });
