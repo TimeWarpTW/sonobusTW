@@ -6088,6 +6088,11 @@ void SonobusAudioProcessorEditor::twTestChat (const String & text) { if (mChatVi
 void SonobusAudioProcessorEditor::twSetTitleFont()
 {
     if (!mTitleLabel) return;
+    if (TwTheme::metallicaTitle()) {   // TW241: heavy grey metal letters, tilted a little upward, like the "Black Album" logo
+        mTitleLabel->setFont(Font(Font::getDefaultSansSerifFontName(), 21.0f, Font::bold));
+        mTitleLabel->setComponentEffect(TwTheme::metalLetters());
+        return;
+    }
     if (TwTheme::rushTitle()) {
         static Typeface::Ptr ultra = Typeface::createSystemTypefaceFor (BinaryData::UltraRegular_ttf, BinaryData::UltraRegular_ttfSize);
         mTitleLabel->setFont(Font(ultra).withHeight(19.0f));

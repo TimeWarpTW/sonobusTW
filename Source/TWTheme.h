@@ -48,7 +48,7 @@ namespace TwTheme
             { "acdc",         "AC/DC",         0xff141414, 0xff000000, 0xff1c1c1c, 0xfff2f2f2, 0xffd9161f, 0xffffc72c, 0xff303030, 0xffffc72c },   // black, red, lightning gold
             { "springsteen",  "Springsteen",   0xff35557d, 0xff1d3150, 0xff40618c, 0xfff7f1e4, 0xffc61f30, 0xffeadcbf, 0xff4d72a0, 0xfff7f1e4 },   // denim, red, white
             { "milesdavis",   "Miles Davis",   0xff221d18, 0xff0d0b09, 0xff1f2a2e, 0xffeeeadf, 0xff6fa0bf, 0xff5f8f98, 0xff35565e, 0xff7fb0cf },   // TW212: Kind of Blue cover - warm dark photo, off-white type, steel-blue title and "on" buttons, blue-grey suit for buttons, panels and sliders
-            { "metallica",    "Metallica",     0xff23262b, 0xff08090a, 0xff2a2e34, 0xffe4e7eb, 0xff2c6bd0, 0xffaeb8c4, 0xff3a3f47, 0xffd9dee5 },   // steel, chrome, lightning blue
+            { "metallica",    "Metallica",     0xff0d0d0d, 0xff050505, 0xff141414, 0xffcfcfcf, 0xff6a6a6a, 0xff545454, 0xff1e1e1e, 0xff9a9a9a },   // TW241: the "Black Album" - black, with dark greys
             { "us",           "US",            0xff1b2a5c, 0xff0e1736, 0xff24356c, 0xffffffff, 0xffc8102e, 0xffe9ecf5, 0xff31447e, 0xffffffff },   // red, white and blue
             { "u2",           "U2",            0xff2b2520, 0xff100e0b, 0xff2a1a1e, 0xffeae4d9, 0xff8a1839, 0xffa2804c, 0xff3a2a26, 0xffc29a5c },   // TW240: The Unforgettable Fire cover - raspberry-maroon bands, gold lettering, a sepia photo with cream highlights
         };
@@ -468,18 +468,68 @@ namespace TwTheme
             }
         }
         else if (id == "metallica") {
-            // brushed steel, with a jagged bolt of electric blue
-            for (float y = r.getY(); y < r.getBottom(); y += 2.0f) {
-                g.setColour(Colours::white.withAlpha(0.008f + rnd.nextFloat() * 0.03f));
-                g.fillRect(r.getX(), y, w, 1.0f);
+            // TW241: like the "Black Album" cover - nearly black, with a coiled snake outlined in dark grey in the
+            // bottom right, rearing up to strike (left)
+            const Colour grey(0xff545454), black(0xff0b0b0b);
+            const float S = jmin(h * 0.62f, w * 0.32f, 380.0f);
+            const float cx = r.getRight() - S * 0.62f, by = r.getBottom() - S * 0.06f;
+            const float W = jmax(5.0f, S * 0.065f), line = jmax(1.2f, W * 0.2f);   // the body's width, its outline
+            auto body = [&] (const Path & p, float wd) {   // a grey outline with black inside (back to front, so coils overlap)
+                g.setColour(grey.withAlpha(0.75f));
+                g.strokePath(p, PathStrokeType(wd, PathStrokeType::curved, PathStrokeType::rounded));
+                g.setColour(black);
+                g.strokePath(p, PathStrokeType(jmax(1.0f, wd - line * 2.0f), PathStrokeType::curved, PathStrokeType::rounded));
+            };
+            // the tail, behind the bottom coil, flicking out to the right
+            {
+                Path t;
+                t.startNewSubPath(cx + S * 0.1f, by - S * 0.03f);
+                t.quadraticTo(cx + S * 0.36f, by + S * 0.0f, cx + S * 0.44f, by - S * 0.1f);
+                body(t, W * 0.6f);
             }
-            const float bh = jmin(h * 0.95f, 480.0f), bw = bh * 0.42f;
-            juce::Rectangle<float> b(r.getRight() - bw - jmin(w * 0.08f, 80.0f), r.getY() + 10, bw, bh);
-            Path p; boltPath(p, b);
-            g.setColour(Colour(0xff2c6bd0).withAlpha(0.13f)); g.fillPath(p);
-            g.setColour(Colour(0xff7fb2ff).withAlpha(0.18f)); g.strokePath(p, PathStrokeType(1.5f));
-            g.setColour(Colours::white.withAlpha(0.06f));
-            g.drawLine(r.getX(), r.getY() + h * 0.5f, r.getRight(), r.getY() + h * 0.5f, 1.0f);
+            // the coils, bottom to top, each a little smaller; drawn as back half then front half
+            float topY = by;
+            for (int i = 0; i < 4; ++i) {
+                const float rx = S * (0.29f - i * 0.045f), ry = rx * 0.4f;
+                const float ccx = cx + (i % 2 == 0 ? 0.0f : S * 0.02f);
+                const float cy = by - S * 0.07f - i * S * 0.12f;
+                Path back, front;
+                back.addCentredArc(ccx, cy, rx, ry, 0.0f, -MathConstants<float>::halfPi, MathConstants<float>::halfPi, true);
+                front.addCentredArc(ccx, cy, rx, ry, 0.0f, MathConstants<float>::halfPi, MathConstants<float>::pi * 1.5f, true);
+                body(back, W);
+                body(front, W);
+                topY = cy;
+            }
+            // the neck rises from the top coil in an S, and the head faces left with its jaws open
+            const float tr = S * (0.29f - 3 * 0.045f);
+            const Point<float> head(cx - S * 0.3f, topY - S * 0.36f);
+            {
+                Path n;
+                n.startNewSubPath(cx - tr * 0.6f, topY - tr * 0.3f);
+                n.cubicTo(cx - tr * 0.1f, topY - S * 0.16f, cx + S * 0.14f, topY - S * 0.22f, cx + S * 0.0f, topY - S * 0.33f);
+                n.quadraticTo(cx - S * 0.1f, topY - S * 0.4f, head.x + S * 0.1f, head.y);
+                body(n, W * 0.9f);
+            }
+            {
+                const float hl = S * 0.16f, hw = W * 1.5f;
+                Path hd;   // the head: a rounded wedge pointing left, the mouth a gap in it
+                hd.startNewSubPath(head.x + hl * 0.7f, head.y - hw * 0.5f);
+                hd.quadraticTo(head.x + hl * 0.1f, head.y - hw * 0.9f, head.x - hl * 0.45f, head.y - hw * 0.75f);   // upper jaw
+                hd.lineTo(head.x - hl * 0.05f, head.y - hw * 0.05f);
+                hd.lineTo(head.x - hl * 0.4f, head.y + hw * 0.6f);                                                   // lower jaw
+                hd.quadraticTo(head.x + hl * 0.2f, head.y + hw * 0.7f, head.x + hl * 0.7f, head.y + hw * 0.45f);
+                hd.closeSubPath();
+                g.setColour(black); g.fillPath(hd);
+                g.setColour(grey.withAlpha(0.75f)); g.strokePath(hd, PathStrokeType(line, PathStrokeType::curved, PathStrokeType::rounded));
+                g.fillEllipse(head.x + hl * 0.2f, head.y - hw * 0.45f, line * 1.8f, line * 1.8f);   // the eye
+                Path tongue;   // forked
+                tongue.startNewSubPath(head.x - hl * 0.05f, head.y);
+                tongue.lineTo(head.x - hl * 0.55f, head.y + hw * 0.05f);
+                tongue.lineTo(head.x - hl * 0.75f, head.y - hw * 0.25f);
+                tongue.startNewSubPath(head.x - hl * 0.55f, head.y + hw * 0.05f);
+                tongue.lineTo(head.x - hl * 0.75f, head.y + hw * 0.3f);
+                g.strokePath(tongue, PathStrokeType(line * 0.8f));
+            }
         }
         else if (id == "us") {
             // faint red and white stripes, a row of stars across the top
@@ -608,7 +658,29 @@ namespace TwTheme
     inline bool themeFonts() { return rushFontsState() > 0; }
     inline bool rushTitle() { return String(current().id) == "rush"; }
     inline bool milesTitle() { return String(current().id) == "milesdavis"; }
-    inline bool u2Title() { return String(current().id) == "u2"; }   // TW240: the title in a brush script, like the cover's gold lettering
+    inline bool u2Title() { return String(current().id) == "u2"; }
+    inline bool metallicaTitle() { return String(current().id) == "metallica"; }   // TW241: grey metal letters, tilted up
+    // TW241: the letters filled with brushed grey metal (light at the top and bottom, darker in the middle), with a
+    // dark shadow below and a faint light edge above, like the "Black Album" cover's logo
+    struct MetalLetters : public ImageEffectFilter {
+        void applyEffect (Image & image, Graphics & g, float scaleFactor, float alpha) override {
+            const int d = jmax(1, roundToInt(scaleFactor));
+            g.addTransform(AffineTransform::rotation(-0.07f, image.getWidth() * 0.5f, image.getHeight() * 0.5f));   // tilted a little upward
+            g.setColour(Colours::black.withMultipliedAlpha(alpha));
+            g.drawImageAt(image, d, d * 2, true);
+            g.setColour(Colours::white.withAlpha(0.18f * alpha));
+            g.drawImageAt(image, 0, -d, true);
+            const float ih = (float) image.getHeight();
+            ColourGradient metal(Colour(0xffe0e0e0), 0, ih * 0.25f, Colour(0xffb0b0b0), 0, ih * 0.78f, false);
+            metal.addColour(0.45, Colour(0xff9a9a9a));
+            metal.addColour(0.52, Colour(0xff3a3a3a));
+            metal.addColour(0.7, Colour(0xff707070));
+            metal.multiplyOpacity(alpha);
+            g.setGradientFill(metal);
+            g.drawImageAt(image, 0, 0, true);
+        }
+    };
+    inline ImageEffectFilter * metalLetters() { static MetalLetters m; return &m; }   // TW240: the title in a brush script, like the cover's gold lettering
     // call after the theme is set: switches the text font to Zilla Slab (Rush) or back. True if it changed.
     inline bool syncRushFonts()
     {
