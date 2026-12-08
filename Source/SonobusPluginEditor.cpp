@@ -6095,7 +6095,11 @@ void SonobusAudioProcessorEditor::twSetTitleFont()
         return;
     }
     mTitleLabel->setComponentEffect(nullptr);
-    if (TwTheme::milesTitle()) {   // TW212: tall narrow letters like "MILES DAVIS" on Kind of Blue
+    if (TwTheme::u2Title()) {   // TW240: a brush script in gold, like "U2 The Unforgettable Fire" on the cover
+        static Typeface::Ptr kaushan = Typeface::createSystemTypefaceFor (BinaryData::KaushanScriptRegular_ttf, BinaryData::KaushanScriptRegular_ttfSize);
+        mTitleLabel->setFont(Font(kaushan).withHeight(25.0f));
+    }
+    else if (TwTheme::milesTitle()) {   // TW212: tall narrow letters like "MILES DAVIS" on Kind of Blue
         static Typeface::Ptr pathway = Typeface::createSystemTypefaceFor (BinaryData::PathwayGothicOneRegular_ttf, BinaryData::PathwayGothicOneRegular_ttfSize);
         mTitleLabel->setFont(Font(pathway).withHeight(25.0f));
     }

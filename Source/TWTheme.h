@@ -50,10 +50,11 @@ namespace TwTheme
             { "milesdavis",   "Miles Davis",   0xff221d18, 0xff0d0b09, 0xff1f2a2e, 0xffeeeadf, 0xff6fa0bf, 0xff5f8f98, 0xff35565e, 0xff7fb0cf },   // TW212: Kind of Blue cover - warm dark photo, off-white type, steel-blue title and "on" buttons, blue-grey suit for buttons, panels and sliders
             { "metallica",    "Metallica",     0xff23262b, 0xff08090a, 0xff2a2e34, 0xffe4e7eb, 0xff2c6bd0, 0xffaeb8c4, 0xff3a3f47, 0xffd9dee5 },   // steel, chrome, lightning blue
             { "us",           "US",            0xff1b2a5c, 0xff0e1736, 0xff24356c, 0xffffffff, 0xffc8102e, 0xffe9ecf5, 0xff31447e, 0xffffffff },   // red, white and blue
+            { "u2",           "U2",            0xff2b2520, 0xff100e0b, 0xff2a1a1e, 0xffeae4d9, 0xff8a1839, 0xffa2804c, 0xff3a2a26, 0xffc29a5c },   // TW240: The Unforgettable Fire cover - raspberry-maroon bands, gold lettering, a sepia photo with cream highlights
         };
         return list;
     }
-    inline int count() { return 22; }   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
+    inline int count() { return 23; }   // TW240: U2 added   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
 
     inline int & currentIndex() { static int idx = 0; return idx; }
     // TW169: Options > Theme color - turns all of a theme's colours around the colour wheel
@@ -244,7 +245,7 @@ namespace TwTheme
     {
         if (hasUserPicture()) return true;
         const String id = current().id;
-        return id == "rush" || id == "acdc" || id == "springsteen" || id == "milesdavis" || id == "metallica" || id == "us";
+        return id == "rush" || id == "acdc" || id == "springsteen" || id == "milesdavis" || id == "metallica" || id == "us" || id == "u2";
     }
 
     // how strong the Miles Davis photo shadow is (1 = normal)
@@ -493,6 +494,106 @@ namespace TwTheme
                 Path p; p.addStar({x, r.getY() + 16}, 5, 3.0f, 7.5f, MathConstants<float>::pi); g.fillPath(p);
             }
         }
+        else if (id == "u2") {
+            // TW240: like The Unforgettable Fire cover - maroon bands with thin gold lines at the top and bottom, and
+            // between them a sepia sky of wind-swept streaks over ruined, ivy-covered towers (drawn, faint)
+            const Colour maroon(0xff8a1839), gold(0xffa2804c), cream(0xffeae4d9), dark(0xff1c1a15);
+            const float topH = jlimit(18.0f, 70.0f, h * 0.09f), botH = jlimit(12.0f, 44.0f, h * 0.06f);
+            const auto sky = r.withTrimmedTop(topH).withTrimmedBottom(botH);
+            // the sky: light near the horizon, darker up top, with long streaks fanning out from the upper right
+            g.setGradientFill(ColourGradient(Colour(0xff4a443b).withAlpha(0.55f), sky.getX(), sky.getY(),
+                                             Colour(0xff9a9284).withAlpha(0.35f), sky.getX(), sky.getBottom(), false));
+            g.fillRect(sky);
+            const Point<float> fan(sky.getRight() - w * 0.18f, sky.getY() - h * 0.25f);
+            for (int i = 0; i < 70; ++i) {
+                const float a = MathConstants<float>::pi * (0.52f + rnd.nextFloat() * 0.5f);   // down and to the left
+                const float len = jmax(w, h) * (0.5f + rnd.nextFloat() * 0.9f);
+                const float start = len * rnd.nextFloat() * 0.3f;
+                Path s;
+                const Point<float> p0(fan.x + std::cos(a) * start, fan.y + std::sin(a) * start);
+                const Point<float> p1(fan.x + std::cos(a) * len, fan.y + std::sin(a) * len);
+                s.startNewSubPath(p0);
+                s.quadraticTo((p0.x + p1.x) * 0.5f + (rnd.nextFloat() - 0.5f) * 160.0f, (p0.y + p1.y) * 0.5f + (rnd.nextFloat() - 0.5f) * 80.0f, p1.x, p1.y);
+                g.setColour((rnd.nextFloat() < 0.6f ? cream : dark).withAlpha(0.02f + rnd.nextFloat() * 0.04f));
+                g.strokePath(s, PathStrokeType(2.0f + rnd.nextFloat() * 9.0f, PathStrokeType::curved, PathStrokeType::rounded));
+            }
+            // the ground, and the ruin on it (right of centre)
+            const float groundY = sky.getBottom() - jmax(10.0f, sky.getHeight() * 0.07f);
+            g.setColour(Colour(0xffb8ae9c).withAlpha(0.16f));
+            g.fillRect(sky.getX(), groundY, sky.getWidth(), sky.getBottom() - groundY);
+            const float bw = jmin(sky.getWidth() * 0.62f, 760.0f), bh = jmin(bw * 0.5f, sky.getHeight() * 0.62f);
+            const float bx = sky.getRight() - bw - jmin(w * 0.06f, 60.0f);
+            Path ruin, arches;
+            auto tower = [&] (float x0, float tw, float th) {   // a round tower: a column with a rounded top
+                ruin.addRoundedRectangle(bx + x0 * bw, groundY - th * bh, tw * bw, th * bh + 1.0f, tw * bw * 0.45f, tw * bw * 0.25f, true, true, false, false);
+            };
+            auto block = [&] (float x0, float x1, float top) {   // a broken wall: its top edge ragged
+                Path b;
+                b.startNewSubPath(bx + x0 * bw, groundY + 1.0f);
+                for (float x = x0; x < x1; x += 0.012f)
+                    b.lineTo(bx + x * bw, groundY - (top - rnd.nextFloat() * 0.06f) * bh);
+                b.lineTo(bx + x1 * bw, groundY - (top - rnd.nextFloat() * 0.06f) * bh);
+                b.lineTo(bx + x1 * bw, groundY + 1.0f);
+                b.closeSubPath();
+                ruin.addPath(b);
+            };
+            block(0.0f, 0.17f, 0.36f);    // a low wall, far left
+            block(0.19f, 0.67f, 0.74f);   // the main block
+            block(0.67f, 0.74f, 0.42f);
+            block(0.74f, 0.92f, 0.6f);    // the right wing
+            tower(0.20f, 0.05f, 0.9f);
+            tower(0.33f, 0.06f, 1.0f);
+            tower(0.555f, 0.075f, 0.98f);
+            tower(0.86f, 0.05f, 0.8f);
+            // ivy bulging over the edges: soft round clumps all along the outline
+            {
+                Path outline(ruin);
+                const float len = outline.getLength();
+                for (float d = 0; d < len; d += 6.0f + rnd.nextFloat() * 6.0f) {
+                    const auto pt = outline.getPointAlongPath(d);
+                    if (pt.y > groundY - 3.0f) continue;
+                    const float rr = 2.5f + rnd.nextFloat() * jmax(3.0f, bw * 0.012f);
+                    ruin.addEllipse(pt.x - rr, pt.y - rr, rr * 2.0f, rr * 2.0f);
+                }
+                // a bush on the far left
+                ruin.addEllipse(bx - 0.03f * bw, groundY - 0.32f * bh, 0.12f * bw, 0.34f * bh);
+            }
+            auto arch = [&] (float x0, float aw, float ah) {
+                Path a;
+                a.addRoundedRectangle(bx + x0 * bw, groundY - ah * bh, aw * bw, ah * bh, aw * bw * 0.5f, aw * bw * 0.5f, true, true, false, false);
+                arches.addPath(a);
+            };
+            arch(0.27f, 0.045f, 0.36f);
+            arch(0.46f, 0.06f, 0.30f);
+            arch(0.31f, 0.03f, 0.18f);
+            arch(0.78f, 0.035f, 0.22f);
+            g.setColour(dark.withAlpha(0.5f));
+            g.fillPath(ruin);
+            g.setColour(Colour(0xffd8d0c0).withAlpha(0.32f));   // daylight through the arches
+            g.fillPath(arches);
+            // ivy: pale leaves all over it (the photo's foliage glows almost white)
+            const auto rb = ruin.getBounds();
+            const int clumps = (int) jlimit(60.0f, 600.0f, rb.getWidth() * rb.getHeight() / 500.0f);
+            for (int i = 0; i < clumps; ++i) {   // leaves grow in clumps, lit from the upper left
+                const float cx = rb.getX() + rnd.nextFloat() * rb.getWidth(), cy = rb.getY() + rnd.nextFloat() * rb.getHeight();
+                const float spread = 4.0f + rnd.nextFloat() * jmax(6.0f, bw * 0.02f);
+                const float lit = 0.04f + rnd.nextFloat() * 0.12f;
+                for (int j = 0; j < 12; ++j) {
+                    const float x = cx + (rnd.nextFloat() - 0.5f) * spread * 2.0f, y = cy + (rnd.nextFloat() - 0.5f) * spread * 2.0f;
+                    if (!ruin.contains(x, y) || arches.contains(x, y)) continue;
+                    const float sz = 1.2f + rnd.nextFloat() * 2.6f;
+                    g.setColour(cream.withAlpha(lit + rnd.nextFloat() * 0.06f));
+                    g.fillEllipse(x - sz * 0.5f, y - sz * 0.5f, sz, sz * 0.8f);
+                }
+            }
+            // the bands and their gold lines
+            g.setColour(maroon.withAlpha(0.85f));
+            g.fillRect(r.withHeight(topH));
+            g.fillRect(r.withTop(r.getBottom() - botH));
+            g.setColour(gold.withAlpha(0.8f));
+            g.fillRect(r.getX(), r.getY() + topH - 1.5f, w, 1.5f);
+            g.fillRect(r.getX(), r.getBottom() - botH, w, 1.5f);
+        }
     }
 
     // the title colour (Classic: SonobusTW green)
@@ -507,6 +608,7 @@ namespace TwTheme
     inline bool themeFonts() { return rushFontsState() > 0; }
     inline bool rushTitle() { return String(current().id) == "rush"; }
     inline bool milesTitle() { return String(current().id) == "milesdavis"; }
+    inline bool u2Title() { return String(current().id) == "u2"; }   // TW240: the title in a brush script, like the cover's gold lettering
     // call after the theme is set: switches the text font to Zilla Slab (Rush) or back. True if it changed.
     inline bool syncRushFonts()
     {
