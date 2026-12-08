@@ -321,18 +321,18 @@ namespace TwTheme
                     }
                     return out;
                 };
-                eg.setGradientFill(ColourGradient(Colour(0xffff3020).withAlpha(0.06f), ec.x, ec.y, Colour(0xffff3020).withAlpha(0.0f), ec.x + rad * 1.8f, ec.y, true));
+                eg.setGradientFill(ColourGradient(Colour(0xffff3020).withAlpha(0.09f), ec.x, ec.y, Colour(0xffff3020).withAlpha(0.0f), ec.x + rad * 1.8f, ec.y, true));
                 eg.fillEllipse(ec.x - rad * 1.8f, ec.y - rad * 1.8f * cosT, rad * 3.6f, rad * 3.6f * cosT);
                 Path ring; ring.addEllipse(-rad, -rad, rad * 2, rad * 2);
                 const Path ringPath = tilted(ring);
-                eg.setColour(Colour(0xffd01a22).withAlpha(0.7f));
-                eg.strokePath(ringPath, PathStrokeType(3.5f));
+                eg.setColour(Colour(0xffd01a22).withAlpha(0.92f));
+                eg.strokePath(ringPath, PathStrokeType(5.5f));   // TW242: thicker, so it shows through the blur
                 Path flatStar; flatStar.addStar({}, 5, rad * 0.38f, rad * 0.95f, 0.0f);   // one point up, like the cover
                 const Path star = tilted(flatStar);
                 const auto sb = star.getBounds();
                 // TW239: hollow - only a glowing red edge, like the cover's star
-                eg.setGradientFill(ColourGradient(Colour(0xffff6a4a).withAlpha(0.75f), ec.x, sb.getY(), Colour(0xffc8141e).withAlpha(0.75f), ec.x, sb.getBottom(), false));
-                eg.strokePath(star, PathStrokeType(3.5f, PathStrokeType::mitered));
+                eg.setGradientFill(ColourGradient(Colour(0xffff6a4a).withAlpha(0.95f), ec.x, sb.getY(), Colour(0xffc8141e).withAlpha(0.95f), ec.x, sb.getBottom(), false));
+                eg.strokePath(star, PathStrokeType(5.5f, PathStrokeType::mitered));
                 // TW239b: slightly on fire - little flame tongues rising off the red lines, and a hot orange core
                 Random fr(2112);
                 auto flames = [&] (const Path & p, int n) {
@@ -347,16 +347,16 @@ namespace TwTheme
                         f.quadraticTo(pt.x + wdt * 0.7f + sway * 0.3f, pt.y - hgt * 0.55f, pt.x + wdt, pt.y);
                         f.closeSubPath();
                         const bool hot = fr.nextFloat() < 0.25f;
-                        eg.setGradientFill(ColourGradient(Colour(hot ? 0xffffa030 : 0xffff3a18).withAlpha(0.5f), pt.x, pt.y,
+                        eg.setGradientFill(ColourGradient(Colour(hot ? 0xffffa030 : 0xffff3a18).withAlpha(0.62f), pt.x, pt.y,
                                                           Colour(0xffffd070).withAlpha(0.0f), pt.x + sway, pt.y - hgt, false));
                         eg.fillPath(f);
                     }
                 };
                 flames(ringPath, 80);
                 flames(star, 90);
-                eg.setColour(Colour(0xffff4a24).withAlpha(0.45f));
-                eg.strokePath(ringPath, PathStrokeType(1.2f));
-                eg.strokePath(star, PathStrokeType(1.2f, PathStrokeType::mitered));
+                eg.setColour(Colour(0xffff4a24).withAlpha(0.6f));
+                eg.strokePath(ringPath, PathStrokeType(2.0f));
+                eg.strokePath(star, PathStrokeType(2.0f, PathStrokeType::mitered));
             };
             if (blurSetting <= 0.0f) drawEmblem(g, c);
             else {
@@ -374,7 +374,12 @@ namespace TwTheme
                     soft = out; softRad = rad;
                 }
                 g.setImageResamplingQuality(Graphics::highResamplingQuality);
+                // TW242: the blur spreads the lines thin, so the glow goes on twice, with a faint sharp copy on top
                 g.drawImageTransformed(soft, AffineTransform::scale(k).translated(c.x - pad, c.y - pad));
+                g.drawImageTransformed(soft, AffineTransform::scale(k).translated(c.x - pad, c.y - pad));
+                g.beginTransparencyLayer(0.18f);
+                drawEmblem(g, c);
+                g.endTransparencyLayer();
             }
         }
         else if (id == "acdc") {
@@ -471,7 +476,7 @@ namespace TwTheme
             // TW241: like the "Black Album" cover - nearly black, with a coiled snake outlined in dark grey in the
             // bottom right, rearing up to strike (left)
             const Colour grey(0xff545454), black(0xff0b0b0b);
-            const float S = jmin(h * 0.62f, w * 0.32f, 380.0f);
+            const float S = jmin(h * 0.42f, w * 0.22f, 260.0f);   // TW242: smaller
             const float cx = r.getRight() - S * 0.62f, by = r.getBottom() - S * 0.06f;
             const float W = jmax(5.0f, S * 0.065f), line = jmax(1.2f, W * 0.2f);   // the body's width, its outline
             auto body = [&] (const Path & p, float wd) {   // a grey outline with black inside (back to front, so coils overlap)
