@@ -40,15 +40,15 @@ namespace TwTheme
             { "bassplayer",   "Earth",         0xff4a3422, 0xff2a1d14, 0xff5a4430, 0xfff7ead3, 0xfff2b441, 0xff6fbf4a, 0xff6a4a2a, 0xfff2b441 },
             // TW161 band themes
             { "rush",         "Rush",          0xff050404, 0xff000000, 0xff0e0b0c, 0xff6a84e6, 0xff9e3236, 0xff3550c0, 0xff1e1517, 0xff13b4d4 },   // TW205: the 2112 cover - black, the star's red, its glow; TW239: text the "2112" blue (brighter, to read), the title the "RUSH" turquoise
-            { "acdc",         "AC/DC",         0xff141414, 0xff000000, 0xff1c1c1c, 0xfff2f2f2, 0xffd9161f, 0xffffc72c, 0xff303030, 0xffffc72c },   // black, red, lightning gold
             { "milesdavis",   "Miles Davis",   0xff221d18, 0xff0d0b09, 0xff1f2a2e, 0xffeeeadf, 0xff6fa0bf, 0xff5f8f98, 0xff35565e, 0xff7fb0cf },   // TW212: Kind of Blue cover - warm dark photo, off-white type, steel-blue title and "on" buttons, blue-grey suit for buttons, panels and sliders
             { "metallica",    "Metallica",     0xff0d0d0d, 0xff050505, 0xff141414, 0xffcfcfcf, 0xff6a6a6a, 0xff545454, 0xff1e1e1e, 0xff9a9a9a },   // TW241: the "Black Album" - black, with dark greys
+            { "beatles",      "Beatles",       0xff2b2e28, 0xff1a1c18, 0xff2e302a, 0xfff0eadb, 0xff4f8fa3, 0xff6f8f62, 0xff3a3c34, 0xfff0eadb },   // TW244: Abbey Road - sky blue, tree green, asphalt grey, the crossing's off-white
             { "stevie",       "Stevie Wonder", 0xff3a1f19, 0xff22120e, 0xff35201b, 0xfffbe8d2, 0xffc9694a, 0xffd9a35e, 0xff4a2c24, 0xffeec07a },   // TW243: Songs in the Key of Life - its oranges, corals and golds, softened and darkened
             { "u2",           "U2",            0xff2b2520, 0xff100e0b, 0xff2a1a1e, 0xffeae4d9, 0xff8a1839, 0xffa2804c, 0xff3a2a26, 0xffc29a5c },   // TW240: The Unforgettable Fire cover - raspberry-maroon bands, gold lettering, a sepia photo with cream highlights
         };
         return list;
     }
-    inline int count() { return 17; }   // TW240: U2 added; TW243: Stevie Wonder in; Spicy, Purple, Springsteen, Spring Green, French, US and GTI out   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
+    inline int count() { return 17; }   // TW244: Beatles in, AC/DC out;   // TW240: U2 added; TW243: Stevie Wonder in; Spicy, Purple, Springsteen, Spring Green, French, US and GTI out   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
 
     inline int & currentIndex() { static int idx = 0; return idx; }
     // TW169: Options > Theme color - turns all of a theme's colours around the colour wheel
@@ -183,13 +183,6 @@ namespace TwTheme
     // TW162: faint background pictures for the band themes, drawn in code (original designs,
     // not the bands' logos or album covers). Drawn in the main area behind the player rows,
     // kept faint so text stays readable. Other themes draw nothing.
-    inline void boltPath (Path & p, juce::Rectangle<float> b)
-    {
-        const float pts[][2] = { {0.58f,0.0f},{0.18f,0.56f},{0.44f,0.56f},{0.28f,1.0f},{0.84f,0.38f},{0.56f,0.38f},{0.78f,0.0f} };
-        p.startNewSubPath(b.getX() + pts[0][0] * b.getWidth(), b.getY() + pts[0][1] * b.getHeight());
-        for (int i = 1; i < 7; ++i) p.lineTo(b.getX() + pts[i][0] * b.getWidth(), b.getY() + pts[i][1] * b.getHeight());
-        p.closeSubPath();
-    }
 
     // TW168: your own background picture (Options > Background picture). Only shown on your
     // screen: it's never sent to anyone or built into SonobusTW. Replaces the theme's picture.
@@ -239,7 +232,7 @@ namespace TwTheme
     {
         if (hasUserPicture()) return true;
         const String id = current().id;
-        return id == "rush" || id == "acdc" || id == "milesdavis" || id == "metallica" || id == "u2" || id == "stevie";
+        return id == "rush" || id == "beatles" || id == "milesdavis" || id == "metallica" || id == "u2" || id == "stevie";
     }
 
     // how strong the Miles Davis photo shadow is (1 = normal)
@@ -376,18 +369,6 @@ namespace TwTheme
                 g.endTransparencyLayer();
             }
         }
-        else if (id == "acdc") {
-            // jagged lightning bolts, gold with a red shadow
-            const float bh = jmin(h * 0.85f, 420.0f), bw = bh * 0.45f;
-            const float xs[] = { 0.12f, 0.5f, 0.86f }, ys[] = { 0.08f, 0.2f, 0.04f }, sc[] = { 0.8f, 1.0f, 0.7f };
-            for (int i = 0; i < 3; ++i) {
-                juce::Rectangle<float> b(r.getX() + xs[i] * w - bw * sc[i] * 0.5f, r.getY() + ys[i] * h, bw * sc[i], bh * sc[i]);
-                Path p; boltPath(p, b);
-                g.setColour(Colour(0xffd9161f).withAlpha(0.22f)); g.strokePath(p, PathStrokeType(2.0f), AffineTransform::translation(5, 4));
-                g.setColour(Colour(0xffffc72c).withAlpha(0.13f)); g.fillPath(p);
-                g.setColour(Colour(0xffffd75a).withAlpha(0.22f)); g.strokePath(p, PathStrokeType(1.2f));
-            }
-        }
         else if (id == "milesdavis") {
             // TW212: like the Kind of Blue cover - a warm dark photo lit from the lower left (where Miles and his
             // trumpet are), a hint of his blue-grey suit, and the steel-blue title with the band list at the top right
@@ -510,6 +491,318 @@ namespace TwTheme
                 tongue.lineTo(head.x - hl * 0.75f, head.y + hw * 0.3f);
                 g.strokePath(tongue, PathStrokeType(line * 0.8f));
             }
+        }
+        else if (id == "beatles") {
+            // TW244: like the Abbey Road cover - a pale sky, dark trees on both sides, a road running off into the
+            // distance, the zebra crossing across the bottom and four small figures walking over it (drawn, soft)
+            const Colour sky(0xff86becb), tree(0xff1f2a21), road(0xff1d1e1b), stripe(0xffcdc3ac);
+            const float horizonY = r.getY() + h * 0.42f;
+            const Point<float> vp(r.getCentreX() + w * 0.04f, horizonY);
+            g.setGradientFill(ColourGradient(sky.withAlpha(0.42f), 0, r.getY(), sky.withAlpha(0.22f), 0, horizonY, false));
+            g.fillRect(r.withBottom(horizonY));
+            // pavements, then the road (wide at the bottom, a point at the horizon)
+            g.setColour(Colour(0xff8a8676).withAlpha(0.22f));
+            g.fillRect(r.withTop(horizonY));
+            Path rd;
+            rd.startNewSubPath(vp.x - w * 0.01f, horizonY);
+            rd.lineTo(vp.x + w * 0.01f, horizonY);
+            rd.lineTo(r.getRight() + w * 0.05f, r.getBottom());
+            rd.lineTo(r.getX() - w * 0.1f, r.getBottom());
+            rd.closeSubPath();
+            g.setColour(road.withAlpha(0.92f));   // TW244c: near-black asphalt
+            g.fillPath(rd);
+            // the dashed middle line
+            g.setColour(stripe.withAlpha(0.35f));
+            for (int i = 0; i < 9; ++i) {
+                const float t0 = std::pow(i / 9.0f, 1.6f), t1 = std::pow((i + 0.45f) / 9.0f, 1.6f);
+                const float y0 = horizonY + (r.getBottom() - horizonY) * t0 * 0.72f, y1 = horizonY + (r.getBottom() - horizonY) * t1 * 0.72f;
+                const float x0 = vp.x + (r.getCentreX() - w * 0.06f - vp.x) * t0, x1 = vp.x + (r.getCentreX() - w * 0.06f - vp.x) * t1;
+                g.drawLine(x0, y0, x1, y1, 1.0f + t1 * 3.0f);
+            }
+            // TW244c: buildings behind the trees - a brick block of flats top right, paler ones further down the road
+            {
+                g.beginTransparencyLayer(0.62f);
+                const Colour brick(0xff7a4a36), pale(0xffb9ae98), win(0xffd8cfb8);
+                auto block = [&] (juce::Rectangle<float> b, Colour c, int rows, int cols) {
+                    g.setColour(c);
+                    g.fillRect(b);
+                    g.setColour(c.darker(0.35f));
+                    g.fillRect(b.withHeight(jmax(2.0f, b.getHeight() * 0.025f)));   // the roof line
+                    g.setColour(win.withAlpha(0.55f));
+                    const float cw = b.getWidth() / cols, rh = b.getHeight() / rows;
+                    for (int ro = 0; ro < rows; ++ro)
+                        for (int co = 0; co < cols; ++co)
+                            g.fillRect(b.getX() + cw * (co + 0.3f), b.getY() + rh * (ro + 0.28f), cw * 0.4f, rh * 0.42f);
+                };
+                block({ r.getRight() - w * 0.2f, r.getY() + h * 0.02f, w * 0.2f, horizonY - r.getY() - h * 0.02f }, brick, 7, 6);
+                {   // its rounded corner tower
+                    const juce::Rectangle<float> tw(r.getRight() - w * 0.245f, r.getY() + h * 0.06f, w * 0.06f, horizonY - r.getY() - h * 0.06f);
+                    g.setGradientFill(ColourGradient(brick.brighter(0.15f), tw.getX(), 0, brick.darker(0.3f), tw.getRight(), 0, false));
+                    g.fillRect(tw);
+                    g.setColour(win.withAlpha(0.5f));
+                    for (int ro = 0; ro < 6; ++ro)
+                        g.fillRect(tw.getX() + tw.getWidth() * 0.3f, tw.getY() + tw.getHeight() * (ro + 0.28f) / 6.0f, tw.getWidth() * 0.4f, tw.getHeight() * 0.07f);
+                }
+                block({ vp.x + w * 0.06f, horizonY - h * 0.13f, w * 0.09f, h * 0.13f }, pale, 4, 4);
+                block({ vp.x + w * 0.015f, horizonY - h * 0.06f, w * 0.04f, h * 0.06f }, pale.darker(0.1f), 3, 3);
+                block({ vp.x - w * 0.12f, horizonY - h * 0.07f, w * 0.08f, h * 0.07f }, pale.darker(0.05f), 3, 5);
+                g.endTransparencyLayer();
+            }
+            // trees: big soft masses on the left, smaller ones on the right getting smaller toward the horizon
+            Path trees;
+            for (int i = 0; i < 26; ++i) {
+                const float t = rnd.nextFloat();
+                const float x = r.getX() + t * (vp.x - r.getX()) * 0.92f, rr = (1.0f - t * 0.8f) * jmin(w, h) * (0.16f + rnd.nextFloat() * 0.1f);
+                trees.addEllipse(x - rr, horizonY - rr * (1.6f + rnd.nextFloat()) , rr * 2.0f, rr * 2.2f);
+            }
+            for (int i = 0; i < 20; ++i) {
+                const float t = rnd.nextFloat();
+                const float x = r.getRight() - t * (r.getRight() - vp.x) * 0.9f, rr = (1.0f - t * 0.85f) * jmin(w, h) * (0.11f + rnd.nextFloat() * 0.08f);
+                trees.addEllipse(x - rr, horizonY - rr * (1.5f + rnd.nextFloat()), rr * 2.0f, rr * 2.1f);
+            }
+            {   // TW244d: bushes along the bottoms of the paler buildings on both sides of the road
+                auto hedge = [&] (float x0, float x1, float topY) {
+                    const int n = jmax(2, roundToInt((x1 - x0) / (w * 0.014f)));
+                    for (int i = 0; i <= n; ++i) {
+                        const float x = x0 + (x1 - x0) * i / n, ry = (horizonY - topY) * (0.85f + 0.2f * ((i * 7) % 3) / 2.0f);
+                        trees.addEllipse(x - w * 0.016f, horizonY - ry, w * 0.032f, ry * 1.6f);
+                    }
+                };
+                hedge(vp.x - w * 0.13f, vp.x - w * 0.025f, horizonY - h * 0.045f);   // the left building
+                hedge(vp.x + w * 0.03f, vp.x + w * 0.16f, horizonY - h * 0.065f);    // the two on the right
+            }
+            {   // TW244c: the trees hide the buildings - under the tree shapes, paint the plain sky and pavement back first
+                Graphics::ScopedSaveState keep(g);
+                g.reduceClipRegion(trees);
+                g.setColour(tint(Colours::black));
+                g.fillRect(r);
+                g.setGradientFill(ColourGradient(sky.withAlpha(0.42f), 0, r.getY(), sky.withAlpha(0.22f), 0, horizonY, false));
+                g.fillRect(r.withBottom(horizonY));
+                g.setColour(Colour(0xff8a8676).withAlpha(0.22f));
+                g.fillRect(r.withTop(horizonY));
+                g.setColour(road.withAlpha(0.92f));
+                g.fillPath(rd);
+            }
+            g.setColour(tree.withAlpha(0.72f));
+            g.fillPath(trees);
+            // TW244c: parked cars down both sides, getting smaller toward the horizon; the first on the left is a white VW Beetle
+            {
+                const float gH = r.getBottom() - horizonY;
+                auto roadL = [&] (float t) { return (vp.x - w * 0.01f) + ((r.getX() - w * 0.1f) - (vp.x - w * 0.01f)) * t; };
+                auto roadR = [&] (float t) { return (vp.x + w * 0.01f) + ((r.getRight() + w * 0.05f) - (vp.x + w * 0.01f)) * t; };
+                const Colour glass(0xff2c3438), chrome(0xffb8b8bc);
+                auto car = [&] (float cx, float t, Colour c, bool tall) {          // a plain car seen from the front
+                    const float s = t * w * 0.15f, gy = horizonY + gH * t;
+                    g.setColour(Colour(0xff0c0c0c));
+                    g.fillRect(cx - s * 0.44f, gy - s * 0.1f, s * 0.14f, s * 0.1f);
+                    g.fillRect(cx + s * 0.3f, gy - s * 0.1f, s * 0.14f, s * 0.1f);
+                    const float bodyH = s * 0.3f, cabH = s * (tall ? 0.38f : 0.26f);
+                    g.setColour(c);
+                    g.fillRoundedRectangle(cx - s * 0.5f, gy - s * 0.08f - bodyH, s, bodyH, s * 0.05f);
+                    Path cab;
+                    const float cy0 = gy - s * 0.08f - bodyH;
+                    cab.startNewSubPath(cx - s * 0.42f, cy0);
+                    cab.lineTo(cx - s * (tall ? 0.38f : 0.32f), cy0 - cabH);
+                    cab.lineTo(cx + s * (tall ? 0.38f : 0.32f), cy0 - cabH);
+                    cab.lineTo(cx + s * 0.42f, cy0);
+                    cab.closeSubPath();
+                    g.fillPath(cab);
+                    g.setColour(glass);
+                    g.fillPath(cab, AffineTransform::scale(0.82f, 0.72f, cx, cy0 - cabH * 0.05f));
+                    g.setColour(chrome.withAlpha(0.8f));
+                    g.fillRect(cx - s * 0.48f, gy - s * 0.12f, s * 0.96f, jmax(1.0f, s * 0.035f));   // bumper
+                    g.setColour(Colour(0xffece6c8));
+                    g.fillEllipse(cx - s * 0.4f, cy0 + bodyH * 0.25f, s * 0.11f, s * 0.11f);         // headlights
+                    g.fillEllipse(cx + s * 0.29f, cy0 + bodyH * 0.25f, s * 0.11f, s * 0.11f);
+                };
+                g.beginTransparencyLayer(0.85f);
+                // far ones first, so the nearer ones sit in front
+                car(roadL(0.08f) + w * 0.012f, 0.08f, Colour(0xff8c8f93), false);
+                car(roadL(0.14f) + w * 0.016f, 0.14f, Colour(0xffd6d2c6), false);
+                car(roadL(0.22f) + w * 0.022f, 0.22f, Colour(0xffe4e0d6), false);
+                car(roadR(0.07f) - w * 0.011f, 0.07f, Colour(0xff6c5a4a), false);
+                car(roadR(0.11f) - w * 0.015f, 0.11f, Colour(0xffa9a59a), false);
+                car(roadR(0.16f) - w * 0.02f, 0.16f, Colour(0xff4d5a66), false);
+                car(roadR(0.22f) - w * 0.026f, 0.22f, Colour(0xffc9c3b2), false);
+                car(roadR(0.36f) - w * 0.04f, 0.36f, Colour(0xff151515), true);    // the black taxi
+                {   // the white VW Beetle, from the front: round fenders with the lamps on top, a curved bonnet, a domed roof
+                    const float t = 0.42f, s = t * w * 0.17f, gy = horizonY + gH * t;
+                    const float cx = roadL(t) + s * 0.62f;
+                    const Colour vw(0xffeae6dc), shade(0xffbdb8ab);
+                    g.setColour(Colour(0xff0c0c0c));                                  // tyres
+                    g.fillRoundedRectangle(cx - s * 0.46f, gy - s * 0.16f, s * 0.15f, s * 0.16f, s * 0.03f);
+                    g.fillRoundedRectangle(cx + s * 0.31f, gy - s * 0.16f, s * 0.15f, s * 0.16f, s * 0.03f);
+                    Path roof;                                                        // the domed cabin
+                    roof.addEllipse(cx - s * 0.36f, gy - s * 0.86f, s * 0.72f, s * 0.6f);
+                    g.setColour(vw);
+                    g.fillPath(roof);
+                    Path screen;                                                      // the windscreen
+                    screen.addRoundedRectangle(cx - s * 0.27f, gy - s * 0.76f, s * 0.54f, s * 0.24f, s * 0.08f);
+                    g.setColour(glass);
+                    g.fillPath(screen);
+                    g.setColour(vw);
+                    g.fillRoundedRectangle(cx - s * 0.4f, gy - s * 0.5f, s * 0.8f, s * 0.36f, s * 0.12f);   // the body
+                    g.setColour(shade);
+                    g.fillEllipse(cx - s * 0.18f, gy - s * 0.52f, s * 0.36f, s * 0.36f);   // the rounded bonnet
+                    g.setColour(vw);
+                    g.fillEllipse(cx - s * 0.16f, gy - s * 0.54f, s * 0.32f, s * 0.33f);
+                    for (int side = -1; side <= 1; side += 2) {                       // fenders with their headlamps
+                        const float fx = cx + side * s * 0.36f;
+                        g.setColour(shade);
+                        g.fillEllipse(fx - s * 0.15f, gy - s * 0.47f, s * 0.3f, s * 0.36f);
+                        g.setColour(vw);
+                        g.fillEllipse(fx - s * 0.135f, gy - s * 0.49f, s * 0.27f, s * 0.34f);
+                        g.setColour(chrome);
+                        g.fillEllipse(fx - s * 0.075f, gy - s * 0.46f, s * 0.15f, s * 0.15f);
+                        g.setColour(Colour(0xfff4f0dc));
+                        g.fillEllipse(fx - s * 0.055f, gy - s * 0.44f, s * 0.11f, s * 0.11f);
+                    }
+                    g.setColour(chrome);                                              // the bumper with its two overriders
+                    g.fillRoundedRectangle(cx - s * 0.5f, gy - s * 0.2f, s, s * 0.05f, s * 0.02f);
+                    g.fillRect(cx - s * 0.2f, gy - s * 0.25f, s * 0.03f, s * 0.1f);
+                    g.fillRect(cx + s * 0.17f, gy - s * 0.25f, s * 0.03f, s * 0.1f);
+                    g.setColour(Colour(0xffe8d070));                                  // a little number plate
+                    g.fillRect(cx - s * 0.1f, gy - s * 0.15f, s * 0.2f, s * 0.06f);
+                }
+                g.endTransparencyLayer();
+            }
+            // the zebra crossing: off-white bands running toward you, in perspective
+            const float cTop = r.getY() + h * 0.76f;
+            for (int i = -7; i <= 7; ++i) {
+                const float xb = r.getCentreX() + i * w * 0.115f, xt = r.getCentreX() + i * w * 0.085f;
+                const float bwB = w * 0.06f, bwT = w * 0.045f;
+                Path sp;
+                sp.startNewSubPath(xt - bwT * 0.5f, cTop);
+                sp.lineTo(xt + bwT * 0.5f, cTop);
+                sp.lineTo(xb + bwB * 0.5f, r.getBottom());
+                sp.lineTo(xb - bwB * 0.5f, r.getBottom());
+                sp.closeSubPath();
+                g.setColour(stripe.withAlpha(0.42f));
+                g.fillPath(sp);
+            }
+            // TW244b: across the crossing, left to right: a black drum, a guitar, a left-handed bass, another guitar
+            const float fh = jlimit(50.0f, 170.0f, h * 0.3f);
+            const float baseY = r.getY() + h * 0.92f;
+            auto guitar = [&] (float fx, Colour body, bool lefty, bool bass) {
+                // drawn upright around the bottom of its body, then tilted (a left-handed one leans the other way)
+                const float u = fh * (bass ? 1.1f : 1.0f);
+                const AffineTransform tr = AffineTransform::rotation(lefty ? -0.28f : 0.28f).translated(fx, baseY - u * 0.26f);
+                Path bodyP;
+                const float lowR = bass ? 0.2f : 0.25f, upR = bass ? 0.15f : 0.19f, upY = bass ? -0.27f : -0.29f;
+                bodyP.addEllipse(-lowR * u, -lowR * u, lowR * 2.0f * u, lowR * 2.0f * u);
+                bodyP.addEllipse(-upR * u, (upY - upR) * u, upR * 2.0f * u, upR * 2.0f * u);
+                bodyP.addRectangle(-upR * 0.75f * u, upY * u, upR * 1.5f * u, -upY * u);   // fills the waist out a little
+                Path neck;
+                const float neckTop = bass ? -1.05f : -0.9f;
+                neck.addRectangle(-0.026f * u, neckTop * u, 0.052f * u, (upY - neckTop) * u);
+                neck.addRoundedRectangle(-0.048f * u, (neckTop - 0.13f) * u, 0.096f * u, 0.15f * u, 0.02f * u);   // the headstock
+                g.beginTransparencyLayer(0.85f);
+                g.setColour(Colour(0xff3a2a1e));
+                g.fillPath(neck, tr);
+                const bool darkBody = body.getPerceivedBrightness() < 0.2f;   // a black guitar gets a cream edge and pickguard
+                g.setColour(darkBody ? Colour(0xffd9d0bb) : Colour(0xff141210));
+                g.strokePath(bodyP, PathStrokeType(2.4f), tr);   // the edge (the body's fill covers the inner lines)
+                g.setColour(body);
+                g.fillPath(bodyP, tr);
+                if (bass) {   // a violin bass: a darker sunburst edge
+                    g.setColour(Colour(0xff2a160c).withAlpha(0.45f));
+                    g.strokePath(bodyP, PathStrokeType(u * 0.03f), tr);
+                }
+                else {        // a pickguard
+                    Path pg;
+                    pg.addEllipse(0.02f * u, -0.24f * u, 0.17f * u, 0.26f * u);
+                    g.setColour(darkBody ? Colour(0xffd9d0bb).withAlpha(0.6f) : Colour(0xff1a1714).withAlpha(0.55f));
+                    g.fillPath(pg, tr);
+                }
+                Path parts;   // pickups and the bridge
+                if (bass) { parts.addRectangle(-0.06f * u, -0.3f * u, 0.12f * u, 0.035f * u); parts.addRectangle(-0.06f * u, -0.13f * u, 0.12f * u, 0.035f * u); }
+                else      { parts.addRectangle(-0.075f * u, -0.2f * u, 0.15f * u, 0.04f * u); parts.addRectangle(-0.075f * u, -0.08f * u, 0.15f * u, 0.04f * u); }
+                parts.addRectangle(-0.075f * u, 0.06f * u, 0.15f * u, 0.03f * u);
+                g.setColour(darkBody ? Colour(0xff9a9a9a).withAlpha(0.8f) : Colour(0xff151515).withAlpha(0.75f));
+                g.fillPath(parts, tr);
+                Path strings;
+                const int n = bass ? 4 : 6;
+                for (int k = 0; k < n; ++k) {
+                    const float sx = (-0.019f + 0.038f * k / (n - 1)) * u;
+                    strings.startNewSubPath(sx, 0.07f * u); strings.lineTo(sx, neckTop * u);
+                }
+                g.setColour(Colour(0xffe8e2d4).withAlpha(0.45f));
+                g.strokePath(strings, PathStrokeType(0.6f), tr);
+                g.endTransparencyLayer();
+            };
+            {   // TW244c: the drum: a bass drum seen three-quarters from the side, its shell in oyster black pearl
+                const float D = fh * 0.7f, ew = D * 0.55f, L = D * 0.68f;       // height, the heads' width as seen, shell length
+                const float dx = r.getX() + w * 0.19f, cy = baseY - D * 0.5f - D * 0.06f;
+                const float xb = dx - L * 0.5f, xf = dx + L * 0.5f;            // centres of the back and front heads
+                const juce::Rectangle<float> backE(xb - ew * 0.5f, cy - D * 0.5f, ew, D), frontE(xf - ew * 0.5f, cy - D * 0.5f, ew, D);
+                const Colour silver(0xffb4b4b8), silverDim(0xff7c7c82);
+                g.beginTransparencyLayer(0.9f);
+                g.setColour(silverDim);                                           // the spurs (legs) behind the shell
+                g.drawLine(xf - L * 0.05f, cy + D * 0.15f, xf + ew * 0.1f, baseY + D * 0.02f, 2.2f);
+                g.drawLine(xb + L * 0.15f, cy + D * 0.15f, xb - ew * 0.2f, baseY + D * 0.02f, 2.2f);
+                Path shell;                                                       // the side of the drum, up to the front head
+                shell.addEllipse(backE);
+                shell.addRectangle(xb, cy - D * 0.5f, L, D);
+                g.setColour(Colour(0xff4a4a4f));
+                g.fillPath(shell);
+                {
+                    Graphics::ScopedSaveState keep(g);
+                    g.reduceClipRegion(shell);
+                    Random pearl(1964);                                           // like Ringo's Ludwig: wavy grey and black bands round the shell
+                    const auto sb = shell.getBounds();
+                    for (int k = 0; k < 26; ++k) {
+                        Path band;
+                        const float y0 = sb.getY() + (k + pearl.nextFloat() * 0.6f) / 26.0f * sb.getHeight();
+                        const float amp = D * (0.015f + pearl.nextFloat() * 0.03f), ph = pearl.nextFloat() * 6.0f;
+                        for (int st = 0; st <= 48; ++st) {
+                            const float x = sb.getX() + sb.getWidth() * st / 48.0f;
+                            const float y = y0 + amp * std::sin(ph + st * 0.3f) + amp * 0.5f * std::sin(ph * 1.7f + st * 0.75f);
+                            if (st == 0) band.startNewSubPath(x, y); else band.lineTo(x, y);
+                        }
+                        const bool light = pearl.nextFloat() < 0.55f;
+                        g.setColour((light ? Colour(0xffc4c4ca) : Colour(0xff0e0e10)).withAlpha(light ? 0.35f + pearl.nextFloat() * 0.3f : 0.6f));
+                        g.strokePath(band, PathStrokeType(D * (0.012f + pearl.nextFloat() * 0.03f), PathStrokeType::curved, PathStrokeType::rounded));
+                    }
+                    ColourGradient round(Colours::black.withAlpha(0.55f), 0.0f, cy - D * 0.5f,   // makes the shell look round
+                                         Colours::black.withAlpha(0.6f), 0.0f, cy + D * 0.5f, false);
+                    round.addColour(0.28, Colours::white.withAlpha(0.13f));
+                    round.addColour(0.5, Colours::transparentBlack);
+                    g.setGradientFill(round);
+                    g.fillRect(sb);
+                }
+                auto hoop = [&] (const juce::Rectangle<float> & e, bool wholeRing) {   // a black wooden hoop with silver edges
+                    Path ring;
+                    if (wholeRing) ring.addEllipse(e);
+                    else ring.addCentredArc(e.getCentreX(), e.getCentreY(), e.getWidth() * 0.5f, e.getHeight() * 0.5f, 0.0f,
+                                            MathConstants<float>::pi, MathConstants<float>::twoPi, true);
+                    g.setColour(silver);
+                    g.strokePath(ring, PathStrokeType(D * 0.085f));
+                    g.setColour(Colour(0xff121214));
+                    g.strokePath(ring, PathStrokeType(D * 0.05f));
+                };
+                hoop(backE, false);
+                {                                                                 // the front head: white, a little shaded
+                    ColourGradient head(Colour(0xfff2efe6), frontE.getX() + ew * 0.3f, frontE.getY() + D * 0.25f,
+                                        Colour(0xffbdb8ac), frontE.getRight(), frontE.getBottom(), true);
+                    g.setGradientFill(head);
+                    g.fillEllipse(frontE);
+                }
+                hoop(frontE, true);
+                for (int k = 1; k < 6; ++k) {                                     // tension rods and lugs along the near side
+                    const float th = MathConstants<float>::pi * k / 6.0f;          // round the visible side, top to bottom
+                    const float yy = cy - std::cos(th) * D * 0.5f * 0.92f;
+                    const float off = std::sin(th) * ew * 0.5f;
+                    g.setColour(silver);
+                    g.drawLine(xf - off - D * 0.02f, yy, xf - off - D * 0.12f, yy, 1.6f);   // front rods
+                    g.drawLine(xb - off + D * 0.04f, yy, xb - off + D * 0.14f, yy, 1.6f);   // back rods
+                    g.setColour(silverDim);
+                    g.fillRoundedRectangle(dx - off - D * 0.04f, yy - D * 0.018f, D * 0.08f, D * 0.036f, D * 0.01f);   // the lug in the middle
+                }
+                g.endTransparencyLayer();
+            }
+            guitar(r.getX() + w * 0.4f, Colour(0xff161616), false, false);   // black
+            guitar(r.getX() + w * 0.6f, Colour(0xff6b3f22), true, true);     // a violin-shaped sunburst bass, left-handed
+            guitar(r.getX() + w * 0.8f, Colour(0xff8e2f2f), false, false);   // cherry red
         }
         else if (id == "stevie") {
             // TW243: like Songs in the Key of Life - wavy, uneven rings rippling out from a glowing centre (right of
@@ -687,6 +980,7 @@ namespace TwTheme
     inline bool milesTitle() { return String(current().id) == "milesdavis"; }
     inline bool u2Title() { return String(current().id) == "u2"; }
     inline bool stevieTitle() { return String(current().id) == "stevie"; }   // TW243
+    inline bool beatlesTitle() { return String(current().id) == "beatles"; }   // TW244
     inline bool metallicaTitle() { return String(current().id) == "metallica"; }   // TW241: grey metal letters, tilted up
     // TW241: the letters filled with brushed grey metal (light at the top and bottom, darker in the middle), with a
     // dark shadow below and a faint light edge above, like the "Black Album" cover's logo
