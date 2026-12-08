@@ -232,7 +232,8 @@ namespace TwTheme
     {
         if (hasUserPicture()) return true;
         const String id = current().id;
-        return id == "rush" || id == "beatles" || id == "milesdavis" || id == "metallica" || id == "u2" || id == "stevie";
+        return id == "rush" || id == "beatles" || id == "milesdavis" || id == "metallica" || id == "u2" || id == "stevie"
+            || id == "christmas";   // TW246
     }
 
     // how strong the Miles Davis photo shadow is (1 = normal)
@@ -803,6 +804,158 @@ namespace TwTheme
             guitar(r.getX() + w * 0.4f, Colour(0xff161616), false, false);   // black
             guitar(r.getX() + w * 0.6f, Colour(0xff6b3f22), true, true);     // a violin-shaped sunburst bass, left-handed
             guitar(r.getX() + w * 0.8f, Colour(0xff8e2f2f), false, false);   // cherry red
+        }
+        else if (id == "christmas") {
+            // TW246: mistletoe hanging from the top, and a snowy hill with a decorated Christmas tree in the bottom-right corner
+            g.beginTransparencyLayer(0.9f);
+            const Colour red(0xffc8102e), gold(0xffe0b040), blue(0xff3b6fb6);
+            Path hill;
+            auto groundAt = [&] (float x) {                                            // where the hill's snow is at this x
+                for (float y = r.getBottom() - h * 0.5f; y < r.getBottom(); y += 1.0f)
+                    if (hill.contains(x, y)) return y;
+                return r.getBottom();
+            };
+            {   // a faint far hill, then the snowy hill rising to the right
+                Path far;
+                far.startNewSubPath(r.getX() + w * 0.35f, r.getBottom() + 2.0f);
+                far.cubicTo(r.getX() + w * 0.5f, r.getBottom() - h * 0.1f, r.getX() + w * 0.62f, r.getBottom() - h * 0.16f, r.getX() + w * 0.75f, r.getBottom() - h * 0.13f);
+                far.lineTo(r.getX() + w * 0.75f, r.getBottom() + 2.0f);
+                far.closeSubPath();
+                g.setColour(Colour(0xffdfe8f1));
+                g.fillPath(far);
+                hill.startNewSubPath(r.getX() + w * 0.48f, r.getBottom() + 2.0f);
+                hill.cubicTo(r.getX() + w * 0.7f, r.getBottom() - h * 0.06f, r.getX() + w * 0.8f, r.getBottom() - h * 0.27f, r.getRight() + 2.0f, r.getBottom() - h * 0.28f);
+                hill.lineTo(r.getRight() + 2.0f, r.getBottom() + 2.0f);
+                hill.closeSubPath();
+                g.setGradientFill(ColourGradient(Colour(0xffe8eff6), r.getRight() - w * 0.1f, r.getBottom() - h * 0.28f,
+                                                 Colour(0xffc6d6e5), r.getX() + w * 0.62f, r.getBottom(), false));
+                g.fillPath(hill);
+                g.setColour(Colour(0xffa9bfd2));
+                g.strokePath(hill, PathStrokeType(2.0f));
+            }
+            {   // the Christmas tree on the hill
+                const float th = jlimit(90.0f, 320.0f, h * 0.52f), tx = r.getRight() - w * 0.11f;
+                const float groundY = groundAt(tx) + th * 0.02f, topY = groundY - th;
+                g.setColour(Colour(0xff6b4428));                                       // the trunk, into the snow
+                g.fillRect(tx - th * 0.045f, groundY - th * 0.12f, th * 0.09f, th * 0.14f);
+                const int tiers = 4;
+                Random orn(2512);
+                for (int i = 0; i < tiers; ++i) {                                      // the branches, top tier last so it sits in front
+                    const int k = tiers - 1 - i;
+                    const float t0 = 0.12f + k * 0.2f, t1 = t0 + 0.34f;                // how far down the tier starts and ends
+                    const float yTop = topY + th * t0, yBot = jmin(groundY - th * 0.08f, topY + th * t1);
+                    const float half = th * (0.12f + k * 0.075f);
+                    Path tier;
+                    tier.startNewSubPath(tx, yTop);
+                    tier.lineTo(tx + half, yBot);
+                    const int sc = 4 + k;                                              // a scalloped bottom edge
+                    for (int j = 1; j <= sc; ++j) {
+                        const float x0 = tx + half - 2.0f * half * (j - 0.5f) / sc, x1 = tx + half - 2.0f * half * j / sc;
+                        tier.quadraticTo(x0, yBot + th * 0.035f, x1, yBot);
+                    }
+                    tier.closeSubPath();
+                    g.setGradientFill(ColourGradient(Colour(0xff3a9152), tx - half, yTop, Colour(0xff1f6534), tx + half, yBot, false));
+                    g.fillPath(tier);
+                    g.setColour(Colours::white.withAlpha(0.9f));                       // snow along the scalloped edge
+                    for (int j = 0; j < sc; ++j) {
+                        const float xc = tx + half - 2.0f * half * (j + 0.5f) / sc;
+                        g.fillEllipse(xc - half / sc * 0.7f, yBot - th * 0.005f, half / sc * 1.4f, th * 0.03f);
+                    }
+                    Path garland;                                                      // a gold garland swooping across
+                    const float gy = yTop + (yBot - yTop) * 0.55f, gHalf = half * 0.55f;
+                    garland.startNewSubPath(tx - gHalf, gy - th * 0.03f);
+                    garland.quadraticTo(tx, gy + th * 0.06f, tx + gHalf, gy - th * 0.01f);
+                    g.setColour(gold.withAlpha(0.85f));
+                    g.strokePath(garland, PathStrokeType(jmax(1.5f, th * 0.012f), PathStrokeType::curved, PathStrokeType::rounded));
+                    const int nb = 2 + k;                                              // ornaments
+                    for (int j = 0; j < nb; ++j) {
+                        const float fx = (j + 0.5f) / nb * 2.0f - 1.0f;
+                        const float oy = yTop + (yBot - yTop) * (0.6f + orn.nextFloat() * 0.14f);
+                        const float ox = tx + fx * half * (oy - yTop) / (yBot - yTop) * 0.8f, orad = th * 0.028f;
+                        const Colour oc = (j + k) % 3 == 0 ? red : ((j + k) % 3 == 1 ? gold : blue);
+                        g.setColour(oc);
+                        g.fillEllipse(ox - orad, oy - orad, orad * 2.0f, orad * 2.0f);
+                        g.setColour(Colours::white.withAlpha(0.6f));
+                        g.fillEllipse(ox - orad * 0.55f, oy - orad * 0.6f, orad * 0.6f, orad * 0.6f);
+                    }
+                }
+                Path star;                                                             // the gold star on top
+                star.addStar({ tx, topY + th * 0.1f }, 5, th * 0.035f, th * 0.085f, 0.0f);
+                g.setColour(gold);
+                g.fillPath(star);
+                g.setColour(Colour(0xffb08020));
+                g.strokePath(star, PathStrokeType(1.0f));
+                // TW246: presents under the tree, sitting on the snow
+                auto present = [&] (float px, float pw, float ph, Colour box, Colour ribbon) {
+                    const float by = groundAt(px) + th * 0.015f;
+                    const juce::Rectangle<float> b(px - pw * 0.5f, by - ph, pw, ph);
+                    g.setColour(box);
+                    g.fillRect(b);
+                    g.setColour(box.darker(0.25f));
+                    g.fillRect(b.withTrimmedLeft(pw * 0.72f));                         // its shaded side
+                    g.fillRect(b.withHeight(ph * 0.16f).expanded(pw * 0.04f, 0.0f));  // the lid
+                    g.setColour(ribbon);
+                    g.fillRect(px - pw * 0.07f, b.getY(), pw * 0.14f, ph);             // ribbon down and across
+                    g.fillRect(b.getX() - pw * 0.04f, b.getY() + ph * 0.04f, pw * 1.08f, ph * 0.09f);
+                    for (int side = -1; side <= 1; side += 2) {                        // the bow on top
+                        Path loop;
+                        loop.addEllipse(side < 0 ? -pw * 0.26f : 0.0f, -ph * 0.11f, pw * 0.26f, ph * 0.22f);
+                        g.fillPath(loop, AffineTransform::rotation(side * -0.35f).translated(px, b.getY() - ph * 0.04f));
+                    }
+                };
+                const float u = th * 0.15f;
+                present(tx - th * 0.25f, u * 1.15f, u * 0.85f, red, gold);
+                present(tx + th * 0.17f, u * 0.95f, u * 1.0f, blue, Colours::white);
+                present(tx - th * 0.08f, u * 0.75f, u * 0.6f, gold, red);
+                present(tx + th * 0.31f, u * 0.7f, u * 0.55f, Colour(0xff2f8a4a), red);
+            }
+            {   // mistletoe hanging from the top on a red ribbon, with a bow
+                const float s = jlimit(60.0f, 150.0f, h * 0.24f), mx = r.getX() + w * 0.13f;
+                const float bowY = r.getY() + s * 0.32f, cy = bowY + s * 0.22f;
+                g.setColour(red);
+                g.drawLine(mx, r.getY(), mx, bowY, jmax(2.0f, s * 0.025f));           // the ribbon
+                const Colour leaf(0xff5b9442), leafDark(0xff3f7330);
+                for (int k = 0; k < 9; ++k) {                                          // leaves fanning out downward, in pairs
+                    const float a = -1.25f + k * (2.5f / 8.0f);                          // angle away from straight down
+                    const float len = s * (0.36f + 0.06f * ((k * 5) % 3));
+                    const Point<float> dir(std::sin(a), std::cos(a));
+                    const Point<float> mid = Point<float>(mx, cy) + dir * (len * 0.55f);
+                    Path lf;
+                    lf.addEllipse(-len * 0.5f, -s * 0.07f, len, s * 0.14f);
+                    const AffineTransform tr = AffineTransform::rotation(std::atan2(dir.y, dir.x)).translated(mid.x, mid.y);
+                    g.setColour(k % 2 == 0 ? leaf : leafDark);
+                    g.fillPath(lf, tr);
+                    g.setColour(Colour(0xff2f5a24).withAlpha(0.7f));                   // its vein
+                    Path vein; vein.startNewSubPath(-len * 0.45f, 0); vein.lineTo(len * 0.4f, 0);
+                    g.strokePath(vein, PathStrokeType(1.0f), tr);
+                }
+                Random b(25);                                                          // the white berries in the middle
+                for (int k = 0; k < 7; ++k) {
+                    const float bx = mx + (b.nextFloat() - 0.5f) * s * 0.22f, by = cy + s * 0.04f + (b.nextFloat() - 0.3f) * s * 0.16f, br = s * 0.045f;
+                    g.setColour(Colour(0xfff7f5ec));
+                    g.fillEllipse(bx - br, by - br, br * 2.0f, br * 2.0f);
+                    g.setColour(Colour(0xffb8b4a6));
+                    g.drawEllipse(bx - br, by - br, br * 2.0f, br * 2.0f, 0.8f);
+                }
+                for (int side = -1; side <= 1; side += 2) {                            // the bow: two loops and two tails
+                    Path loop;
+                    loop.addEllipse(side < 0 ? -s * 0.2f : 0.0f, -s * 0.06f, s * 0.2f, s * 0.12f);
+                    g.setColour(red);
+                    g.fillPath(loop, AffineTransform::rotation(side * -0.25f).translated(mx, bowY));
+                    g.setColour(red.darker(0.3f));
+                    g.strokePath(loop, PathStrokeType(1.0f), AffineTransform::rotation(side * -0.25f).translated(mx, bowY));
+                    Path tail;
+                    tail.startNewSubPath(mx, bowY);
+                    tail.lineTo(mx + side * s * 0.1f, bowY + s * 0.2f);
+                    tail.lineTo(mx + side * s * 0.05f, bowY + s * 0.19f);
+                    tail.closeSubPath();
+                    g.setColour(red);
+                    g.fillPath(tail);
+                }
+                g.setColour(red.darker(0.2f));
+                g.fillEllipse(mx - s * 0.035f, bowY - s * 0.035f, s * 0.07f, s * 0.07f);   // the knot
+            }
+            g.endTransparencyLayer();
         }
         else if (id == "stevie") {
             // TW243: like Songs in the Key of Life - wavy, uneven rings rippling out from a glowing centre (right of
