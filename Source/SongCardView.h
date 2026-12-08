@@ -861,7 +861,7 @@ public:
             const auto l = SongSearch::pageListing(url);
             MessageManager::callAsync([safeThis, pp, url, ask, l] {
                 if (safeThis) safeThis->pageRead(url, ask, l);
-                else if (ask && l.ok && l.files.size() >= 2) askSavePage(*pp, nullptr, url, l);   // TW220: the song was called meanwhile (this window closed): ask anyway
+                else if (ask && l.ok && (l.files.size() >= 2 || l.searchSite)) askSavePage(*pp, nullptr, url, l);   // TW220: the song was called meanwhile (this window closed): ask anyway
             });
         });
     }
@@ -869,11 +869,12 @@ public:
     {
         std::cout << "SONGLIST web page \"" << l.name << "\": " << (l.ok ? String(l.files.size()) + (l.songPages ? " song pages" : " charts") : String("couldn't read it")) << std::endl;
         if (!ask) {
+            if (l.searchSite) { LoungeSongs::openInBrowser(url); return; }   // TW236: too big to list here: open the site
             if (!l.ok || l.files.isEmpty()) { setStatus(TRANS("Couldn't read the charts on that songlist page.")); return; }
             showPageSongs(l);
             return;
         }
-        if (!l.ok || l.files.size() < 2) return;   // not a page of charts: nothing to ask
+        if (!l.ok || (l.files.size() < 2 && !l.searchSite)) return;   // not a page of charts: nothing to ask
         askSavePage(proc, this, url, l);
     }
     // TW219: a page link was called (maybe before the question came up): ask now - this window
@@ -893,7 +894,7 @@ public:
             const auto l = SongSearch::pageListing(link);
             MessageManager::callAsync([pp, panel, link, l] {
                 std::cout << "SONGLIST web page \"" << l.name << "\": " << (l.ok ? String(l.files.size()) + (l.songPages ? " song pages" : " charts") : String("couldn't read it")) << std::endl;
-                if (l.ok && l.files.size() >= 2) askSavePage(*pp, panel, link, l);
+                if (l.ok && (l.files.size() >= 2 || l.searchSite)) askSavePage(*pp, panel, link, l);
             });
         });
     }
@@ -918,7 +919,10 @@ public:
     {
         // TW220: "Name this songlist" - always in front (the Chart window opening at the same moment used to cover it)
         auto * aw = new AlertWindow(TRANS("Name this songlist"),
-                                    (SongSearch::driveFolderId(url).isNotEmpty()   // TW231: a Google Drive folder
+                                    (l.searchSite   // TW236: Chordie
+                                         ? TRANS("Chordie has far too many songs to list here (over 100,000), so each song title you type is looked up with Chordie's own search.") + "\n\n"
+                                           + TRANS("Give it a name for the \"Get Charts From\" menu.")
+                                         : SongSearch::driveFolderId(url).isNotEmpty()   // TW231: a Google Drive folder
                                          ? TRANS("This Google Drive folder has ") + String(l.files.size()) + (l.insideFolders ? TRANS(" charts in it (including the folders inside it).") : TRANS(" charts in it.")) + "\n\n"
                                            + TRANS("Give this folder a name for the \"Get Charts From\" menu. Then type a song title and its chart is found in this folder.")
                                          : TRANS("This page has ") + String(l.files.size()) + (l.songPages ? TRANS(" songs on it (each song's chart is on its own page).") : TRANS(" charts (PDFs or pictures) on it.")) + "\n\n"
@@ -1007,6 +1011,7 @@ public:
         listChoice.setSelectedId(idForList(SongSearch::webPage), dontSendNotification);
         updateJazzControls();
         linkEdit.clear();
+        if (l.searchSite) { setStatus(name + TRANS(" saved. Type a song title and it's looked up on ") + l.name + "."); return; }   // TW236
         showPageSongs(l);
     }
     void showPageSongs (const SongSearch::PageListing & l)

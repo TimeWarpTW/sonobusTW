@@ -252,7 +252,7 @@ namespace SongSearch
     }
 
     // TW217: the chart PDFs a web page links to (each once, named by its link text, else its file name)
-    struct PageListing { String name; Array<Match> files; bool ok = false; bool songPages = false; bool insideFolders = false; };   // songPages: each song is a web page, not a file (TW225)
+    struct PageListing { String name; Array<Match> files; bool ok = false; bool songPages = false; bool insideFolders = false; bool searchSite = false; };   // searchSite (TW236): too big to list - titles are looked up with the site's own search   // songPages: each song is a web page, not a file (TW225)
     inline String plainText (String html)
     {
         String out; bool tag = false;
@@ -287,11 +287,14 @@ namespace SongSearch
     inline String driveResourceKey (const String & link);
 
     inline String sheetId (const String & link);
+    inline bool isChordie (const String & link) { return link.trim().containsIgnoreCase("chordie.com"); }   // TW236
     inline PageListing sheetListing (const String & id);
 
     inline PageListing pageListing (const String & pageUrl)
     {
         PageListing l;
+        // TW236: chordie.com: far too many songs to read - titles are looked up with its search
+        if (isChordie(pageUrl)) { l.ok = true; l.name = "Chordie"; l.searchSite = true; return l; }
         // TW235: a shared Google Sheet: the charts linked in its cells
         if (const String sid = sheetId(pageUrl); sid.isNotEmpty()) return sheetListing(sid);
         // TW231: a saved songlist can be a Google Drive folder: its charts
@@ -432,6 +435,35 @@ namespace SongSearch
         const Array<Match> all = wholeList(list);
         Result r = matchNames(all, title);
         r.failed = all.isEmpty();
+        return r;
+    }
+
+    // ---- TW236: Chordie: its own song search (20 at a time): "Autumn Leaves - Frank Sinatra" ----
+    inline String withoutThe (const String & title);
+    inline Result searchChordie (const String & title)
+    {
+        Result r;
+        auto get = [] (const String & q) {
+            Array<Match> all;
+            const String page = fetchText("https://www.chordie.com/search/?query=" + URL::addEscapeChars(q.trim(), true) + "&mode=song&size=20&offset=0");
+            const String marker = "search-result-song-link\" href=\"";
+            for (int at = 0; (at = page.indexOf(at, marker)) >= 0;) {
+                at += marker.length();
+                const String href = page.substring(at).upToFirstOccurrenceOf("\"", false, false);
+                const String rest = page.substring(at, at + 1500);
+                const String song = plainText(rest.fromFirstOccurrenceOf("><span", false, false).fromFirstOccurrenceOf(">", false, false).upToFirstOccurrenceOf("</span>", false, false));
+                const String artist = plainText(rest.fromFirstOccurrenceOf("search-result-artist\">", false, false).upToFirstOccurrenceOf("</span>", false, false));
+                if (song.isEmpty() || !href.startsWith("/")) continue;
+                all.add({ artist.isNotEmpty() ? song + " - " + artist : song, "https://www.chordie.com" + href });
+            }
+            return all;
+        };
+        Array<Match> all = get(title);
+        if (all.isEmpty() && withoutThe(title) != title.trim()) all = get(withoutThe(title));
+        r = matchNames(all, title);
+        // its search may find it by another spelling: still offer what it found
+        if (r.matches.isEmpty()) { r.matches = all; r.matches.removeRange(12, jmax(0, all.size() - 12)); }
+        r.failed = all.isEmpty() && r.matches.isEmpty();
         return r;
     }
 
@@ -805,6 +837,7 @@ namespace SongSearch
         Thread::launch([list, title, done, history] {
             Result r = list == ultimateGuitar ? searchUltimateGuitar(title)
                      : list == njamp ? searchNjamp(title)
+                     : list == webPage && isChordie(chosenPageUrl()) ? searchChordie(title)   // TW236
                      : searchWholeList(list, title);
             if ((list == ultimateGuitar || list == njamp) && r.matches.isEmpty() && !r.failed)
                 r = retrySearch(title, history, [list] (const String & t) { return list == ultimateGuitar ? searchUltimateGuitar(t) : searchNjamp(t); });
