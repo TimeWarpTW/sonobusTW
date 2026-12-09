@@ -358,7 +358,7 @@ private:
 
 inline std::function<void()> & songWindowCloser() { static std::function<void()> f; return f; }
 
-class SongPanel : public Component, private TextEditor::Listener
+class SongPanel : public Component, private TextEditor::Listener, private Timer
 {
 public:
     SongPanel (SonobusAudioProcessor & p, std::function<void()> called) : proc(p), onCalled(std::move(called))
@@ -423,7 +423,12 @@ public:
             setStatus(takeRequestsToggle.getToggleState() ? TRANS("You're taking requests: everyone's requests come to you.")
                                                           : TRANS("You're not taking requests any more."));
         };
-        addAndMakeVisible(takeRequestsToggle);
+        // TW252: the chart leader replaces Take requests (the toggle stays hidden)
+        takeRequestsToggle.setVisible(false);
+        leaderButton.setButtonText(TRANS("Chart leader") + String(CharPointer_UTF8(" \xe2\x96\xbe")));
+        leaderButton.setTooltip(TRANS("Vote for who the chart leader is: the one whose songs everyone sees (chat, the top of the window, charts opening for everyone, requests). Someone else becomes leader once at least 2 people pick them; otherwise it's whoever started the room."));
+        leaderButton.onClick = [this] { showLeaderMenu(); };
+        addAndMakeVisible(leaderButton);
         browseButton.setButtonText(TRANS("Browse this Songlist"));
         browseButton.onClick = [this] { browseList(); };
         addAndMakeVisible(browseButton);
@@ -606,6 +611,8 @@ public:
         requestsView.onPick = [this] (const SonobusAudioProcessor::SongRequest & r) { fillFromRequest(r); };
         addAndMakeVisible(requestsView);
         updateRequestsLabel();
+        updateLeaderLine();
+        startTimer(1000);   // TW252: keep the chart leader line current
 
         setSize(480, 724);   // TW200: + Chart pages, TW216: + Not-secure sites
     }
@@ -615,7 +622,11 @@ public:
         // TW165, top to bottom in the order you use it: the song (title or a link), its details,
         // where its chords come from, then Play for everyone / Just show me
         auto r = getLocalBounds().reduced(10);
-        title.setBounds(r.removeFromTop(22));
+        {
+            auto trow = r.removeFromTop(22);
+            leaderButton.setBounds(trow.removeFromRight(130));   // TW252
+            title.setBounds(trow);
+        }
         help.setBounds(r.removeFromTop(20));
         r.removeFromTop(4);
         titleEdit.setBounds(r.removeFromTop(40));
@@ -1309,6 +1320,51 @@ private:
         if (list == SongSearch::webPage) return SongSearch::hasChosenPage();   // TW217
         return true;
     }
+    // TW252: the chart leader line (under "Call a song") and the Play button's words
+    void updateLeaderLine()
+    {
+        String why;
+        const String leader = proc.getChartLeader(&why);
+        const bool lead = proc.amChartLeader();
+        const String text = lead ? TRANS("You're the chart leader: everyone sees the song you call.")
+                                 : leader + TRANS(" is the chart leader (") + why + TRANS("). Songs you pick show only for you.");
+        if (help.getText() != text) {
+            help.setText(text, dontSendNotification);
+            if (lead) help.removeColour(Label::textColourId);
+            else help.setColour(Label::textColourId, Colour(0xffe8a33d));
+        }
+        if (lead != lastLead) { lastLead = lead; updateJazzControls(); }
+    }
+    void timerCallback() override { updateLeaderLine(); updateRequestsLabel(); }
+    void showLeaderMenu()
+    {
+        const auto names = proc.getChartLeaderCandidates();
+        const auto votes = proc.getChartLeaderVotes();
+        const String mine = proc.getChartLeaderVote();
+        const String me = proc.getCurrentUsername();
+        PopupMenu m;
+        m.addSectionHeader(TRANS("Vote for chart leader (2 votes needed)"));
+        for (int i = 0; i < names.size(); ++i) {
+            int n = 0;
+            for (auto & v : votes) if (v.who == names[i]) n = v.voters.size();
+            String label = names[i] + (names[i] == me ? TRANS(" (you)") : String());
+            if (n > 0) label += "  -  " + String(n) + (n == 1 ? TRANS(" vote") : TRANS(" votes"));
+            m.addItem(i + 1, label, true, mine == names[i]);
+        }
+        m.addSeparator();
+        m.addItem(1000, TRANS("No vote (whoever started the room leads)"), true, mine.isEmpty());
+        Component::SafePointer<SongPanel> safeThis(this);
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&leaderButton), [safeThis, names] (int result) {
+            if (!safeThis || result == 0) return;
+            safeThis->proc.setChartLeaderVote(result == 1000 ? String() : names[result - 1]);
+            Timer::callAfterDelay(600, [safeThis] { if (safeThis) safeThis->updateLeaderLine(); });
+        });
+    }
+public:
+    void twTestVote (const String & who) { proc.setChartLeaderVote(who); updateLeaderLine(); }
+    String twTestLeaderLine() const { return help.getText(); }
+private:
+
     void setStatus (const String & text)
     {
         if (text.isEmpty()) { showRecentLabel(); return; }
@@ -1334,7 +1390,10 @@ private:
         const int list = selectedList();
         // TW170: Random pick (only with a list that can be downloaded whole)
         const bool random = randomPick() && SongSearch::canPickRandom(list);
-        findButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + (random ? TRANS("Random song for everyone") : TRANS("Play for everyone")));
+        // TW252: not the chart leader: the song is only for you
+        const bool lead = proc.amChartLeader();
+        findButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + (random ? (lead ? TRANS("Random song for everyone") : TRANS("Random song (just me)"))
+                                                                                     : (lead ? TRANS("Play for everyone") : TRANS("Play (just me)"))));
         playArrow.setTooltip(randomPick() && !random ? TRANS("Random pick is on, but only works with Sonobus Lounge Songs, 305Keepers and Google Drive")
                                                      : TRANS("More: Random pick"));
         browseButton.setTooltip(TRANS("Open the whole ") + SongSearch::listName(list) + TRANS(" list to look through it."));
@@ -1881,7 +1940,9 @@ private:
     TextButton previewButton;    // TW165: Just show me (was Find with "Show everyone" unticked)
     TextButton playArrow;        // TW170: the arrow on Play for everyone (Random pick)
     TextButton browseButton;     // TW165: Browse a list... (was the small arrow next to Find)
-    ToggleButton takeRequestsToggle; // TW193: Take requests
+    ToggleButton takeRequestsToggle; // TW193: Take requests (TW252: hidden - the chart leader takes requests)
+    TextButton leaderButton;         // TW252: Chart leader vote
+    bool lastLead = true;
     Label requestsLabel;                                  // TW196
     SongRequestList requestsView { proc };                // TW196: the request list
     String pickedRequest;                                 // TW196: the request the leader put in the song box

@@ -1098,6 +1098,12 @@ public:
                                             return;
                                         }
                                     }
+                                    // TW252: chart leader tests
+                                    if (title.startsWith("chartvote:")) { proc->setChartLeaderVote(title.substring(10)); return; }
+                                    if (title.startsWith("callsong:")) { SonobusAudioProcessor::SongCard c; c.title = title.substring(9); proc->callSong(c); return; }
+                                    if (title == "nowcard") { const auto c = proc->getNowPlaying(); String w; const String l = proc->getChartLeader(&w);
+                                        std::cout << "NOWCARD \"" << c.title << "\" by " << c.by << (c.localOnly ? " (just for me)" : "") << "; chart leader " << l << " (" << w << ")" << std::endl;
+                                        if (*panel) std::cout << "NOWCARD panel line: " << (*panel)->twTestLeaderLine() << std::endl; return; }
                                     if (title.startsWith("takereq:")) { proc->setTakingRequests(title.endsWith("1")); std::cout << "REQUESTS test: Take requests " << (title.endsWith("1") ? "ticked" : "unticked") << std::endl; return; }   // TW193
                                     if (title == "requests") {   // TW194: the request list (everyone has it)
                                         const auto reqs = proc->getSongRequests();

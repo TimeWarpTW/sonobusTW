@@ -536,6 +536,7 @@ public:
         String chartUrl;       // (caller only) the Real Book page put in the chat line
         int64 at = 0;          // when it was called (ms since 1970, the caller's clock)
         int count = 0;         // (history only) how many times it's been called
+        bool localOnly = false; // TW252: called by someone who isn't the chart leader: only shown to them
         bool isEmpty() const { return title.isEmpty(); }
         String keyTempoText() const;   // "Cm, 140 bpm"
         String chatText() const;       // the line everyone sees in chat
@@ -562,7 +563,19 @@ public:
     // and songs asked for by more people come first. The leader (whoever ticked "Take requests", else whoever
     // called the last song) picks one to call; a song that's called leaves everyone's list.
     struct SongRequest { SongCard song; StringArray from; int64 firstAt = 0; };
-    String getRequestLeader (String * why = nullptr) const;   // who picks from the requests ("" = nobody yet; may be you)
+    // TW252: the Chart leader - one person in the room calls songs for everyone (the chat line, the song at
+    // the top of the window, charts opening in everyone's browser / Chart window, song requests, the Song
+    // Wheel). By default whoever has been in the room longest (who started it), among SonobusTW copies that
+    // know about chart leaders; someone else once at least 2 people vote for the same person (most votes
+    // wins; if tied, the most recent vote). Anyone else's song picks only show for themselves.
+    String getChartLeader (String * why = nullptr) const;   // (not in a room: you)
+    bool amChartLeader() const;
+    void setChartLeaderVote (const String & who);           // your vote ("" = no vote)
+    String getChartLeaderVote() const { const ScopedLock tl (mTwIdentityLock); return mChartVote; }
+    struct ChartVoteCount { String who; StringArray voters; };
+    Array<ChartVoteCount> getChartLeaderVotes() const;      // votes for people here (most first)
+    StringArray getChartLeaderCandidates() const;           // you + people here who can be chart leader
+    String getRequestLeader (String * why = nullptr) const;   // who picks from the requests (TW252: the chart leader)
     bool amRequestLeader() const;
     bool addSongRequest (const String & text, String & error);   // you request a song (a title or a link)
     Array<SongRequest> getSongRequests() const;                     // most asked first, then the oldest
@@ -1250,6 +1263,11 @@ private:
     EarStatus mEarStatus;
     var mTwDirPaths;               // { name: [in, out] } ms, what we measure; sent as "twjd"
     int64 mTwJoinMs = 0;            // when we joined the current room (wall clock, sent as "twjoin")
+    String mChartVote;              // TW252: who we vote for as chart leader ("" = none, sent as "twclv")
+    int64 mChartVoteVer = 0;        //        when we voted (sent as "twclt")
+    String mChartLeaderLast;        //        (for the test log: who it was last time)
+    struct ChartPerson { String name; double joinMs = 0.0; String vote; int64 ver = 0; };
+    Array<ChartPerson> chartPeople() const;   // you + people here who know about chart leaders
     // room limit
     int mRoomLimitShared = 0;        // what we share as "twlim" (only when we created the room)
     int mRoomLimitInUse = 0;

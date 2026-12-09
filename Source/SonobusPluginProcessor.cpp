@@ -386,6 +386,10 @@ struct SonobusAudioProcessor::RemotePeer {
     String remoteJamSelWho;
     float  remoteJamSelMs = 0.0f;
     int64  remoteJamSelVer = 0;
+    // SonobusTW (TW252): their chart leader vote
+    bool   remoteChartAware = false;  // they know about chart leaders (send "twclv")
+    String remoteChartVote;
+    int64  remoteChartVoteVer = 0;
     // SonobusTW Jamulus Mode volunteer info
     var    remoteJamPaths;            // { name: ms } their measured connection to each person
     var    remoteDirPaths;            // SonobusTW 66+: { name: [in, out] } ms, sound from/to each person
@@ -2779,6 +2783,7 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             }
             // TW171: a shared Song Wheel (not shown as a chat line)
             if (tagList.contains("twwheel")) {
+                if (from != getChartLeader()) { std::cout << "WHEEL ignored from " << from << " (not the chart leader)" << std::endl; return false; }   // TW252
                 if (!isAddressBlocked(endpoint->ipaddr)) {
                     for (auto & t : tagList) {
                         if (!t.startsWith("twwheeld=")) continue;
@@ -2800,6 +2805,9 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
                 if (tagList.contains("twnow")) {
                     // TW184: someone (an older copy) called a Google Drive folder as a song: no card, no chat line
                     if (songChatIsDriveFolder(tagList)) { std::cout << "SONG ignored a Google Drive folder link called by " << from << std::endl; return false; }
+                    // TW252: only the chart leader's songs reach everyone (no card, no chat line otherwise)
+                    { const String leader = getChartLeader();
+                      if (from != leader) { std::cout << "SONG ignored a song called by " << from << " (" << leader << " is the chart leader)" << std::endl; return false; } }
                     handleSongChat(group, from, tagList);
                 }
 
@@ -3273,6 +3281,11 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
         peer->remoteTwJoinMs = (double) infodata.getProperty("twjoin", 0.0);
         peer->remoteIsTw = true;
     }
+    if (infodata.hasProperty("twclv")) {   // TW252
+        peer->remoteChartAware = true;
+        peer->remoteChartVote = infodata.getProperty("twclv", "").toString().substring(0, 100);
+        peer->remoteChartVoteVer = (int64) (double) infodata.getProperty("twclt", 0.0);
+    }
     if (infodata.hasProperty("twlimoff")) {
         peer->remoteTwLimitOff = infodata.getProperty("twlimoff", "").toString().substring(0, 200);
     }
@@ -3335,6 +3348,8 @@ void SonobusAudioProcessor::sendRemotePeerInfoUpdate(int index, RemotePeer * top
         info->setProperty("twinst", mTwInstrumentCache);
         info->setProperty("twinst2", mTwInstrument2Cache);   // older versions ignore it
         info->setProperty("twjoin", (double) mTwJoinMs);
+        info->setProperty("twclv", mChartVote);             // TW252: chart leader vote ("" = none)
+        info->setProperty("twclt", (double) mChartVoteVer);
         info->setProperty("twlim", mRoomLimitShared);   // room limit (only from the room's creator, 0 = none)
         if (mRoomLimitOff) info->setProperty("twlimoff", mRoomLimitOffBy.isNotEmpty() ? mRoomLimitOffBy : String("?"));   // this room's limit is off for good
         if (mTwDirPaths.isObject()) info->setProperty("twjd", mTwDirPaths);   // sound from/to each person (always)    // when we joined (the first one is the default Jamulus hub)
@@ -9271,9 +9286,98 @@ double SonobusAudioProcessor::getRemotePeerJoinMs(int index) const
     return mRemotePeers.getUnchecked(index)->remoteTwJoinMs;
 }
 
+// TW252: chart leader ------------------------------------------------------------------------
+Array<SonobusAudioProcessor::ChartPerson> SonobusAudioProcessor::chartPeople() const
+{
+    Array<ChartPerson> list;
+    {
+        const ScopedLock tl (mTwIdentityLock);
+        list.add({ getCurrentUsername(), (double) mTwJoinMs, mChartVote, mChartVoteVer });
+    }
+    const ScopedReadLock sl (mCoreLock);
+    for (auto * r : mRemotePeers) {
+        if (!r->connected || !r->remoteChartAware || r->twVisitor.load() || r->userName.isEmpty()) continue;
+        bool dup = false;
+        for (auto & p : list) dup = dup || p.name == r->userName;
+        if (!dup) list.add({ r->userName, r->remoteTwJoinMs, r->remoteChartVote, r->remoteChartVoteVer });
+    }
+    return list;
+}
+
+Array<SonobusAudioProcessor::ChartVoteCount> SonobusAudioProcessor::getChartLeaderVotes() const
+{
+    const auto people = chartPeople();
+    StringArray here;
+    for (auto & p : people) here.add(p.name);
+    Array<ChartVoteCount> votes;
+    Array<int64> latest;
+    for (auto & p : people) {
+        if (p.vote.isEmpty() || !here.contains(p.vote)) continue;   // a vote for someone who isn't here doesn't count
+        int i = 0;
+        for (; i < votes.size(); ++i) if (votes.getReference(i).who == p.vote) break;
+        if (i == votes.size()) { votes.add({ p.vote, {} }); latest.add(0); }
+        votes.getReference(i).voters.add(p.name);
+        latest.set(i, jmax(latest[i], p.ver));
+    }
+    // most votes first; if tied, the most recent vote
+    for (int a = 0; a < votes.size(); ++a)
+        for (int b = a + 1; b < votes.size(); ++b)
+            if (votes[b].voters.size() > votes[a].voters.size()
+                || (votes[b].voters.size() == votes[a].voters.size() && latest[b] > latest[a])) {
+                votes.swap(a, b); latest.swap(a, b);
+            }
+    return votes;
+}
+
+String SonobusAudioProcessor::getChartLeader (String * why) const
+{
+    const String me = getCurrentUsername();
+    if (!isConnectedToServer() || getCurrentJoinedGroup().isEmpty()) { if (why) *why = TRANS("you're not in a room"); return me; }
+    const auto votes = getChartLeaderVotes();
+    if (!votes.isEmpty() && votes.getReference(0).voters.size() >= 2) {
+        if (why) *why = String(votes.getReference(0).voters.size()) + TRANS(" people chose them");
+        return votes.getReference(0).who;
+    }
+    // nobody has 2 votes: whoever has been in the room longest (who started it)
+    String first;
+    double firstMs = 1.0e18;
+    for (auto & p : chartPeople()) {
+        const double j = p.joinMs > 0.0 ? p.joinMs : 1.0e17;   // (unknown: after everyone known)
+        if (first.isEmpty() || j < firstMs || (j == firstMs && p.name < first)) { first = p.name; firstMs = j; }
+    }
+    if (why) *why = TRANS("in the room first");
+    return first.isNotEmpty() ? first : me;
+}
+
+bool SonobusAudioProcessor::amChartLeader() const
+{
+    const String me = getCurrentUsername();
+    return me.isNotEmpty() && getChartLeader() == me;
+}
+
+StringArray SonobusAudioProcessor::getChartLeaderCandidates() const
+{
+    StringArray names;
+    for (auto & p : chartPeople()) names.add(p.name);
+    return names;
+}
+
+void SonobusAudioProcessor::setChartLeaderVote (const String & who)
+{
+    {
+        const ScopedLock tl (mTwIdentityLock);
+        mChartVote = who.substring(0, 100);
+        mChartVoteVer = jmax(Time::currentTimeMillis(), mChartVoteVer + 1);   // newest wins a tie
+    }
+    std::cout << "CHARTLEADER your vote: " << (who.isEmpty() ? String("none") : who) << std::endl;
+    sendRemotePeerInfoUpdate(-1);   // tell the others
+}
+
 // TW171: the shared Song Wheel to everyone on SonobusTW here (hidden; regular SonoBus doesn't get it)
 void SonobusAudioProcessor::sendSongWheel (const String & json)
 {
+    // TW252: only the chart leader's wheel goes to everyone
+    if (!amChartLeader()) { std::cout << "WHEEL just for you (" << getChartLeader() << " is the chart leader)" << std::endl; return; }
     StringArray to;
     for (int i = 0; i < getNumberRemotePeers(); ++i)
         if (getRemotePeerConnected(i) && isRemotePeerTw(i)) to.add(getRemotePeerUserName(i));

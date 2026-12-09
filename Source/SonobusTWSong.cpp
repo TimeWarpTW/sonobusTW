@@ -119,8 +119,16 @@ void SonobusAudioProcessor::callSong (SongCard card)
     card.room = getCurrentJoinedGroup();
     card.at = Time::currentTimeMillis();
 
-    const String tags = String(nowTag) + "," + dataTagPrefix + songToBase64(card);
-    sendChatEvent(SBChatEvent(SBChatEvent::UserType, card.room, card.by, "", tags, card.chatText()));
+    // TW252: only the chart leader's song goes to everyone; anyone else's is just for them
+    String why;
+    const String leader = getChartLeader(&why);
+    const bool forAll = leader == card.by;
+    card.localOnly = !forAll;
+    if (forAll) {
+        const String tags = String(nowTag) + "," + dataTagPrefix + songToBase64(card);
+        sendChatEvent(SBChatEvent(SBChatEvent::UserType, card.room, card.by, "", tags, card.chatText()));
+    }
+    else std::cout << "SONG just for you: \"" << card.title << "\" (" << leader << " is the chart leader: " << why << ")" << std::endl;
 
     {
         const ScopedLock sl(mSongLock);
@@ -129,10 +137,11 @@ void SonobusAudioProcessor::callSong (SongCard card)
         mSongGroup = card.room;
         // everyone here now just got it
         mSongSentTo.clear();
-        for (int i = 0; i < getNumberRemotePeers(); ++i)
-            if (getRemotePeerConnected(i)) mSongSentTo.insert(getRemotePeerUserName(i));
+        if (forAll)
+            for (int i = 0; i < getNumberRemotePeers(); ++i)
+                if (getRemotePeerConnected(i)) mSongSentTo.insert(getRemotePeerUserName(i));
     }
-    if (!card.isEmpty()) { addSongToLogAndHistory(card); removeSongRequest(card.title, true); }
+    if (!card.isEmpty()) { addSongToLogAndHistory(card); if (forAll) removeSongRequest(card.title, true); }
     ++mSongChanges;
 }
 
@@ -179,7 +188,7 @@ bool SonobusAudioProcessor::handleSongChat (const String & group, const String &
         isNew = !(mSongNow.by == card.by && mSongNow.at == card.at && mSongNow.title == card.title);
         if (isNew) {
             // an older card than the one showing (e.g. resent by someone who missed a newer one)? keep ours
-            if (!mSongNow.isEmpty() && mSongNow.room == group && card.at != 0 && card.at < mSongNow.at - 5000 && card.by != mSongNow.by)
+            if (!mSongNow.isEmpty() && !mSongNow.localOnly && mSongNow.room == group && card.at != 0 && card.at < mSongNow.at - 5000 && card.by != mSongNow.by)
                 return true;
             if (card.isEmpty() && !mSongNow.isEmpty()) mSongLastStopped = mSongNow;   // TW172: for Show song again
             mSongNow = card;
@@ -197,6 +206,14 @@ bool SonobusAudioProcessor::handleSongChat (const String & group, const String &
 void SonobusAudioProcessor::updateSongShare()
 {
     const String group = isConnectedToServer() ? getCurrentJoinedGroup() : String();
+    // TW252: who's chart leader (in the test log when it changes)
+    String leaderWhy;
+    const String leaderNow = group.isNotEmpty() ? getChartLeader(&leaderWhy) : String();
+    const bool iLead = leaderNow.isNotEmpty() && leaderNow == getCurrentUsername();
+    if (leaderNow != mChartLeaderLast) {
+        mChartLeaderLast = leaderNow;
+        if (leaderNow.isNotEmpty()) std::cout << "CHARTLEADER now: " << leaderNow << " (" << leaderWhy << ")" << std::endl;
+    }
     SongCard resend;
     StringArray resendTo;
     {
@@ -213,6 +230,7 @@ void SonobusAudioProcessor::updateSongShare()
             mRequestHostSentTo.clear();
             if (!mSongRequests.isEmpty()) { mSongRequests.clear(); ++mSongRequestChanges; }   // TW194 (that room's)
             mReqListSentTo.clear();
+            { const ScopedLock tl (mTwIdentityLock); mChartVote.clear(); }   // TW252: a vote is for that room
         }
         // whoever called the song sends it to people who join later (once they've been connected a few seconds)
         const double now = Time::getMillisecondCounterHiRes();
@@ -225,7 +243,7 @@ void SonobusAudioProcessor::updateSongShare()
             seen[n] = (it != mSongPeerSeenAt.end()) ? it->second : now;
         }
         mSongPeerSeenAt = seen;
-        if (!mSongNow.isEmpty() && mSongNow.by == getCurrentUsername() && group.isNotEmpty()) {
+        if (!mSongNow.isEmpty() && !mSongNow.localOnly && iLead && mSongNow.by == getCurrentUsername() && group.isNotEmpty()) {
             for (auto & kv : seen)
                 if (now - kv.second > 3000.0 && mSongSentTo.count(kv.first) == 0) {
                     resendTo.add(kv.first);
@@ -405,24 +423,9 @@ namespace {
 
 String SonobusAudioProcessor::getRequestLeader (String * why) const
 {
-    const String me = getCurrentUsername();
-    auto here = [this] (const String & n) {
-        for (int i = 0; i < getNumberRemotePeers(); ++i)
-            if (getRemotePeerConnected(i) && getRemotePeerUserName(i) == n) return true;
-        return false;
-    };
-    if (mTakingRequests.load()) return me;
-    String host, last;
-    {
-        const ScopedLock sl(mSongLock);
-        host = mRequestHost;
-        last = !mSongNow.isEmpty() ? mSongNow.by : (mSongLog.isEmpty() ? String() : mSongLog.getLast().by);
-    }
-    if (host.isNotEmpty() && here(host)) return host;
-    if (last.isEmpty()) { if (why) *why = TRANS("Nobody is calling songs yet (or ticked Take requests)."); return {}; }
-    if (last == me || here(last)) return last;
-    if (why) *why = last + TRANS(" (who called the last song) isn't in the room right now.");
-    return {};
+    // TW252: the chart leader picks from the requests (was: whoever ticked Take requests, else whoever
+    // called the last song)
+    return getChartLeader(why);
 }
 
 bool SonobusAudioProcessor::amRequestLeader() const
