@@ -65,18 +65,25 @@ public:
         if (!TwTheme::rushTitle()) { Label::paint(g); return; }
         static Typeface::Ptr ultra = Typeface::createSystemTypefaceFor (BinaryData::UltraRegular_ttf, BinaryData::UltraRegular_ttfSize);
         static Typeface::Ptr titan = Typeface::createSystemTypefaceFor (BinaryData::TitanOneRegular_ttf, BinaryData::TitanOneRegular_ttfSize);
-        auto area = getLocalBounds().toFloat().reduced(2.0f, 1.0f);
-        const float lineH = jmin(area.getHeight() * 0.5f, 19.0f);
-        auto block = area.withSizeKeepingCentre(area.getWidth(), lineH * 2.0f);
+        // TW250: the letters fill the space: each line's letters are made as tall as its half of the title area
+        // (and no wider than the area), the two lines close together
+        auto area = getLocalBounds().toFloat().reduced(3.0f, 3.0f);
+        const float gap = jmax(2.0f, area.getHeight() * 0.07f);
+        const float lineH = (area.getHeight() - gap) * 0.5f;
         auto line = [&] (const String & text, Font f, juce::Rectangle<float> r, Colour fill, Colour edge) {
             GlyphArrangement ga;
-            ga.addFittedText(f, text, r.getX() + 2.0f, r.getY(), r.getWidth() - 4.0f, r.getHeight(), Justification::centredLeft, 1, 1.0f);
+            ga.addLineOfText(f.withHeight(40.0f), text, 0.0f, 0.0f);
             Path p; ga.createPath(p);
+            const auto b = p.getBounds();
+            if (b.isEmpty()) return;
+            const float k = jmin(r.getHeight() / b.getHeight(), r.getWidth() / b.getWidth());
+            p.applyTransform(AffineTransform::translation(-b.getX(), -b.getY()).scaled(k).translated(r.getX(), r.getCentreY() - b.getHeight() * k * 0.5f));
             g.setColour(edge); g.strokePath(p, PathStrokeType(2.2f, PathStrokeType::curved, PathStrokeType::rounded));
             g.setColour(fill); g.fillPath(p);
         };
-        line("Sono", Font(ultra).withHeight(lineH * 0.98f), block.removeFromTop(lineH), Colour(0xff13b4d4), Colour(0xffe9f2f1));
-        line("busTW", Font(titan).withHeight(lineH * 0.98f), block, Colour(0xff203b98), Colour(0xffdcc6d3));
+        line("Sono", Font(ultra), area.removeFromTop(lineH), Colour(0xff13b4d4), Colour(0xffe9f2f1));
+        area.removeFromTop(gap);
+        line("busTW", Font(titan), area, Colour(0xff203b98), Colour(0xffdcc6d3));
     }
 };
 
@@ -5653,8 +5660,25 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
         else if (ev.type == ClientEvent::PeerJoinEvent) {
             DBG("Peer " << ev.user << "joined doing full update");
 
-            // TW247: no "- joined group" line in the chat any more (it slowed typing in busy rooms); log only
-            std::cout << "PEERNOTE " << ev.user << " - joined group (not shown in chat)" << std::endl;
+            // TW247: no "- joined group" line in the chat any more (it slowed typing in busy rooms);
+            // TW250: listed in the "Who came and went" box above the chat instead - only if they're still here
+            // after 2.5 seconds (someone popping in and straight out isn't listed, so the box doesn't fill up),
+            // and not a brief "who's here" visitor (it says so right after joining)
+            {
+                Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+                const String user = ev.user;
+                std::cout << "PEERNOTE " << user << " joined (listed if still here in 2.5 s)" << std::endl;
+                Timer::callAfterDelay(2500, [safeThis, user] {
+                    if (!safeThis || safeThis->processor.wasRecentVisitor(user)) return;
+                    bool stillHere = false;
+                    for (int i = 0; i < safeThis->processor.getNumberRemotePeers() && !stillHere; ++i)
+                        stillHere = safeThis->processor.getRemotePeerUserName(i) == user;
+                    if (!stillHere) { std::cout << "PEERNOTE " << user << " came and went within 2.5 s (not listed)" << std::endl; return; }
+                    safeThis->mTwComingsShown.addIfNotAlreadyThere(user);
+                    if (safeThis->mChatView) safeThis->mChatView->twNoteComingGoing(user, true);
+                    std::cout << "PEERNOTE " << user << " came in (Who came and went)" << std::endl;
+                });
+            }
 
             // delay update
             Timer::callAfterDelay(200, [this] {
@@ -5663,8 +5687,13 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
             });
         }
         else if (ev.type == ClientEvent::PeerLeaveEvent) {
-            // TW247: no "- left group" line in the chat any more (it slowed typing in busy rooms); log only
-            std::cout << "PEERNOTE " << ev.user << " - left group (not shown in chat)" << std::endl;
+            // TW247: no "- left group" line in the chat any more (it slowed typing in busy rooms);
+            // TW250: listed in the "Who came and went" box above the chat instead (if their coming in was)
+            if (mTwComingsShown.contains(ev.user)) {   // (only someone listed as having come in)
+                mTwComingsShown.removeString(ev.user);
+                if (mChatView) mChatView->twNoteComingGoing(ev.user, false);
+                std::cout << "PEERNOTE " << ev.user << " left (Who came and went)" << std::endl;
+            }
 
             mPeerContainer->peerLeftGroup(ev.group, ev.user);
 
@@ -6630,7 +6659,7 @@ void SonobusAudioProcessorEditor::updateLayout()
     titleBox.flexDirection = FlexBox::Direction::row;
     titleBox.items.add(FlexItem(2, 20).withMargin(1).withFlex(0));
     titleBox.items.add(FlexItem(minitemheight - 8, minitemheight - 12, *mSettingsButton).withMargin(1).withMaxWidth(44).withFlex(0));
-    titleBox.items.add(FlexItem(110, 20, *mTitleLabel).withMargin(1).withFlex(0)); // wide enough for "SonobusTW"
+    titleBox.items.add(FlexItem(TwTheme::rushTitle() ? 128 : 110, 20, *mTitleLabel).withMargin(1).withFlex(0)); // wide enough for "SonobusTW" (TW250: Rush's bigger two-line title a little wider)
     if (iaaConnected) {
         titleBox.items.add(FlexItem(4, 4).withMargin(1).withFlex(0.0));
         titleBox.items.add(FlexItem(minitemheight, minitemheight, *mIAAHostButton).withMargin(0).withFlex(0));

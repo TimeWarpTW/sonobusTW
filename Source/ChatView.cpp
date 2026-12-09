@@ -150,6 +150,8 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     addAndMakeVisible(mMenuButton.get());
     addAndMakeVisible(mChatTabMenuButton.get());
     addAndMakeVisible(mSendButton.get());
+    mComings = std::make_unique<TwComingsGoings>();   // TW250: who came and went
+    addAndMakeVisible(mComings.get());
 
 
     titleBox.items.clear();
@@ -185,6 +187,8 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     chatContainerBox.items.clear();
     chatContainerBox.flexDirection = FlexBox::Direction::column;
     chatContainerBox.items.add(FlexItem(minButtonWidth, titleheight, titleBox).withMargin(0).withFlex(0));
+    chatContainerBox.items.add(FlexItem(2, 4).withMargin(0));
+    chatContainerBox.items.add(FlexItem(minButtonWidth, 84, *mComings).withMargin(FlexItem::Margin(0, 4, 0, 4)).withFlex(0));   // TW250: above the chat
     chatContainerBox.items.add(FlexItem(2, 4).withMargin(0));
     chatContainerBox.items.add(FlexItem(minButtonWidth, minitemheight, chatTextBox).withMargin(0).withFlex(1));
     //chatContainerBox.items.add(FlexItem(2, 1).withMargin(0));
@@ -816,6 +820,38 @@ void ChatView::deletePrivateChatTab(int index)
 void ChatView::twApplyThemeText()
 {
     if (mTitleLabel) TwTheme::styleHeading(*mTitleLabel, Colour(0xeeffffff));
+    if (mComings) mComings->repaint();
+}
+
+// TW250: the "Who came and went" box: a heading, then the latest lines that fit (newest at the bottom)
+void TwComingsGoings::paint (Graphics & g)
+{
+    const bool light = TwTheme::isLight(), rush = TwTheme::rushTitle();
+    auto r = getLocalBounds().toFloat();
+    g.setColour(light ? Colours::black.withAlpha(0.05f) : Colours::black.withAlpha(0.25f));
+    g.fillRoundedRectangle(r, 4.0f);
+    g.setColour(light ? Colours::black.withAlpha(0.15f) : Colours::white.withAlpha(0.12f));
+    g.drawRoundedRectangle(r.reduced(0.5f), 4.0f, 1.0f);
+    auto area = getLocalBounds().reduced(6, 3);
+    const Colour headCol = rush ? TwTheme::rushHeading() : (light ? Colour(0xff444444) : Colour(0xffbbbbbb));
+    g.setColour(headCol);
+    g.setFont(Font(12.0f, Font::bold));
+    g.drawText(TRANS("Who came and went"), area.removeFromTop(15), Justification::centredLeft, true);
+    const int lineH = 15;
+    const int fit = jmax(0, area.getHeight() / lineH);
+    if (entries.isEmpty()) {
+        g.setColour(headCol.withAlpha(0.6f));
+        g.setFont(Font(12.0f, Font::italic));
+        g.drawText(TRANS("No one yet"), area.removeFromTop(lineH), Justification::centredLeft, true);
+        return;
+    }
+    const Colour cameCol = rush ? TwTheme::rushBrightBlue() : (light ? Colour(0xff1f7a3c) : Colour(0xff8fe39a));
+    const Colour leftCol = rush ? TwTheme::rushPink() : (light ? Colour(0xffa8323a) : Colour(0xffff9e9e));
+    g.setFont(Font(13.0f));
+    for (int i = jmax(0, entries.size() - fit); i < entries.size(); ++i) {
+        g.setColour(entries.getReference(i).came ? cameCol : leftCol);
+        g.drawText(lineText(i), area.removeFromTop(lineH), Justification::centredLeft, true);
+    }
 }
 
 void ChatView::processNewChatMessages(int index, int count)

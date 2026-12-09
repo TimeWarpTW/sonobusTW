@@ -21,9 +21,43 @@ public:
     std::function<void(FocusChangeType)> onFocusGained;
 };
 
+// TW250: a small box under the chat's typing area listing who came into the room and who left, with the time.
+// Each line goes after 30 minutes and it keeps at most 20, so it never grows (separate from the chat, so
+// typing stays quick).
+class TwComingsGoings : public Component, private Timer
+{
+public:
+    void add (const String & user, bool came)
+    {
+        entries.add({ Time::getCurrentTime(), user, came });
+        while (entries.size() > maxEntries) entries.remove(0);
+        if (!isTimerRunning()) startTimer(jmin(30, jmax(1, keepSeconds() / 4)) * 1000);
+        repaint();
+    }
+    int count() const { return entries.size(); }
+    String lineText (int i) const { const auto & e = entries.getReference(i); return e.when.toString(false, true, false) + "  " + e.user + (e.came ? " came in" : " left"); }
+    void paint (Graphics & g) override;
+private:
+    void timerCallback() override
+    {
+        const Time cutoff = Time::getCurrentTime() - RelativeTime::seconds(keepSeconds());
+        const int before = entries.size();
+        while (!entries.isEmpty() && entries.getReference(0).when < cutoff) entries.remove(0);
+        if (entries.isEmpty()) stopTimer();
+        if (entries.size() != before) { repaint(); std::cout << "COMINGS " << (before - entries.size()) << " line(s) cleared (older than " << keepSeconds() << " s)" << std::endl; }
+    }
+    struct Entry { Time when; String user; bool came; };
+    Array<Entry> entries;
+    static constexpr int maxEntries = 20;
+    // 30 minutes (test copies: TW_COMINGS_KEEP_SECS)
+    static int keepSeconds() { static const int k = SystemStats::getEnvironmentVariable("TW_COMINGS_KEEP_SECS", {}).isNotEmpty() ? jmax(1, SystemStats::getEnvironmentVariable("TW_COMINGS_KEEP_SECS", {}).getIntValue()) : 30 * 60; return k; }
+};
+
 class ChatView : public Component
 {
 public:
+    void twNoteComingGoing (const String & user, bool came) { if (mComings) mComings->add(user, came); }   // TW250
+    int twComingsCount() const { return mComings ? mComings->count() : 0; }                               // TW250 test copies
     void twApplyThemeText();   // TW239: the Rush theme's colours on the heading
     void twTestSend (const String & text) { mChatSendTextEditor->setText(text, false); commitChatMessage(); }   // test copies
     String twTestSaveText() const { return twOlderChatText() + mChatTextEditor->getText(); }   // TW249 test copies: what Save Chat saves
@@ -122,6 +156,7 @@ protected:
     std::unique_ptr<Label> mTitleLabel;
     std::unique_ptr<SonoDrawableButton> mChatTabMenuButton;
     std::unique_ptr<SonoDrawableButton> mSendButton;
+    std::unique_ptr<TwComingsGoings> mComings;   // TW250
 
     // URL position list
     struct cmpRange {
