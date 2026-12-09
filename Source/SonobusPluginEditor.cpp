@@ -5653,19 +5653,8 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
         else if (ev.type == ClientEvent::PeerJoinEvent) {
             DBG("Peer " << ev.user << "joined doing full update");
 
-            // SonobusTW (TW151): in public groups too (SonoBus only notes joins / leaves in private groups)
-            {
-                // SonobusTW: wait a moment - a brief "who's here" visitor (it says so right after joining) isn't announced
-                Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
-                const String user = ev.user, group = ev.group;
-                Timer::callAfterDelay(2500, [safeThis, user, group] {
-                    if (!safeThis || safeThis->processor.wasRecentVisitor(user)) return;
-                    String mesg;
-                    mesg << user << TRANS(" - joined group");
-                    safeThis->mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SystemType, group, user, "", "", mesg));
-                    std::cout << "CHATNOTE " << mesg << std::endl;
-                });
-            }
+            // TW247: no "- joined group" line in the chat any more (it slowed typing in busy rooms); log only
+            std::cout << "PEERNOTE " << ev.user << " - joined group (not shown in chat)" << std::endl;
 
             // delay update
             Timer::callAfterDelay(200, [this] {
@@ -5674,12 +5663,8 @@ void SonobusAudioProcessorEditor::handleAsyncUpdate()
             });
         }
         else if (ev.type == ClientEvent::PeerLeaveEvent) {
-            if (!processor.wasRecentVisitor(ev.user)) {   // TW151: public groups too
-                String mesg;
-                mesg << ev.user << TRANS(" - left group");
-                mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SystemType, ev.group, ev.user, "", "", mesg));
-                std::cout << "CHATNOTE " << mesg << std::endl;
-            }
+            // TW247: no "- left group" line in the chat any more (it slowed typing in busy rooms); log only
+            std::cout << "PEERNOTE " << ev.user << " - left group (not shown in chat)" << std::endl;
 
             mPeerContainer->peerLeftGroup(ev.group, ev.user);
 
