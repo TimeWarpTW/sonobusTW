@@ -1564,6 +1564,11 @@ void SonoLookAndFeel::drawButtonBackground (Graphics& g, Button& button, const C
 {
     if (auto * db = dynamic_cast<DrawableButton*>(&button)) twThemeIcons(*db);
     LookAndFeel_V4::drawButtonBackground(g, button, backgroundColour, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
+    if ((bool) button.getProperties().getWithDefault("twBoldOutline", false)) {   // TW251: a stronger outline (Charts)
+        const auto c = button.findColour(button.getToggleState() ? TextButton::textColourOnId : TextButton::textColourOffId);
+        g.setColour(c.withAlpha(0.5f));   // (a little softer than at first: was 0.7, 2 px)
+        g.drawRoundedRectangle(button.getLocalBounds().toFloat().reduced(0.75f), 6.0f, 1.5f);
+    }
 }
 
 void SonoLookAndFeel::drawDrawableButton (Graphics& g, DrawableButton& button,
@@ -1680,7 +1685,8 @@ Font SonoBigTextLookAndFeel::getTextButtonFont (TextButton& button, int buttonHe
         textRatio = textbutt->getTextHeightRatio();
     }
     
-    return myFont.withHeight(jmin (maxSize, buttonHeight * textRatio) * fontScale);
+    const float twScale = (float) (double) button.getProperties().getWithDefault("twTextScale", 1.0);   // TW251 (Charts)
+    return myFont.withHeight(jmin (maxSize, buttonHeight * textRatio) * fontScale * twScale);
 }
 
 Label* SonoBigTextLookAndFeel::createSliderTextBox (Slider& slider)

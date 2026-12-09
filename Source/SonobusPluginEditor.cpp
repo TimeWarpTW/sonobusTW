@@ -937,7 +937,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
     // SonobusTW: Jamulus Mode toggle
     mJamulusButton = std::make_unique<TextButton>("jamulus");
-    mJamulusButton->setButtonText(TRANS("JAMULUS"));
+    mJamulusButton->setButtonText(TRANS("JAMUL"));   // TW251: shorter (was JAMULUS), so the button is narrower
     mJamulusButton->setTitle(TRANS("Jamulus Mode"));
     mJamulusButton->setLookAndFeel(&smallLNF);
     mJamulusButton->setColour(TextButton::buttonOnColourId, Colour(0xff48f773).withAlpha(0.85f));
@@ -946,7 +946,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mJamulusButton->onClick = [this]() { toggleJamulusMode(); };
 
     mLeaderButton = std::make_unique<TextButton>("leader");
-    mLeaderButton->setButtonText(TRANS("FLW Leader"));
+    mLeaderButton->setButtonText(TRANS("FOL LDR"));   // TW251: shorter (was FLW Leader), so the button is narrower
     mLeaderButton->setTitle(TRANS("Leader mode"));
     mLeaderButton->setLookAndFeel(&smallLNF);
     mLeaderButton->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
@@ -964,6 +964,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSongButton->setTooltip(TRANS("Charts: call a song - look it up in a song list (Ultimate Guitar, Lounge Songs, 305Keepers...), everyone in the room sees it and its chart pops up for everyone."));
     mSongButton->setColour(TextButton::buttonOnColourId, Colour(0xffe8a33d));
     mSongButton->setColour(TextButton::textColourOnId, Colours::black);
+    mSongButton->getProperties().set("twTextScale", 1.2);     // TW251: Charts stands out - bigger text
+    mSongButton->getProperties().set("twBoldOutline", true);  //        and a stronger outline
     // TW154: Charts opens the Call a song box right away (the song card shows by itself when a
     // song is called; its x hides it)
     mSongButton->onClick = [this]() { showSongPanel(); };
@@ -3899,7 +3901,7 @@ void SonobusAudioProcessorEditor::updateLeaderButton()
 {
     if (!mLeaderButton) return;
     const bool on = processor.isLeaderModeActive();
-    const String text = on ? TRANS("LEAD: ") + processor.getLeaderName() : TRANS("FLW Leader");
+    const String text = on ? TRANS("LEAD: ") + processor.getLeaderName() : TRANS("FOL LDR");   // TW251
     const bool widthChanged = mLeaderButton->getToggleState() != on;
     mLeaderButton->setToggleState(on, dontSendNotification);
     if (mLeaderButton->getButtonText() != text) mLeaderButton->setButtonText(text);
@@ -3953,7 +3955,7 @@ void SonobusAudioProcessorEditor::updateJamulusButton()
     mJamulusButton->setButtonText(armed ? TRANS("Click Again to turn OFF")
                                   : on ? (TRANS("JAM ") + String((int) std::lround(processor.getJamulusSelfMs())) + "ms"
                                           + (sel.mode != SonobusAudioProcessor::JamSelAuto ? "*" : ""))
-                                       : TRANS("JAMULUS"));
+                                       : TRANS("JAMUL"));   // TW251
     if (mJamVolunteerMark) {
         // red * while you're taking extra delay so others have less
         const bool vol = on && processor.getJamulusCanVolunteer() && processor.getJamulusVolunteerMs() > 0.0f;
@@ -6529,27 +6531,34 @@ void SonobusAudioProcessorEditor::updateLayout()
 
     inputButtonBox.items.clear();
     inputButtonBox.flexDirection = FlexBox::Direction::row;
-    inputButtonBox.items.add(FlexItem(4, 6).withMargin(0).withFlex(0.1));
+    inputButtonBox.items.add(FlexItem(4, 6).withMargin(0).withFlex(0));   // TW251: spare room goes to Charts / Suggest a song (was a gap here)
     inputButtonBox.items.add(FlexItem(mutew, minitemheight, *mInSoloButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(3, 4));
     const bool jamOffArmed = Time::getMillisecondCounterHiRes() < mJamOffArmedUntilMs && processor.isJamulusModeActive();
-    inputButtonBox.items.add(FlexItem(jamOffArmed ? 170 : mutew + 26, minitemheight, *mJamulusButton).withMargin(0).withFlex(0) );
+    // TW251: JAMUL and FOL LDR are narrower when off (shorter names); the room goes to a bigger Charts button
+    const int jamW = jamOffArmed ? 170 : (processor.isJamulusModeActive() ? mutew + 26 : mutew + 8);
+    const int leadW = processor.isLeaderModeActive() ? 110 : mutew + 14;
+    const int songW = mutew + 50;
+    const int reqW = 38;   // TW251: Suggest a song (was 30)
+    inputButtonBox.items.add(FlexItem(jamW, minitemheight, *mJamulusButton).withMargin(0).withFlex(0) );
     if (mJamulusMenuButton->isVisible())
         inputButtonBox.items.add(FlexItem(20, minitemheight, *mJamulusMenuButton).withMargin(0).withFlex(0) );
     inputButtonBox.items.add(FlexItem(3, 4));
-    inputButtonBox.items.add(FlexItem(processor.isLeaderModeActive() ? 110 : mutew + 40, minitemheight, *mLeaderButton).withMargin(0).withFlex(0) );
+    inputButtonBox.items.add(FlexItem(leadW, minitemheight, *mLeaderButton).withMargin(0).withFlex(0) );
     inputButtonBox.items.add(FlexItem(3, 4));
-    inputButtonBox.items.add(FlexItem(mutew + 8, minitemheight, *mSongButton).withMargin(0).withFlex(0) );
-    inputButtonBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0.2));
+    // TW251: Charts, then Suggest a song (Song requests) right next to it, a little bigger; when there's spare
+    // room (e.g. the chat panel closed) these two grow to fill it, so there's no gap
+    inputButtonBox.items.add(FlexItem(songW, minitemheight, *mSongButton).withMargin(0).withFlex(2).withMaxWidth(260) );
+    inputButtonBox.items.add(FlexItem(3, 4));
+    inputButtonBox.items.add(FlexItem(reqW, minitemheight, *mRequestsButton).withMargin(0).withFlex(1).withMaxWidth(90) );
+    inputButtonBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0));
     //inputButtonBox.items.add(FlexItem(mutew, minitemheight, *mMonDelayButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(3, 4));
     inputButtonBox.items.add(FlexItem(toolwidth, minitemheight, *mSessionsButton).withMargin(0).withFlex(0) );
     inputButtonBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
     inputButtonBox.items.add(FlexItem(toolwidth, minitemheight, *mSoundboardButton).withMargin(0).withFlex(0) ); //.withMaxWidth(maxPannerWidth));
     inputButtonBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
-    inputButtonBox.items.add(FlexItem(toolwidth, minitemheight, *mChatButton).withMargin(0).withFlex(0) );
-    inputButtonBox.items.add(FlexItem(2, 6).withMargin(0).withFlex(0));
-    inputButtonBox.items.add(FlexItem(30, minitemheight, *mRequestsButton).withMargin(0).withFlex(0) );   // TW198: Song requests, smaller
+    inputButtonBox.items.add(FlexItem(toolwidth, minitemheight, *mChatButton).withMargin(0).withFlex(0) );   // (TW251: chat is now the last)
     inputButtonBox.items.add(FlexItem(7, 6).withMargin(0).withFlex(0));
 
     inputRightBox.items.clear();
@@ -6566,8 +6575,8 @@ void SonobusAudioProcessorEditor::updateLayout()
     inputMainBox.items.add(FlexItem(4, 6).withMargin(0).withFlex(0));
     // SonobusTW: the button row under Monitor (SOLO, JAMULUS, FLW Leader, sessions, soundboard, chat)
     // gets the width it needs, so it doesn't spill under the chat panel
-    const int twRowW = mutew + 3 + (jamOffArmed ? 170 : mutew + 26) + (mJamulusMenuButton->isVisible() ? 20 : 0) + 3
-                       + (processor.isLeaderModeActive() ? 110 : mutew + 40) + 3 + (mutew + 8) + 2 + 3 + 3 * (toolwidth + 7);
+    const int twRowW = mutew + 3 + jamW + (mJamulusMenuButton->isVisible() ? 20 : 0) + 3
+                       + leadW + 3 + songW + 3 + reqW + 2 + 3 + 3 * (toolwidth + 7);   // TW251
     inputMainBox.items.add(FlexItem(jmax(minSliderWidth, 2*mutew + 16, twRowW), minitemheight + minitemheight +4, inputRightBox).withMargin(0).withFlex(1)) ; //.withMaxWidth(isNarrow ? 160 : 120));
 
     int minmainw = jmax(minPannerWidth, 2*mutew + 8) + inmeterwidth + jmax(minPannerWidth, 2*mutew + 8);
