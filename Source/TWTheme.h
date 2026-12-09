@@ -239,7 +239,7 @@ namespace TwTheme
     // how strong the Miles Davis photo shadow is (1 = normal)
     inline float & milesShadow() { static float k = 0.55f; return k; }
 
-    inline void drawArt (Graphics & g, juce::Rectangle<float> r)
+    inline void drawArtUncached (Graphics & g, juce::Rectangle<float> r)
     {
         if (!hasArt() || r.isEmpty()) return;
         const String id = current().id;
@@ -1116,6 +1116,83 @@ namespace TwTheme
             g.setColour(gold.withAlpha(0.8f));
             g.fillRect(r.getX(), r.getY() + topH - 1.5f, w, 1.5f);
             g.fillRect(r.getX(), r.getBottom() - botH, w, 1.5f);
+        }
+    }
+
+    // TW248: the background picture is drawn once and kept, then just copied on each redraw (the main area
+    // redraws many times a second as the meters move, and some pictures - U2's ivy, Rush's stars - take a lot of
+    // drawing). It's drawn again only when something it depends on changes: the theme, the area's size, the
+    // screen's sharpness, your own background picture or its settings, or the Miles Davis shadow strength.
+    struct ArtCache { Image image; String key; uint32 used = 0; };
+    inline ArtCache * artCaches() { static ArtCache c[3]; return c; }   // a few kept at once (e.g. Retina screen and a normal one)
+    inline void drawArt (Graphics & g, juce::Rectangle<float> r)
+    {
+        if (!hasArt() || r.isEmpty()) return;
+        // test copies: TW_ART_NOCACHE=1 draws it every time as before; TW_ART_TIMING=1 prints how long redraws take
+        static const bool noCache = SystemStats::getEnvironmentVariable("TW_ART_NOCACHE", {}).isNotEmpty();
+        static const bool timing = SystemStats::getEnvironmentVariable("TW_ART_TIMING", {}).isNotEmpty();
+        static double sumMs = 0.0, lastPrint = 0.0; static int calls = 0;
+        const double t0 = timing ? Time::getMillisecondCounterHiRes() : 0.0;
+        if (timing) {   // test copies: once per theme, time 20 redraws done the old way and 20 the new way (off-screen)
+            static String benched;
+            if (benched != current().id) {
+                benched = current().id;
+                const int iw = roundToInt(r.getWidth() * 2.0f), ih = roundToInt(r.getHeight() * 2.0f);
+                Image dst(Image::ARGB, iw, ih, true);
+                Graphics dg(dst);
+                dg.addTransform(AffineTransform::translation(-r.getX(), -r.getY()).scaled(2.0f));
+                double ta = Time::getMillisecondCounterHiRes();
+                for (int i = 0; i < 20; ++i) drawArtUncached(dg, r);
+                double tb = Time::getMillisecondCounterHiRes();
+                Image kept(Image::ARGB, iw, ih, true);
+                { Graphics kg(kept); kg.addTransform(AffineTransform::translation(-r.getX(), -r.getY()).scaled(2.0f)); drawArtUncached(kg, r); }
+                double tc = Time::getMillisecondCounterHiRes();
+                for (int i = 0; i < 20; ++i) dg.drawImageTransformed(kept, AffineTransform::scale(0.5f).translated(r.getX(), r.getY()));
+                double td = Time::getMillisecondCounterHiRes();
+                std::cout << "ARTBENCH " << current().id << " " << iw << "x" << ih << ": old way " << String((tb - ta) / 20.0, 2)
+                          << " ms per redraw, new way " << String((td - tc) / 20.0, 2) << " ms per redraw" << std::endl;
+            }
+        }
+
+        if (noCache) drawArtUncached(g, r);
+        else {
+            const float scale = jlimit(1.0f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+            const int pw = jmax(1, roundToInt(r.getWidth() * scale)), ph = jmax(1, roundToInt(r.getHeight() * scale));
+            const auto & up = userPicture();
+            String key;
+            key << current().id << "|" << pw << "x" << ph << "|" << scale << "|" << milesShadow()
+                << "|" << up.path << "|" << up.opacity << "|" << up.size << "|" << up.blur << "|" << (up.image.isValid() ? 1 : 0);
+            ArtCache * all = artCaches();
+            ArtCache * found = nullptr;
+            for (int i = 0; i < 3 && found == nullptr; ++i) if (all[i].key == key && all[i].image.isValid()) found = all + i;
+            if (found == nullptr) {   // not kept yet: replace the one used longest ago
+                found = all;
+                for (int i = 1; i < 3; ++i) if (all[i].used < found->used) found = all + i;
+                found->key = {};
+            }
+            auto & c = *found;
+            c.used = Time::getMillisecondCounter();
+            if (key != c.key || !c.image.isValid()) {
+                c.image = Image(Image::ARGB, pw, ph, true);
+                Graphics ig(c.image);
+                ig.addTransform(AffineTransform::translation(-r.getX(), -r.getY()).scaled(pw / r.getWidth(), ph / r.getHeight()));
+                drawArtUncached(ig, r);
+                c.key = key;
+                if (timing) std::cout << "ARTCACHE drew " << current().id << " " << pw << "x" << ph << std::endl;
+            }
+            Graphics::ScopedSaveState save(g);
+            g.reduceClipRegion(r.toNearestInt());
+            g.drawImageTransformed(c.image, AffineTransform::scale(r.getWidth() / pw, r.getHeight() / ph).translated(r.getX(), r.getY()));
+        }
+
+        if (timing) {
+            const double now = Time::getMillisecondCounterHiRes();
+            sumMs += now - t0; ++calls;
+            if (now - lastPrint > 3000.0) {
+                std::cout << "ARTTIME " << current().id << (noCache ? " (every time)" : " (kept)") << ": " << calls
+                          << " redraws, average " << String(sumMs / jmax(1, calls), 3) << " ms" << std::endl;
+                sumMs = 0.0; calls = 0; lastPrint = now;
+            }
         }
     }
 
