@@ -150,6 +150,54 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     addAndMakeVisible(mMenuButton.get());
     addAndMakeVisible(mChatTabMenuButton.get());
     addAndMakeVisible(mSendButton.get());
+    // TW253: Request a song (the same as the toolbar's song request button: its icon, its colour)
+    mRequestSongButton = std::make_unique<SonoDrawableButton>("requestsong", DrawableButton::ButtonStyle::ImageOnButtonBackground);
+    {
+        const String text = TRANS("Request a song");
+        const Font tf(54.0f, Font::bold);
+        const int tw = (int) std::ceil(tf.getStringWidthFloat(text));
+        Image img(Image::ARGB, 100 + 14 + tw + 6, 100, true);
+        {
+            Graphics g(img);
+            g.setColour(Colour(0xffe8a33d));
+            g.setFont(Font(80.0f, Font::bold));
+            g.drawText(String(CharPointer_UTF8("\xe2\x99\xab")), juce::Rectangle<int>(0, 6, 70, 94), Justification::centred);
+            g.setFont(Font(52.0f, Font::bold));
+            g.drawText("+", juce::Rectangle<int>(56, -4, 42, 56), Justification::centred);
+            g.setFont(tf);
+            g.drawText(text, juce::Rectangle<int>(114, 0, tw + 6, 100), Justification::centredLeft);
+        }
+        DrawableImage d;
+        d.setImage(img);
+        mRequestSongButton->setImages(&d);
+    }
+    mRequestSongButton->setForegroundImageRatio(0.82f);
+    mRequestSongButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.7));
+    mRequestSongButton->setTooltip(TRANS("Show/Hide Song Requests"));
+    mRequestSongButton->setTitle(TRANS("Request a song"));
+    mRequestSongButton->onClick = [this]() { if (onRequestSong) onRequestSong(); };
+    addAndMakeVisible(mRequestSongButton.get());
+    // the arrow on its right: send your requests to everyone, or only the chart leader
+    mRequestArrowButton = std::make_unique<SonoDrawableButton>("requestto", DrawableButton::ButtonStyle::ImageOnButtonBackground);
+    {
+        Image img(Image::ARGB, 60, 100, true);
+        {
+            Graphics g(img);
+            g.setColour(Colour(0xffe8a33d));
+            Path p;
+            p.addTriangle(8.0f, 36.0f, 52.0f, 36.0f, 30.0f, 66.0f);
+            g.fillPath(p);
+        }
+        DrawableImage d;
+        d.setImage(img);
+        mRequestArrowButton->setImages(&d);
+    }
+    mRequestArrowButton->setForegroundImageRatio(0.62f);
+    mRequestArrowButton->setTitle(TRANS("Who sees your song requests"));
+    mRequestArrowButton->onClick = [this]() { showRequestToMenu(); };
+    addAndMakeVisible(mRequestArrowButton.get());
+    updateRequestTip();
+
     mComings = std::make_unique<TwComingsGoings>();   // TW250: who came and went
     addAndMakeVisible(mComings.get());
 
@@ -187,6 +235,13 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     chatContainerBox.items.clear();
     chatContainerBox.flexDirection = FlexBox::Direction::column;
     chatContainerBox.items.add(FlexItem(minButtonWidth, titleheight, titleBox).withMargin(0).withFlex(0));
+    chatContainerBox.items.add(FlexItem(2, 4).withMargin(0));
+    requestBox.items.clear();
+    requestBox.flexDirection = FlexBox::Direction::row;
+    requestBox.items.add(FlexItem(minButtonWidth, 32, *mRequestSongButton).withMargin(0).withFlex(1));
+    requestBox.items.add(FlexItem(2, 4).withMargin(0).withFlex(0));
+    requestBox.items.add(FlexItem(30, 32, *mRequestArrowButton).withMargin(0).withFlex(0));
+    chatContainerBox.items.add(FlexItem(minButtonWidth, 32, requestBox).withMargin(FlexItem::Margin(0, 4, 0, 4)).withFlex(0));   // TW253
     chatContainerBox.items.add(FlexItem(2, 4).withMargin(0));
     chatContainerBox.items.add(FlexItem(minButtonWidth, 84, *mComings).withMargin(FlexItem::Margin(0, 4, 0, 4)).withFlex(0));   // TW250: above the chat
     chatContainerBox.items.add(FlexItem(2, 4).withMargin(0));
@@ -1139,4 +1194,31 @@ void ChatView::commitChatMessage()
 bool ChatView::haveNewSinceLastView() const
 {
     return mLastChatUserMessageStamp > mLastChatViewStamp;
+}
+
+// TW253: who your song requests go to (the arrow next to Request a song)
+void ChatView::updateRequestTip()
+{
+    const bool only = processor.getRequestsOnlyLeader();
+    mRequestSongButton->setTooltip(only ? TRANS("Request a song - only the chart leader sees your requests (change it with the arrow)")
+                                        : TRANS("Request a song - everyone in the room sees your requests (change it with the arrow)"));
+    mRequestArrowButton->setTooltip(only ? TRANS("Your requests go to: only the chart leader")
+                                         : TRANS("Your requests go to: everyone in the room"));
+}
+
+void ChatView::showRequestToMenu()
+{
+    const bool only = processor.getRequestsOnlyLeader();
+    const String leader = processor.getChartLeader();
+    PopupMenu m;
+    m.addSectionHeader(TRANS("Send my song requests to:"));
+    m.addItem(1, TRANS("Everyone in the room"), true, !only);
+    m.addItem(2, TRANS("Only the chart leader") + (leader.isNotEmpty() ? " (" + leader + ")" : String()), true, only);
+    Component::SafePointer<ChatView> safeThis(this);
+    m.showMenuAsync(PopupMenu::Options().withTargetComponent(mRequestArrowButton.get()), [safeThis] (int result) {
+        if (!safeThis || result == 0) return;
+        safeThis->processor.setRequestsOnlyLeader(result == 2);
+        safeThis->updateRequestTip();
+        std::cout << "REQUESTS go to: " << (result == 2 ? "only the chart leader" : "everyone") << std::endl;
+    });
 }

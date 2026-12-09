@@ -436,11 +436,12 @@ bool SonobusAudioProcessor::amRequestLeader() const
 
 // add (or join) a request on our own list; returns how many people asked for it
 static int mergeRequest (Array<SonobusAudioProcessor::SongRequest> & list, const SonobusAudioProcessor::SongCard & card,
-                         const StringArray & from, int64 firstAt)
+                         const StringArray & from, int64 firstAt, bool onlyLeader = false)
 {
     for (auto & r : list) {
         if (requestKey(r.song.title) != requestKey(card.title)) continue;
         for (auto & f : from) if (f.isNotEmpty() && !r.from.contains(f)) r.from.add(f);
+        if (!onlyLeader) r.onlyLeader = false;   // TW253: asked for in the open too: everyone's
         if (r.song.link.isEmpty() && card.link.isNotEmpty()) { r.song.link = card.link; r.song.jazz = card.jazz; r.song.chartUrl = card.chartUrl; }
         if (firstAt > 0 && firstAt < r.firstAt) r.firstAt = firstAt;
         return r.from.size();
@@ -450,6 +451,7 @@ static int mergeRequest (Array<SonobusAudioProcessor::SongRequest> & list, const
     r.song = card;
     r.from = from;
     r.firstAt = firstAt > 0 ? firstAt : Time::currentTimeMillis();
+    r.onlyLeader = onlyLeader;
     list.add(r);
     return r.from.size();
 }
@@ -484,10 +486,13 @@ bool SonobusAudioProcessor::addSongRequest (const String & text, String & error)
     card.title = title;
     card.by = me;
     card.at = Time::currentTimeMillis();
+    // TW253: only the chart leader (if that's your choice)
+    const bool onlyLeader = getRequestsOnlyLeader();
+    const String leader = getChartLeader();
     int people = 0;
     {
         const ScopedLock sl(mSongLock);
-        people = mergeRequest(mSongRequests, card, StringArray(me), card.at);
+        people = mergeRequest(mSongRequests, card, StringArray(me), card.at, onlyLeader && leader != me);
     }
     ++mSongRequestChanges;
 
@@ -497,17 +502,18 @@ bool SonobusAudioProcessor::addSongRequest (const String & text, String & error)
         if (!getRemotePeerConnected(i)) continue;
         const String n = getRemotePeerUserName(i);
         if (n.isEmpty() || isRemotePeerVisitor(i)) continue;
+        if (onlyLeader && n != leader) continue;
         (isRemotePeerTw(i) ? tw : plain).add(n);
     }
     if (tw.size() > 0)
         sendChatEvent(SBChatEvent(SBChatEvent::UserType, getCurrentJoinedGroup(), me, tw.joinIntoString("|"),
-                                  String(reqTag) + "," + reqDataPrefix + songToBase64(card), ""));
+                                  String(reqTag) + "," + (onlyLeader ? "twreqp," : "") + reqDataPrefix + songToBase64(card), ""));
     if (plain.size() > 0) {
         String t = noteIcon + " " + TRANS("Song request: ") + card.title;
         if (card.link.isNotEmpty()) t << "  " << card.link;
         sendChatEvent(SBChatEvent(SBChatEvent::UserType, getCurrentJoinedGroup(), me, plain.joinIntoString("|"), "", t));
     }
-    std::cout << "REQUEST added: \"" << card.title << "\" (" << people << (people == 1 ? " person" : " people") << "), sent to "
+    std::cout << "REQUEST added: \"" << card.title << "\" (" << people << (people == 1 ? " person" : " people") << ")" << (onlyLeader ? " only for the chart leader" : "") << ", sent to "
               << (tw.isEmpty() ? String("nobody on SonobusTW") : tw.joinIntoString(", ")) << (plain.isEmpty() ? String() : ", chat line to " + plain.joinIntoString(", ")) << std::endl;
     return true;
 }
@@ -557,9 +563,9 @@ bool SonobusAudioProcessor::handleSongRequestChat (const String & from, const St
     int people = 0;
     {
         const ScopedLock sl(mSongLock);
-        people = mergeRequest(mSongRequests, card, StringArray(from), Time::currentTimeMillis());
+        people = mergeRequest(mSongRequests, card, StringArray(from), Time::currentTimeMillis(), tags.contains("twreqp"));
     }
-    std::cout << "REQUEST from " << from << ": \"" << card.title << "\" (" << people << (people == 1 ? " person" : " people") << ") " << card.link << std::endl;
+    std::cout << "REQUEST from " << from << ": \"" << card.title << "\" (" << people << (people == 1 ? " person" : " people") << ")" << (tags.contains("twreqp") ? " just for the chart leader " : " ") << card.link << std::endl;
     ++mSongRequestChanges;
     return true;
 }
@@ -574,7 +580,8 @@ void SonobusAudioProcessor::shareRequestList (const std::map<String, double> & s
         for (auto it = mReqListSentTo.begin(); it != mReqListSentTo.end();)   // (left: send again if they come back)
             it = seen.count(*it) ? std::next(it) : mReqListSentTo.erase(it);
         if (mSongRequests.isEmpty()) return;
-        for (auto & r : mSongRequests) items.add(requestToVar(r));
+        for (auto & r : mSongRequests) if (!r.onlyLeader) items.add(requestToVar(r));   // TW253: (not the ones just for the leader)
+        if (items.isEmpty()) return;
     }
     if (!amRequestLeader()) return;
     for (int i = 0; i < getNumberRemotePeers(); ++i) {

@@ -103,7 +103,8 @@ private:
             g.setColour (TwTheme::rushTitle() ? TwTheme::rushBrightBlue() : TwTheme::fixText(Colours::white));   // TW239: Rush: "2112" blue
             g.setFont(Font(14.0f, Font::bold));
             g.drawFittedText(r.song.title, area.removeFromTop(h / 2 + 1).withTrimmedTop(2), Justification::bottomLeft, 1);
-            const String who = (people > 1 ? String(people) + TRANS(" people: ") : String()) + r.from.joinIntoString(", ");
+            const String who = (people > 1 ? String(people) + TRANS(" people: ") : String()) + r.from.joinIntoString(", ")
+                             + (r.onlyLeader ? TRANS("  (just for the chart leader)") : String());   // TW253
             g.setColour(people > 1 ? Colour(0xffe8a33d) : TwTheme::rushTitle() ? TwTheme::rushPink() : TwTheme::fixText(Colours::lightgrey));
             g.setFont(Font(12.0f));
             g.drawFittedText(who, area, Justification::topLeft, 1);
@@ -225,6 +226,11 @@ private:
                        : l.isNotEmpty() ? l + TRANS(" picks")
                        : String();
         if (who.getText() != t) who.setText(t, dontSendNotification);
+        // TW253: where your requests go
+        const String hint = proc.getRequestsOnlyLeader() && !proc.amChartLeader()
+                          ? TRANS("Request a song (only ") + proc.getChartLeader() + TRANS(" sees it)... press Enter")
+                          : TRANS("Request a song... (press Enter)");
+        if (input.getTextToShowWhenEmpty() != hint) { input.setTextToShowWhenEmpty(hint, Colours::grey); input.repaint(); }
     }
 
     SonobusAudioProcessor & proc;

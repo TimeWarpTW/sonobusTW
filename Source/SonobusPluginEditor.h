@@ -202,6 +202,9 @@ public:
     StringArray mTwComingsShown;             // TW250: people listed as "came in" (only they get a "left" line)
     void twTestChatSave (const String & path); // TW249 test copies: write what Save Chat saves
     void twTestShowRequests (bool show) { showRequestsPanel(show); resized(); }
+    void twTestChatRequest();   // TW253
+    void twTestRequestTo (bool onlyLeader);
+    bool twTestRequestsShown() const;
     bool twTestRequestsButtonLit() const;
     String twTestLayout() const;
     String twTestRequestNote() const;

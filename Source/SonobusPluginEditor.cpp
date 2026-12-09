@@ -1408,6 +1408,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mChatView = std::make_unique<ChatView>(processor, currConnectionInfo);
     mChatView->setVisible(false);
     mChatView->addComponentListener(this);
+    mChatView->onRequestSong = [this] { if (mRequestsButton) mRequestsButton->triggerClick(); };   // TW253
     // TW195/TW198: the Song requests panel (its own panel; above the chat when both are open)
     mSongRequestBox = std::make_unique<SongRequestBox>(processor);
     mSongRequestBox->setVisible(false);
@@ -7905,3 +7906,7 @@ void SonobusAudioProcessorEditor::SonobusMenuBarModel::menuItemSelected (int men
 #endif
 }
 
+
+bool SonobusAudioProcessorEditor::twTestRequestsShown() const { return mSongRequestBox && mSongRequestBox->isVisible(); }   // TW253
+void SonobusAudioProcessorEditor::twTestChatRequest() { if (mChatView) mChatView->twTestRequestClick(); }   // TW253
+void SonobusAudioProcessorEditor::twTestRequestTo (bool onlyLeader) { if (mChatView) mChatView->twTestRequestTo(onlyLeader); std::cout << "REQUESTS go to: " << (onlyLeader ? "only the chart leader" : "everyone") << std::endl; }   // TW253

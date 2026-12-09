@@ -62,9 +62,12 @@ public:
     void twTestSend (const String & text) { mChatSendTextEditor->setText(text, false); commitChatMessage(); }   // test copies
     String twTestSaveText() const { return twOlderChatText() + mChatTextEditor->getText(); }   // TW249 test copies: what Save Chat saves
     int twTestShownFrom() const { return mTwRenderedFrom; }   // TW249 test copies
+    void twTestRequestClick() { if (mRequestSongButton) mRequestSongButton->triggerClick(); }   // TW253 test copies
 
     ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connectinfo);
     ~ChatView();
+
+    std::function<void()> onRequestSong;   // TW253: the Request a song button under the heading
 
     void paint (Graphics&) override;
     void resized() override;
@@ -157,6 +160,14 @@ protected:
     std::unique_ptr<SonoDrawableButton> mChatTabMenuButton;
     std::unique_ptr<SonoDrawableButton> mSendButton;
     std::unique_ptr<TwComingsGoings> mComings;   // TW250
+    std::unique_ptr<SonoDrawableButton> mRequestSongButton;   // TW253
+    std::unique_ptr<SonoDrawableButton> mRequestArrowButton;  // TW253: to everyone / only the chart leader
+    FlexBox requestBox;                                       // TW253
+    void showRequestToMenu();
+public:
+    void twTestRequestTo (bool onlyLeader) { processor.setRequestsOnlyLeader(onlyLeader); updateRequestTip(); }
+private:
+    void updateRequestTip();
 
     // URL position list
     struct cmpRange {

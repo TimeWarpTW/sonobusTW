@@ -562,7 +562,11 @@ public:
     // on SonobusTW, hidden; regular SonoBus gets a chat line). The same song asked for again joins its line,
     // and songs asked for by more people come first. The leader (whoever ticked "Take requests", else whoever
     // called the last song) picks one to call; a song that's called leaves everyone's list.
-    struct SongRequest { SongCard song; StringArray from; int64 firstAt = 0; };
+    // onlyLeader (TW253): sent just to the chart leader - it's on their list and the requester's, nobody else's
+    struct SongRequest { SongCard song; StringArray from; int64 firstAt = 0; bool onlyLeader = false; };
+    // TW253: where your song requests go: everyone in the room (the default) or only the chart leader
+    void setRequestsOnlyLeader (bool yes) { mState.state.setProperty("twReqOnlyLeader", yes, nullptr); }
+    bool getRequestsOnlyLeader() const { return (bool) mState.state.getProperty("twReqOnlyLeader", false); }
     // TW252: the Chart leader - one person in the room calls songs for everyone (the chat line, the song at
     // the top of the window, charts opening in everyone's browser / Chart window, song requests, the Song
     // Wheel). By default whoever has been in the room longest (who started it), among SonobusTW copies that

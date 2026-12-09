@@ -1086,6 +1086,9 @@ public:
                                         if (title == "layout") { std::cout << "LAYOUT " << ed->twTestLayout() << std::endl; return; }
                                         if (title.startsWith("chat:")) { ed->twTestChat(title.substring(5)); std::cout << "CHAT test sent: " << title.substring(5) << std::endl; return; }   // TW239
                                         if (title == "chatlit") { std::cout << "CHAT button lit: " << (ed->twTestChatButtonLit() ? "yes" : "no") << std::endl; return; }
+                                        if (title == "reqto:leader" || title == "reqto:all") { ed->twTestRequestTo(title.endsWith("leader")); return; }   // TW253
+                                        if (title == "chatrequest") { ed->twTestChatRequest(); Component::SafePointer<SonobusAudioProcessorEditor> se(ed);
+                                            Timer::callAfterDelay(500, [se] { if (se) std::cout << "REQUESTS panel after the chat's Request a song: " << (se->twTestRequestsShown() ? "open" : "closed") << std::endl; }); return; }   // TW253
                                         if (title == "openchat" || title == "closechat") { ed->twTestShowChat(title == "openchat"); std::cout << "CHAT panel " << (title == "openchat" ? "opened" : "closed") << std::endl; return; }
                                         if (title == "mainpic") {
                                             const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
