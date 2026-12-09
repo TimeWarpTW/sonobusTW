@@ -198,6 +198,8 @@ public:
     bool twTestChatButtonLit() const;
     void twTestShowChat (bool show) { showChatPanel(show); resized(); }
     void twTestChat (const String & text);   // TW239 test copies: send a chat message
+    void twTestChatFill (int n);             // TW249 test copies: n chat messages at once
+    void twTestChatSave (const String & path); // TW249 test copies: write what Save Chat saves
     void twTestShowRequests (bool show) { showRequestsPanel(show); resized(); }
     bool twTestRequestsButtonLit() const;
     String twTestLayout() const;

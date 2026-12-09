@@ -489,6 +489,7 @@ namespace ChartView
         void paint (Graphics & g) override { g.fillAll(TwTheme::tint(Colour(0xff22344a))); }
         bool snapshot (const String & path) { return browser.snapshot(path); }   // test copies
         bool runJs (const String & js) { return browser.runJavascript(js); }   // test copies
+        void unload() { browser.show("about:blank"); }   // TW249: an empty page in place of the chart (frees its memory)
     private:
         Label title;
         TextButton webButton;
@@ -520,11 +521,32 @@ namespace ChartView
     // stuck on "Loading song..." with Lounge charts after the old one was thrown away.)
     inline bool isOpen() { return window() != nullptr && window()->isVisible(); }
 
+    // TW249: 10 minutes after you close the Chart window, its page is emptied, so a chart site (often full
+    // of ads) stops running and using memory in the background. Opening the chart again then loads it fresh.
+    // (The window itself is kept - see TW174b above.) Test copies: TW_CHART_UNLOAD_SECS sets the wait.
+    inline bool & unloaded() { static bool u = false; return u; }
+    struct UnloadTimer : public Timer
+    {
+        void timerCallback() override
+        {
+            stopTimer();
+            if (window() == nullptr || window()->isVisible() || unloaded()) return;
+            if (auto * c = window()->content()) { c->unload(); unloaded() = true; std::cout << "CHART page emptied (closed for a while)" << std::endl; }
+        }
+    };
+    inline UnloadTimer & unloadTimer() { static UnloadTimer t; return t; }
+    inline int unloadAfterMs()
+    {
+        const String e = SystemStats::getEnvironmentVariable("TW_CHART_UNLOAD_SECS", {});
+        return e.isNotEmpty() ? jmax(1, e.getIntValue()) * 1000 : 10 * 60 * 1000;
+    }
+
     inline void close()
     {
         if (!isOpen()) return;
         std::cout << "CHART window closed" << std::endl;
         window()->setVisible(false);
+        unloadTimer().startTimer(unloadAfterMs());   // TW249
         changed();
         if (auto & f = onClosed()) MessageManager::callAsync([] { if (auto & g = onClosed()) g(); });   // TW223
     }
@@ -534,6 +556,7 @@ namespace ChartView
     inline bool reshow()
     {
         if (window() == nullptr || last().url.isEmpty()) return false;
+        if (unloaded()) { std::cout << "CHART page was emptied: loading it again" << std::endl; return false; }   // TW249
         if (shownScroll() != scrollPages()) return false;   // TW201: Chart pages was changed since: load it again the new way
         std::cout << "CHART window shown again: \"" << last().title << "\"" << std::endl;
         window()->setVisible(true);
@@ -567,6 +590,7 @@ namespace ChartView
         if (!drawsVertical(url)) url = pagesUrl(url);   // TW200 (TW202: on a Mac the window draws Vertical itself)
         shownScroll() = scrollPages();
         std::cout << "CHART window shows \"" << songTitle << "\": " << url << std::endl;
+        unloadTimer().stopTimer(); unloaded() = false;   // TW249
         last().url = url;
         last().title = songTitle;
         const bool wasOpen = isOpen();

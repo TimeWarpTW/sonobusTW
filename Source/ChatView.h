@@ -26,6 +26,8 @@ class ChatView : public Component
 public:
     void twApplyThemeText();   // TW239: the Rush theme's colours on the heading
     void twTestSend (const String & text) { mChatSendTextEditor->setText(text, false); commitChatMessage(); }   // test copies
+    String twTestSaveText() const { return twOlderChatText() + mChatTextEditor->getText(); }   // TW249 test copies: what Save Chat saves
+    int twTestShownFrom() const { return mTwRenderedFrom; }   // TW249 test copies
 
     ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connectinfo);
     ~ChatView();
@@ -108,6 +110,8 @@ protected:
     MouseCursor mTextCursor = { MouseCursor::IBeamCursor };
 
     int lastShownCount = 0;
+    int mTwRenderedFrom = 0;   // TW249: the chat window shows messages from here on (the latest few hundred)
+    String twOlderChatText() const;   // TW249: the messages before that, as plain text (for Save Chat)
 
     std::unique_ptr<TabbedButtonBar> mChatTabs;
     std::unique_ptr<Component> mChatContainer;

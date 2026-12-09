@@ -6095,6 +6095,21 @@ void SonobusAudioProcessorEditor::twTestShowPanels(bool show)
 // SonobusTW: Options > Theme changed - new colours everywhere, right away
 // TW205: the "SonobusTW" title - in the Rush theme in Ultra (heavy slab serif, like "RUSH 2112" on the cover)
 void SonobusAudioProcessorEditor::twTestChat (const String & text) { if (mChatView) mChatView->twTestSend(text); }
+void SonobusAudioProcessorEditor::twTestChatFill (int n)
+{
+    if (!mChatView) return;
+    const double t0 = Time::getMillisecondCounterHiRes();
+    for (int i = 1; i <= n; ++i)
+        mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::UserType, processor.getCurrentJoinedGroup(), "Filler", "", "", "Test message number " + String(i)), true);
+    std::cout << "CHAT filled with " << n << " messages in " << String((Time::getMillisecondCounterHiRes() - t0) / 1000.0, 2)
+              << " s; the window shows from message " << mChatView->twTestShownFrom() << " of " << processor.getAllChatEvents().size() << std::endl;
+}
+void SonobusAudioProcessorEditor::twTestChatSave (const String & path)
+{
+    if (!mChatView) return;
+    File(path).replaceWithText(mChatView->twTestSaveText());
+    std::cout << "CHAT saved to " << path << std::endl;
+}
 
 void SonobusAudioProcessorEditor::twSetTitleFont()
 {

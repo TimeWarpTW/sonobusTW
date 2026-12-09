@@ -1124,7 +1124,12 @@ namespace TwTheme
     // drawing). It's drawn again only when something it depends on changes: the theme, the area's size, the
     // screen's sharpness, your own background picture or its settings, or the Miles Davis shadow strength.
     struct ArtCache { Image image; String key; uint32 used = 0; };
-    inline ArtCache * artCaches() { static ArtCache c[3]; return c; }   // a few kept at once (e.g. Retina screen and a normal one)
+    inline ArtCache * artCaches() { static ArtCache c[2]; return c; }   // two kept at once (e.g. Retina screen and a normal one) - TW249: was 3
+    // TW249: a theme without a picture: let go of the kept pictures (about 10 MB each)
+    inline void releaseArt()
+    {
+        for (int i = 0; i < 2; ++i) if (artCaches()[i].image.isValid()) { artCaches()[i] = ArtCache(); std::cout << "ARTCACHE released" << std::endl; }
+    }
     inline void drawArt (Graphics & g, juce::Rectangle<float> r)
     {
         if (!hasArt() || r.isEmpty()) return;
@@ -1164,10 +1169,10 @@ namespace TwTheme
                 << "|" << up.path << "|" << up.opacity << "|" << up.size << "|" << up.blur << "|" << (up.image.isValid() ? 1 : 0);
             ArtCache * all = artCaches();
             ArtCache * found = nullptr;
-            for (int i = 0; i < 3 && found == nullptr; ++i) if (all[i].key == key && all[i].image.isValid()) found = all + i;
+            for (int i = 0; i < 2 && found == nullptr; ++i) if (all[i].key == key && all[i].image.isValid()) found = all + i;
             if (found == nullptr) {   // not kept yet: replace the one used longest ago
                 found = all;
-                for (int i = 1; i < 3; ++i) if (all[i].used < found->used) found = all + i;
+                for (int i = 1; i < 2; ++i) if (all[i].used < found->used) found = all + i;
                 found->key = {};
             }
             auto & c = *found;

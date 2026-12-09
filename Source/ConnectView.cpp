@@ -1046,9 +1046,11 @@ void ConnectView::publicGroupLogin()
 
         if (!processor.isConnectedToServer()) {
 
-            Timer::callAfterDelay(100, [this,info] {
-                connectWithInfo(info, true);
-                updatePublicGroups();
+            Component::SafePointer<ConnectView> safeThis(this);   // TW249: (the window may have closed by then)
+            Timer::callAfterDelay(100, [safeThis,info] {
+                if (!safeThis) return;
+                safeThis->connectWithInfo(info, true);
+                safeThis->updatePublicGroups();
             });
         }
     }
@@ -1455,10 +1457,12 @@ void ConnectView::connectWithInfo(const AooServerConnectionInfo & info, bool all
     {
         processor.disconnectFromServer();
 
-        Timer::callAfterDelay(100, [this] {
-            processor.connectToServer(currConnectionInfo.serverHost, currConnectionInfo.serverPort, currConnectionInfo.userName, currConnectionInfo.userPassword);
+        Component::SafePointer<ConnectView> safeThis(this);   // TW249: (the window may have closed by then)
+        Timer::callAfterDelay(100, [safeThis] {
+            if (!safeThis) return;
+            safeThis->processor.connectToServer(safeThis->currConnectionInfo.serverHost, safeThis->currConnectionInfo.serverPort, safeThis->currConnectionInfo.userName, safeThis->currConnectionInfo.userPassword);
            // updateState();
-            listeners.call(&ConnectView::Listener::connectionsChanged, this);
+            safeThis->listeners.call(&ConnectView::Listener::connectionsChanged, safeThis.getComponent());
 
         });
 

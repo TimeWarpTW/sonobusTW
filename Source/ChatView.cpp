@@ -231,8 +231,9 @@ void ChatView::resized()
             // call resized again shortly for some time until the keyboard height is something
             DBG("Calling delayed resize:" << display->keyboardInsets.getTop() << " " << display->keyboardInsets.getBottom() << " " << display->keyboardInsets.getLeft() << " " <<
                 display->keyboardInsets.getRight());
-            Timer::callAfterDelay(200, [this]() {
-                resized();
+            Component::SafePointer<ChatView> safeThis(this);   // TW249: (the chat may have closed by then)
+            Timer::callAfterDelay(200, [safeThis]() {
+                if (safeThis) safeThis->resized();
             });
         }
 #elif JUCE_ANDROID
@@ -522,6 +523,9 @@ void ChatView::addNewChatMessages(const Array<SBChatEvent> & mesgs, bool refresh
 
 void ChatView::refreshMessages()
 {
+    // TW249: a long chat makes typing slow, so the window keeps only the latest 300 messages: when it
+    // passes 400, it's shown again from the latest 300 (Save Chat still saves everything)
+    if (processor.getAllChatEvents().size() - mTwRenderedFrom > 400) { refreshAllMessages(); return; }
     // only new ones since last refresh
     int count = jmin(processor.getAllChatEvents().size(), jmax(0, processor.getAllChatEvents().size() - lastShownCount));
 
@@ -538,7 +542,22 @@ void ChatView::refreshAllMessages()
     mLastChatViewStamp = 0;
 
     mChatTextEditor->clear();
-    processNewChatMessages(0, processor.getAllChatEvents().size());
+    mUrlRanges.clear();   // (link positions are found again as it's redrawn)
+    const int total = processor.getAllChatEvents().size();
+    mTwRenderedFrom = jmax(0, total - 300);   // TW249: only the latest 300
+    processNewChatMessages(mTwRenderedFrom, total - mTwRenderedFrom);
+}
+
+String ChatView::twOlderChatText() const
+{
+    String out;
+    auto & all = processor.getAllChatEvents();
+    for (int i = 0; i < jmin(mTwRenderedFrom, all.size()); ++i) {
+        const auto & e = all.getReference(i);
+        if (e.type == SBChatEvent::SystemType) out << "==  " << e.message << "\n";
+        else out << e.from << ": " << e.message << "\n";
+    }
+    return out;
 }
 
 struct FontSizeItemData : public GenericItemChooserItem::UserData
@@ -635,6 +654,7 @@ void ChatView::clearAll()
     mLastChatUserMessageStamp = 0;
     mLastChatEventFrom.clear();
     lastShownCount = 0;
+    mTwRenderedFrom = 0;
     mLastGlobalViewEventIndex = 0;
     mLastPrivateChatViewEventIndex.clear();
     
@@ -679,7 +699,7 @@ void ChatView::showSaveChat()
             if (url.isLocalFile()) {
                 File lfile = url.getLocalFile();
 
-                lfile.replaceWithText(safeThis->mChatTextEditor->getText());
+                lfile.replaceWithText(safeThis->twOlderChatText() + safeThis->mChatTextEditor->getText());   // TW249: with the older messages
             }
         }
 

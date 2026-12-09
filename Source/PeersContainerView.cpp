@@ -422,6 +422,7 @@ void PeersContainerView::paint(Graphics & g)
         g.reduceClipRegion(clip);
         TwTheme::drawArt(g, bounds.toFloat());
     }
+    else TwTheme::releaseArt();   // TW249
     g.setColour(outlineColor);
     g.drawRoundedRectangle(bounds.toFloat(), 6.0f, 0.5f);
 

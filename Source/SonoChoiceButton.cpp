@@ -96,8 +96,9 @@ void SonoChoiceButton::genericItemChooserSelected(GenericItemChooser *comp, int 
 
     setWantsKeyboardFocus(true);
 
-    Timer::callAfterDelay(200, [this](){
-        if (isShowing()) grabKeyboardFocus();
+    Component::SafePointer<SonoChoiceButton> safeThis(this);   // TW249: (the button may be gone by then, e.g. its player left)
+    Timer::callAfterDelay(200, [safeThis](){
+        if (safeThis && safeThis->isShowing()) safeThis->grabKeyboardFocus();
     });
 }
 

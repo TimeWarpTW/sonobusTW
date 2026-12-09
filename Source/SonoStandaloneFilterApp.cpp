@@ -1047,6 +1047,10 @@ public:
                                     if (title.startsWith("songwinlink:")) { if (auto & w = SongWindow::window()) if (auto * sp = w->panel()) sp->twTestLink(title.substring(12)); return; }   // TW224: call a link from the window
                                     if (title == "songwinclose") { if (SongWindow::window()) SongWindow::window()->closeButtonPressed(); return; }
                                     if (title == "chartclose") { ChartView::close(); return; }   // TW223: as if you closed the Chart window
+                                    if (title.startsWith("chartshow:")) { ChartView::showInWindow(title.substring(10), "Test chart"); return; }   // TW249: a chart straight into the Chart window
+                                    if (title.startsWith("chatfill:")) { if (auto * e = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) e->twTestChatFill(title.substring(9).getIntValue()); return; }   // TW249
+                                    if (title.startsWith("chatsave:")) { if (auto * e = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) e->twTestChatSave(title.substring(9)); return; }   // TW249
+                                    if (title == "chartreshow") { std::cout << "CHART reshow: " << (ChartView::reshow() ? "shown again as it was" : "not possible (load it again)") << std::endl; return; }   // TW249
                                     if (title == "browserback") { if (auto * e = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) e->twTestBackFromBrowser(); return; }   // TW223
                                     if (title == "chartpic") {   // test copies: a picture of what the Chart window's page shows
                                         const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});

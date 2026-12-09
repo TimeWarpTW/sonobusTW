@@ -114,9 +114,11 @@ SuggestNewGroupView::SuggestNewGroupView(SonobusAudioProcessor& proc) :  smallLN
             processor.suggestNewGroupToPeers(mGroupEditor->getText(), mGroupPassEditor->getText(), peers, mPublicToggle->getToggleState());
 
             if (connectToGroup) {
-                Timer::callAfterDelay(500, [this] {
-                    connectToGroup(mGroupEditor->getText(), mGroupPassEditor->getText(), mPublicToggle->getToggleState());
-                    dismissSelf();
+                Component::SafePointer<SuggestNewGroupView> safeThis(this);   // TW249: (it may have closed by then)
+                Timer::callAfterDelay(500, [safeThis] {
+                    if (!safeThis) return;
+                    safeThis->connectToGroup(safeThis->mGroupEditor->getText(), safeThis->mGroupPassEditor->getText(), safeThis->mPublicToggle->getToggleState());
+                    safeThis->dismissSelf();
                 });
             }
         }
