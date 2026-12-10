@@ -2767,6 +2767,21 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             String tags (CharPointer_UTF8((it++)->AsString()));
             String message (CharPointer_UTF8((it++)->AsString()));
 
+            // TW255: who sent it is the person on this connection (the name the room knows them by), not
+            // whatever name the message says - so nobody can pretend to be the chart leader
+            {
+                String realName;
+                {
+                    const ScopedReadLock sl (mCoreLock);
+                    for (auto * s : mRemotePeers)
+                        if (s->endpoint == endpoint && s->userName.isNotEmpty()) { realName = s->userName; break; }
+                }
+                if (realName.isNotEmpty() && realName != from) {
+                    std::cout << "CHAT a message said it was from \"" << from << "\" but came from " << realName << ": shown as " << realName << std::endl;
+                    from = realName;
+                }
+            }
+
             SBChatEvent chatevent(SBChatEvent::UserType, group, from, targets, tags, message);
             
             const StringArray tagList = StringArray::fromTokens(tags, ",", "");
@@ -2789,9 +2804,15 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
                         if (!t.startsWith("twwheeld=")) continue;
                         MemoryOutputStream mo;
                         if (!Base64::convertFromBase64(mo, t.substring(9))) break;
-                        const String json = mo.toUTF8();
-                        if (!JSON::parse(json).isObject()) break;
-                        { const ScopedLock sl(mSongLock); mSongWheelJson = json.substring(0, 20000); }
+                        const String raw = mo.toUTF8();
+                        const var parsed = JSON::parse(raw);
+                        if (!parsed.isObject()) break;
+                        // TW255: rebuilt from what was read, so nothing extra (e.g. a script tacked on after the
+                        // song list) can get into the Lounge Songs page
+                        const String json = JSON::toString(parsed, true);
+                        if (json.length() > 20000) break;
+                        if (json.length() + 2 < raw.trim().length()) std::cout << "WHEEL data from " << from << " had extra text after it: dropped" << std::endl;
+                        { const ScopedLock sl(mSongLock); mSongWheelJson = json; }
                         ++mSongWheelChanges;
                         std::cout << "WHEEL received from " << from << std::endl;
                         break;

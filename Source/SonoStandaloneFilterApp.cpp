@@ -1106,6 +1106,7 @@ public:
                                     }
                                     // TW252: chart leader tests
                                     if (title == "quit") { std::cout << "TEST quitting (saves settings)" << std::endl; MessageManager::callAsync([] { if (auto * app = JUCEApplicationBase::getInstance()) app->systemRequestedQuit(); }); return; }   // TW254
+                                    if (title.startsWith("wheelraw:")) { proc->sendSongWheel(title.substring(9)); return; }   // TW255 test: send wheel data as is
                                     if (title.startsWith("chartvote:")) { proc->setChartLeaderVote(title.substring(10)); return; }
                                     if (title.startsWith("callsong:")) { SonobusAudioProcessor::SongCard c; c.title = title.substring(9); proc->callSong(c); return; }
                                     if (title == "nowcard") { const auto c = proc->getNowPlaying(); String w; const String l = proc->getChartLeader(&w);

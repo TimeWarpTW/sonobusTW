@@ -118,11 +118,14 @@ void SonobusAudioProcessor::callSong (SongCard card)
     card.by = getCurrentUsername();
     card.room = getCurrentJoinedGroup();
     card.at = Time::currentTimeMillis();
+    // TW255 test copies only: pretend to be someone else (to check others' apps aren't fooled)
+    const String fakeName = SystemStats::getEnvironmentVariable("TW_TEST_FAKE_FROM", {});
 
     // TW252: only the chart leader's song goes to everyone; anyone else's is just for them
     String why;
     const String leader = getChartLeader(&why);
-    const bool forAll = leader == card.by;
+    const bool forAll = leader == card.by || fakeName.isNotEmpty();
+    if (fakeName.isNotEmpty()) card.by = fakeName;
     card.localOnly = !forAll;
     if (forAll) {
         const String tags = String(nowTag) + "," + dataTagPrefix + songToBase64(card);

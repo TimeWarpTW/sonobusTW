@@ -189,7 +189,7 @@ namespace LoungeSongs
       document.body.appendChild(f); setTimeout(() => f.remove(), 1000);
     }, 5600);
   }, 1500);
-} catch (e) {} })();)JS").replace("DATA", dataJson).replace("PREFIX", JSON::toString(var(wheelPrefix())))
+} catch (e) {} })();)JS").replace("PREFIX", JSON::toString(var(wheelPrefix()))).replace("DATA", JSON::toString(JSON::parse(dataJson), true))   /* TW255: clean data only, put in last */
                                     .replace("CALLER", caller ? "true" : "false");
     }
     // closes the wheel and puts the page's own buttons back
