@@ -235,6 +235,7 @@ public:
     float testThemeHue = 0.0f;   // --test-theme-hue <degrees>: Theme color (TW169)
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testWhosHerePic;      // --test-whoshere-pic <file.png> (TW234)
+    String testSendDelay;        // --test-send-delay <dir> <ms>: pictures before/after setting Send Delay to everyone
     String testSnap;             // --test-snap <file.png> <seconds>: a picture of the main window after that many seconds
     String testThemeScreens;     // --test-theme-screens <folder> <id,id,...>: pictures of the main window, Settings and Leader in those themes
     String testThemes;           // --test-themes <folder>: shows every theme in turn and saves a picture of each (theme-<id>.png)
@@ -701,6 +702,10 @@ public:
             if (arglist.containsOption("--test-theme-screens")) {
                 const int idx = arglist.indexOfOption("--test-theme-screens");
                 if (idx >= 0 && idx + 2 < arglist.size()) testThemeScreens = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
+            }
+            if (arglist.containsOption("--test-send-delay")) {
+                const int idx = arglist.indexOfOption("--test-send-delay");
+                if (idx >= 0 && idx + 2 < arglist.size()) testSendDelay = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
             }
             if (arglist.containsOption("--test-snap")) {
                 const int idx = arglist.indexOfOption("--test-snap");
@@ -1444,6 +1449,35 @@ public:
                                 std::cout << "WHOSHERE Connect tab picture " << png2.getFullPathName() << ((out2.openedOk() && fmt.writeImageToStream(img2, out2)) ? " saved" : " FAILED") << std::endl;
                             });
                         }
+                        if (testSendDelay.isNotEmpty()) {
+                            auto * proc = sonoproc;
+                            const File dir(testSendDelay.upToFirstOccurrenceOf("|", false, false));
+                            dir.createDirectory();
+                            const float ms = testSendDelay.fromFirstOccurrenceOf("|", false, false).getFloatValue();
+                            auto snapAndLog = [proc, dir] (const String & when) {
+                                for (int i = 0; i < proc->getNumberRemotePeers(); ++i) {
+                                    SonobusAudioProcessor::LatencyInfo li; proc->getRemotePeerLatencyInfo(i, li);
+                                    std::cout << "SENDDELAY [" << when << "] " << proc->getRemotePeerUserName(i) << ": send delay " << proc->getRemotePeerSendDelay(i)
+                                              << ", up (no delay) " << (int) lrintf(li.outgoingMs) << ", up shown should be " << (int) lrintf(li.outgoingMs + proc->getRemotePeerSendDelay(i))
+                                              << ", down " << (int) lrintf(li.incomingMs) << std::endl;
+                                }
+                                auto * ed = proc->getActiveEditor();
+                                Component * c = ed != nullptr ? ed->getTopLevelComponent() : nullptr;
+                                if (c == nullptr) { std::cout << "SENDDELAY no window" << std::endl; return; }
+                                Image img = c->createComponentSnapshot(c->getLocalBounds(), true, 1.0f);
+                                const File png = dir.getChildFile("senddelay-" + when + ".png");
+                                png.deleteFile();
+                                FileOutputStream out(png);
+                                PNGImageFormat fmt;
+                                std::cout << "SENDDELAY picture " << png.getFullPathName() << ((out.openedOk() && fmt.writeImageToStream(img, out)) ? " saved" : " FAILED") << std::endl;
+                            };
+                            Timer::callAfterDelay(18000, [snapAndLog] { snapAndLog("before"); });
+                            Timer::callAfterDelay(20000, [proc, ms] {
+                                for (int i = 0; i < proc->getNumberRemotePeers(); ++i) proc->setRemotePeerSendDelay(i, ms);
+                                std::cout << "SENDDELAY set to " << ms << " ms for everyone" << std::endl;
+                            });
+                            Timer::callAfterDelay(24000, [snapAndLog] { snapAndLog("after"); });
+                        }
                         if (testSnap.isNotEmpty()) {
                             auto * proc = sonoproc;
                             const File png(testSnap.upToFirstOccurrenceOf("|", false, false));
@@ -1681,12 +1715,18 @@ public:
                         if (testRenameName.isNotEmpty()) {
                             Component::SafePointer<SonobusAudioProcessorEditor> safeed (sonoeditor);
                             const String nm = testRenameName;
-                            Timer::callAfterDelay(8000, [safeed, nm] {
-                                if (safeed) {
-                                    const bool ok = safeed->changeNameInSession(nm);
-                                    std::cout << "test-rename to \"" << nm << "\": " << (ok ? "started" : "not in a group") << std::endl;
-                                }
-                            });
+                            // TW260: "first,second,..." renames again every 12 s (a second change in the same room)
+                            const StringArray names = StringArray::fromTokens(nm, ",", "");
+                            for (int i = 0; i < names.size(); ++i) {
+                                const String one = names[i].trim();
+                                const int gapMs = SystemStats::getEnvironmentVariable("TW_RENAME_GAP_MS", "12000").getIntValue();   // (test: how soon the next change comes)
+                                Timer::callAfterDelay(8000 + i * gapMs, [safeed, one] {
+                                    if (safeed) {
+                                        const bool ok = safeed->changeNameInSession(one);
+                                        std::cout << "test-rename to \"" << one << "\": " << (ok ? "started" : "not in a group") << std::endl;
+                                    }
+                                });
+                            }
                         }
 
                         if (loadSetupFilename.isNotEmpty()) {

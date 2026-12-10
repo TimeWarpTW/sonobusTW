@@ -1860,7 +1860,8 @@ void PeersContainerView::updatePeerViews(int specific)
             }
         } else {
             String latlab; // = juce::CharPointer_UTF8 ("\xe2\x86\x91"); // up arrow
-            latlab << (int)lrintf(latinfo.outgoingMs);
+            // show the up number including the Send Delay added for this person (display only)
+            latlab << (int)lrintf(latinfo.outgoingMs + processor.getRemotePeerSendDelay(i));
             //latlab  << "   |   ";
             //latlab << String(juce::CharPointer_UTF8 ("\xe2\x86\x93")); // down arrow
             String downlatlab;
