@@ -167,6 +167,14 @@ public:
 
     SongRequestList & getList() { return list; }
 
+    // TW259: the chat's "Request a song" row, shown along the bottom while this window is open (nullptr = none)
+    void setBottomRow (Component * row)
+    {
+        bottomRow = row;
+        if (row != nullptr) addAndMakeVisible(row);
+        resized();
+    }
+
     // TW239: the Rush theme's "2112" colours: the heading blue with a pink edge, names pink, typing blue
     void applyThemeText()
     {
@@ -202,6 +210,10 @@ public:
         top.removeFromLeft(2);
         title.setBounds(top.removeFromLeft(130));
         who.setBounds(top);
+        if (bottomRow != nullptr && bottomRow->getParentComponent() == this) {   // TW259
+            bottomRow->setBounds(r.removeFromBottom(32));
+            r.removeFromBottom(4);
+        }
         input.setBounds(r.removeFromBottom(26));
         r.removeFromBottom(3);
         r.removeFromTop(2);
@@ -213,6 +225,7 @@ public:
     }
 
 private:
+    Component::SafePointer<Component> bottomRow;   // TW259
     void timerCallback() override { updateWho(); }
     void updateWho()
     {

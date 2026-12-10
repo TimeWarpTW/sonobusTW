@@ -205,6 +205,7 @@ public:
     void twTestChatRequest();   // TW253
     void twTestComingsHeight (int h);   // TW254
     void twTestWhoCheck (const String & room);   // TW258
+    void twPlaceRequestRow();   // TW259
     void twTestRequestTo (bool onlyLeader);
     bool twTestRequestsShown() const;
     bool twTestRequestsButtonLit() const;

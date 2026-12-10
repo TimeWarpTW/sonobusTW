@@ -176,7 +176,10 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     mRequestSongButton->setTooltip(TRANS("Show/Hide Song Requests"));
     mRequestSongButton->setTitle(TRANS("Request a song"));
     mRequestSongButton->onClick = [this]() { if (onRequestSong) onRequestSong(); };
-    addAndMakeVisible(mRequestSongButton.get());
+    mRequestRow = std::make_unique<RequestRow>();   // TW259
+    mRequestRow->addAndMakeVisible(mRequestSongButton.get());
+    mRequestRow->button = mRequestSongButton.get();
+    addAndMakeVisible(mRequestRow.get());
     // the arrow on its right: send your requests to everyone, or only the chart leader
     mRequestArrowButton = std::make_unique<SonoDrawableButton>("requestto", DrawableButton::ButtonStyle::ImageOnButtonBackground);
     {
@@ -195,7 +198,8 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     mRequestArrowButton->setForegroundImageRatio(0.62f);
     mRequestArrowButton->setTitle(TRANS("Who sees your song requests"));
     mRequestArrowButton->onClick = [this]() { showRequestToMenu(); };
-    addAndMakeVisible(mRequestArrowButton.get());
+    mRequestRow->addAndMakeVisible(mRequestArrowButton.get());
+    mRequestRow->arrow = mRequestArrowButton.get();
     updateRequestTip();
 
     mComings = std::make_unique<TwComingsGoings>();   // TW250: who came and went
@@ -244,13 +248,9 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     chatContainerBox.flexDirection = FlexBox::Direction::column;
     chatContainerBox.items.add(FlexItem(minButtonWidth, titleheight, titleBox).withMargin(0).withFlex(0));
     chatContainerBox.items.add(FlexItem(2, 4).withMargin(0));
-    requestBox.items.clear();
-    requestBox.flexDirection = FlexBox::Direction::row;
-    requestBox.items.add(FlexItem(minButtonWidth, 32, *mRequestSongButton).withMargin(0).withFlex(1));
-    requestBox.items.add(FlexItem(2, 4).withMargin(0).withFlex(0));
-    requestBox.items.add(FlexItem(30, 32, *mRequestArrowButton).withMargin(0).withFlex(0));
-    chatContainerBox.items.add(FlexItem(minButtonWidth, 32, requestBox).withMargin(FlexItem::Margin(0, 4, 0, 4)).withFlex(0));   // TW253
-    chatContainerBox.items.add(FlexItem(2, 4).withMargin(0));
+    mRequestItem = chatContainerBox.items.size();   // TW259: the row (and the gap under it) shrink to nothing while it's away
+    chatContainerBox.items.add(FlexItem(minButtonWidth, mRequestRowHere ? 32.0f : 0.0f, *mRequestRow).withMargin(FlexItem::Margin(0, 4, 0, 4)).withFlex(0));   // TW253
+    chatContainerBox.items.add(FlexItem(2, mRequestRowHere ? 4.0f : 0.0f).withMargin(0));
     mComingsItem = chatContainerBox.items.size();   // TW254: its height can be dragged (remembered)
     chatContainerBox.items.add(FlexItem(minButtonWidth, (float) jlimit(36, 600, processor.getComingsHeight()), *mComings).withMargin(FlexItem::Margin(0, 4, 0, 4)).withFlex(0));   // TW250: above the chat
     chatContainerBox.items.add(FlexItem(2, 4).withMargin(0));
@@ -269,6 +269,21 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
 
     refreshAllMessages();
     updateTitles();
+}
+
+void ChatView::setRequestRowHere (bool here)
+{
+    if (here == mRequestRowHere) return;
+    mRequestRowHere = here;
+    if (here) addAndMakeVisible(mRequestRow.get());   // (takes it back from the Song requests window)
+    if (mRequestItem >= 0 && mRequestItem + 1 < chatContainerBox.items.size()) {
+        auto & row = chatContainerBox.items.getReference(mRequestItem);
+        auto & gap = chatContainerBox.items.getReference(mRequestItem + 1);
+        row.minHeight = row.height = here ? 32.0f : 0.0f;   // (these items take their size from minHeight)
+        row.associatedComponent = here ? mRequestRow.get() : nullptr;   // (so the chat's layout leaves it alone while it's away)
+        gap.minHeight = gap.height = here ? 4.0f : 0.0f;
+    }
+    resized();
 }
 
 ChatView::~ChatView()

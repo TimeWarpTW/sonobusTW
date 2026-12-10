@@ -180,7 +180,26 @@ public:
 private:
     std::unique_ptr<SonoDrawableButton> mRequestSongButton;   // TW253
     std::unique_ptr<SonoDrawableButton> mRequestArrowButton;  // TW253: to everyone / only the chart leader
-    FlexBox requestBox;                                       // TW253
+    // TW259: the two together in one row, so the row can move to the bottom of the Song requests window while
+    // that's open (and come back here when it closes)
+    struct RequestRow : public Component {
+        Component * button = nullptr, * arrow = nullptr;
+        void resized() override {
+            auto r = getLocalBounds();
+            if (arrow) arrow->setBounds(r.removeFromRight(30));
+            r.removeFromRight(2);
+            if (button) button->setBounds(r);
+        }
+    };
+    std::unique_ptr<RequestRow> mRequestRow;
+    int mRequestItem = -1;       // its place in chatContainerBox (height 0 while it's away)
+    bool mRequestRowHere = true;
+public:
+    Component * getRequestRow() { return mRequestRow.get(); }
+    // TW259: true = the row is shown under the Chat heading; false = it's away (in the Song requests window)
+    void setRequestRowHere (bool here);
+    bool isRequestRowHere() const { return mRequestRowHere; }
+private:
     void showRequestToMenu();
 public:
     void twTestRequestTo (bool onlyLeader) { processor.setRequestsOnlyLeader(onlyLeader); updateRequestTip(); }

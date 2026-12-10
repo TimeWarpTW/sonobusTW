@@ -4919,6 +4919,7 @@ void SonobusAudioProcessorEditor::componentVisibilityChanged (Component& compone
         }
 
         mTwColumnWasVisible = colnow;
+        twPlaceRequestRow();   // TW259
         mChatWasVisible = mChatView->isVisible();
         processor.setLastChatShown(mChatView->isVisible());
         processor.setLastRequestsShown(mSongRequestBox->isVisible());
@@ -6062,6 +6063,18 @@ void SonobusAudioProcessorEditor::twGrowForColumn(bool allowresize)
 #else
     mChatShowDidResize = false;
 #endif
+}
+
+// TW259: the chat's "Request a song" row sits at the bottom of the Song requests window while that's open,
+// and under the Chat heading otherwise
+void SonobusAudioProcessorEditor::twPlaceRequestRow()
+{
+    if (!mChatView || !mSongRequestBox) return;
+    const bool inRequests = mSongRequestBox->isVisible();
+    if (inRequests == !mChatView->isRequestRowHere()) return;
+    if (inRequests) { mSongRequestBox->setBottomRow(mChatView->getRequestRow()); mChatView->setRequestRowHere(false); }
+    else { mSongRequestBox->setBottomRow(nullptr); mChatView->setRequestRowHere(true); }
+    std::cout << "REQUESTROW now " << (inRequests ? "at the bottom of the Song requests window" : "under the Chat heading") << std::endl;
 }
 
 void SonobusAudioProcessorEditor::showRequestsPanel(bool show, bool allowresize)
