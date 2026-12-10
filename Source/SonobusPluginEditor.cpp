@@ -62,6 +62,14 @@ public:
     using Label::Label;
     void paint (Graphics & g) override
     {
+        if (TwTheme::jazzlabelTitle()) {   // TW257: in capitals, "SONOBUS" light blue and "TW" off-white, like the two-tone type on 1950s jazz covers
+            AttributedString as;
+            as.append("SONOBUS", getFont(), findColour(Label::textColourId));
+            as.append("TW", getFont(), Colour(0xfff2efe6));
+            as.setJustification(getJustificationType());
+            as.draw(g, getBorderSize().subtractedFrom(getLocalBounds()).toFloat());
+            return;
+        }
         if (!TwTheme::rushTitle()) { Label::paint(g); return; }
         static Typeface::Ptr ultra = Typeface::createSystemTypefaceFor (BinaryData::UltraRegular_ttf, BinaryData::UltraRegular_ttfSize);
         static Typeface::Ptr titan = Typeface::createSystemTypefaceFor (BinaryData::TitanOneRegular_ttf, BinaryData::TitanOneRegular_ttfSize);
@@ -6169,6 +6177,10 @@ void SonobusAudioProcessorEditor::twSetTitleFont()
     else if (TwTheme::ledzepTitle()) {   // TW256: heavy, chunky letters in orange, like (not the same as) "LED ZEPPELIN" on the cover
         static Typeface::Ptr titan = Typeface::createSystemTypefaceFor (BinaryData::TitanOneRegular_ttf, BinaryData::TitanOneRegular_ttfSize);
         mTitleLabel->setFont(Font(titan).withHeight(22.0f));
+    }
+    else if (TwTheme::jazzlabelTitle()) {   // TW257: tall bold capitals, like the type on 1950s jazz covers
+        static Typeface::Ptr pathway = Typeface::createSystemTypefaceFor (BinaryData::PathwayGothicOneRegular_ttf, BinaryData::PathwayGothicOneRegular_ttfSize);
+        mTitleLabel->setFont(Font(pathway).withHeight(26.0f).boldened());
     }
     else if (TwTheme::milesTitle()) {   // TW212: tall narrow letters like "MILES DAVIS" on Kind of Blue
         static Typeface::Ptr pathway = Typeface::createSystemTypefaceFor (BinaryData::PathwayGothicOneRegular_ttf, BinaryData::PathwayGothicOneRegular_ttfSize);
