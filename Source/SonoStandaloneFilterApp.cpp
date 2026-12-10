@@ -1017,6 +1017,8 @@ public:
                                         *panel = std::make_unique<SongPanel>(*proc, ed->songCalledHere());
                                     // "find:" = Just show me, otherwise Play for everyone
                                     // TW174: "inapp" = charts in the SonobusTW Chart window ("browser" = in the web browser, TW179); "cardbutton" = press the card's orange button
+                                    if (title == "screen:other" || title == "screen:this") { const bool o = title.endsWith("other"); proc->setChartOtherScreen(o); ChartView::otherScreen() = o; ChartView::forgetPlace(); std::cout << "CHART screen setting: " << (o ? "2nd screen" : "this screen") << std::endl; return; }   // TW254
+                                    if (title.startsWith("chartmove:")) { if (auto & w = ChartView::window()) { const auto t = StringArray::fromTokens(title.substring(10), ",", ""); if (t.size() == 4) w->setBounds(t[0].getIntValue(), t[1].getIntValue(), t[2].getIntValue(), t[3].getIntValue()); std::cout << "CHARTWIN moved to " << w->getScreenBounds().toString() << std::endl; } return; }   // TW254
                                     if (title == "inapp") { proc->setChartsInApp(true); ChartView::inApp() = true; std::cout << "CHART setting: SonobusTW Chart window" << std::endl; return; }
                                     if (title.startsWith("chartfollow:")) {   // TW226 test copies: click the link going to this address on the Chart window's page
                                         if (ChartView::window() != nullptr) if (auto * c = ChartView::window()->content())
@@ -1089,6 +1091,7 @@ public:
                                         if (title == "reqto:leader" || title == "reqto:all") { ed->twTestRequestTo(title.endsWith("leader")); return; }   // TW253
                                         if (title == "chatrequest") { ed->twTestChatRequest(); Component::SafePointer<SonobusAudioProcessorEditor> se(ed);
                                             Timer::callAfterDelay(500, [se] { if (se) std::cout << "REQUESTS panel after the chat's Request a song: " << (se->twTestRequestsShown() ? "open" : "closed") << std::endl; }); return; }   // TW253
+                                        if (title.startsWith("comingsh:")) { ed->twTestComingsHeight(title.substring(9).getIntValue()); return; }   // TW254
                                         if (title == "openchat" || title == "closechat") { ed->twTestShowChat(title == "openchat"); std::cout << "CHAT panel " << (title == "openchat" ? "opened" : "closed") << std::endl; return; }
                                         if (title == "mainpic") {
                                             const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
@@ -1102,6 +1105,7 @@ public:
                                         }
                                     }
                                     // TW252: chart leader tests
+                                    if (title == "quit") { std::cout << "TEST quitting (saves settings)" << std::endl; MessageManager::callAsync([] { if (auto * app = JUCEApplicationBase::getInstance()) app->systemRequestedQuit(); }); return; }   // TW254
                                     if (title.startsWith("chartvote:")) { proc->setChartLeaderVote(title.substring(10)); return; }
                                     if (title.startsWith("callsong:")) { SonobusAudioProcessor::SongCard c; c.title = title.substring(9); proc->callSong(c); return; }
                                     if (title == "nowcard") { const auto c = proc->getNowPlaying(); String w; const String l = proc->getChartLeader(&w);

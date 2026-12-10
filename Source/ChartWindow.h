@@ -76,6 +76,61 @@ namespace ChartView
 
     // true = charts show in the SonobusTW Chart window (a setting, kept in step by the editor)
     inline bool & inApp() { static bool b = false; return b; }
+    // TW254: open the Chart window on the other screen (when there are two or more)
+    inline bool & otherScreen() { static bool b = true; return b; }
+    // where SonobusTW's main window is (on screen), so the chart goes on another screen
+    inline std::function<juce::Rectangle<int>()> & mainWindowArea() { static std::function<juce::Rectangle<int>()> f; return f; }
+    // the spot you last moved / sized the Chart window to (kept in SonobusTW's settings folder)
+    inline File placeFile() { return supportDir() == File() ? File() : supportDir().getChildFile("SonobusTW Chart Window.txt"); }
+    inline juce::Rectangle<int> rememberedPlace()
+    {
+        const File f = placeFile();
+        if (f == File() || !f.existsAsFile()) return {};
+        const auto t = StringArray::fromTokens(f.loadFileAsString().trim(), " ", "");
+        if (t.size() != 4) return {};
+        return { t[0].getIntValue(), t[1].getIntValue(), t[2].getIntValue(), t[3].getIntValue() };
+    }
+    inline void rememberPlace (juce::Rectangle<int> r)
+    {
+        const File f = placeFile();
+        if (f == File() || r.getWidth() < 100 || r.getHeight() < 100) return;
+        f.replaceWithText(String(r.getX()) + " " + String(r.getY()) + " " + String(r.getWidth()) + " " + String(r.getHeight()));
+    }
+    inline void forgetPlace() { const File f = placeFile(); if (f != File()) f.deleteFile(); }
+    // the screens (test copies: TW_FAKE_SCREEN="x,y,w,h" adds a pretend second screen)
+    inline Array<juce::Rectangle<int>> screenAreas()
+    {
+        Array<juce::Rectangle<int>> a;
+        for (auto & d : Desktop::getInstance().getDisplays().displays) a.add(d.userArea);
+        const auto fake = StringArray::fromTokens(SystemStats::getEnvironmentVariable("TW_FAKE_SCREEN", {}), ",", "");
+        if (fake.size() == 4) a.add({ fake[0].getIntValue(), fake[1].getIntValue(), fake[2].getIntValue(), fake[3].getIntValue() });
+        return a;
+    }
+    // where the Chart window goes when it opens: your remembered spot (if it's on a screen that's there), else the
+    // other screen (filling most of it), else the middle of the screen SonobusTW is on
+    inline juce::Rectangle<int> chooseChartPlace (juce::Rectangle<int> size, String & why)
+    {
+        const auto screens = screenAreas();
+        if (screens.isEmpty()) { why = "no screens?"; return {}; }
+        const auto mainArea = mainWindowArea() ? mainWindowArea()() : juce::Rectangle<int>();
+        int mainScreen = 0;
+        for (int i = 0; i < screens.size(); ++i) if (!mainArea.isEmpty() && screens[i].contains(mainArea.getCentre())) { mainScreen = i; break; }
+        const auto spot = rememberedPlace();
+        if (!spot.isEmpty())
+            for (auto & s : screens)
+                if (s.contains(spot.getCentre())) { why = "where you last put it"; return spot.constrainedWithin(s); }
+        if (otherScreen() && screens.size() > 1) {
+            int best = -1;
+            for (int i = 0; i < screens.size(); ++i)
+                if (i != mainScreen && (best < 0 || screens[i].getWidth() * screens[i].getHeight() > screens[best].getWidth() * screens[best].getHeight())) best = i;
+            why = "the other screen";
+            return screens[best].reduced(jmin(30, screens[best].getWidth() / 20), jmin(30, screens[best].getHeight() / 20));
+        }
+        const auto s = screens[mainScreen];
+        why = screens.size() > 1 ? "this screen (Open on: This screen)" : "this screen (the only one)";
+        juce::ignoreUnused(size);   // (the usual size, 900 x 1000, not whatever it was last: it may have filled the other screen)
+        return juce::Rectangle<int>(jmin(900, s.getWidth() - 40), jmin(1000, s.getHeight() - 40)).withCentre(s.getCentre());
+    }
     // TW200: multi-page charts one page under another (scroll down), instead of the Lounge viewer's pages side by side
     inline bool & scrollPages() { static bool b = true; return b; }
     inline bool & shownScroll() { static bool b = true; return b; }   // TW201: the Chart pages setting when the window's chart was loaded
@@ -504,14 +559,27 @@ namespace ChartView
             setUsingNativeTitleBar(true);
             setContentOwned(new Content(), true);
             setResizable(true, false);
-            // fit the screen it opens on
-            if (auto * d = Desktop::getInstance().getDisplays().getPrimaryDisplay()) {
-                const auto area = d->userArea;
-                centreWithSize(jmin(getWidth(), area.getWidth() - 40), jmin(getHeight(), area.getHeight() - 40));
-            }
-            else centreWithSize(getWidth(), getHeight());
+            place();   // TW254
             setVisible(true);
         }
+        // TW254: put it where it goes (see chooseChartPlace)
+        void place()
+        {
+            String why;
+            const auto r = chooseChartPlace(getBounds(), why);
+            if (r.isEmpty()) return;
+            placing = true;
+            setBounds(r);
+            placing = false;
+            placedAt = Time::getMillisecondCounter();   // (the Mac settling it on screen isn't you moving it)
+            std::cout << "CHARTWIN placed on " << why << ": " << r.toString() << std::endl;
+        }
+        // you moved or resized it: remember that spot
+        void moved() override { DocumentWindow::moved(); keepPlace(); }
+        void resized() override { DocumentWindow::resized(); keepPlace(); }
+        void keepPlace() { if (!placing && isVisible() && isOnDesktop() && Time::getMillisecondCounter() - placedAt > 1500) rememberPlace(getScreenBounds()); }
+        bool placing = false;
+        uint32 placedAt = 0;
         void closeButtonPressed() override;
         Content * content() { return dynamic_cast<Content*>(getContentComponent()); }
     };
@@ -595,6 +663,7 @@ namespace ChartView
         last().title = songTitle;
         const bool wasOpen = isOpen();
         if (window() == nullptr) window() = std::make_unique<Window>();
+        else if (!wasOpen) window()->place();   // TW254 (a screen may have been plugged in or out since)
         window()->setName(songTitle.isNotEmpty() ? TRANS("SonobusTW Chart") + " - " + songTitle : TRANS("SonobusTW Chart"));
         if (auto * c = window()->content()) c->show(url, songTitle);
         window()->setVisible(true);

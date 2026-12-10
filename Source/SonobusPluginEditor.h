@@ -203,6 +203,7 @@ public:
     void twTestChatSave (const String & path); // TW249 test copies: write what Save Chat saves
     void twTestShowRequests (bool show) { showRequestsPanel(show); resized(); }
     void twTestChatRequest();   // TW253
+    void twTestComingsHeight (int h);   // TW254
     void twTestRequestTo (bool onlyLeader);
     bool twTestRequestsShown() const;
     bool twTestRequestsButtonLit() const;

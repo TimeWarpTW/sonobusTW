@@ -514,6 +514,19 @@ public:
             ChartView::changed();
         };
         addAndMakeVisible(chartWhere);
+        // TW254: which screen the Chart window opens on
+        chartScreen.addItem(TRANS("2nd screen"), 1);
+        chartScreen.addItem(TRANS("This screen"), 2);
+        chartScreen.setSelectedId(proc.getChartOtherScreen() ? 1 : 2, dontSendNotification);
+        chartScreen.setTooltip(TRANS("Where the SonobusTW Chart window opens: on a second screen (if you have one - the screen SonobusTW isn't on), or on this screen. If you move the Chart window, it opens where you put it next time."));
+        chartScreen.onChange = [this] {
+            const bool other = chartScreen.getSelectedId() == 1;
+            proc.setChartOtherScreen(other);
+            ChartView::otherScreen() = other;
+            ChartView::forgetPlace();   // (your choice wins over where you last put it)
+            std::cout << "CHART screen setting: " << (other ? "2nd screen" : "this screen") << std::endl;
+        };
+        addAndMakeVisible(chartScreen);
         // TW200: multi-page charts (Sonobus Lounge Songs): one page under another, or side by side
         pagesLabel.setText(TRANS("Chart pages:"), dontSendNotification);
         pagesLabel.setFont(Font(13.0f));
@@ -675,7 +688,8 @@ public:
             chartWhereLabel.setBounds(crow.removeFromLeft(108));
             chartWhere.setBounds(crow.removeFromLeft(220).reduced(0, 2));
             crow.removeFromLeft(10);
-            takeRequestsToggle.setBounds(crow);   // TW193
+            crow.removeFromLeft(2);
+            chartScreen.setBounds(crow.reduced(0, 2));   // TW254
             r.removeFromBottom(2);
             auto prow = r.removeFromBottom(28);   // TW200
             pagesLabel.setBounds(prow.removeFromLeft(108));
@@ -1942,6 +1956,7 @@ private:
     TextButton browseButton;     // TW165: Browse a list... (was the small arrow next to Find)
     ToggleButton takeRequestsToggle; // TW193: Take requests (TW252: hidden - the chart leader takes requests)
     TextButton leaderButton;         // TW252: Chart leader vote
+    ComboBox chartScreen;            // TW254: 2nd screen / This screen
     bool lastLead = true;
     Label requestsLabel;                                  // TW196
     SongRequestList requestsView { proc };                // TW196: the request list

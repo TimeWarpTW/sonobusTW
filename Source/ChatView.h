@@ -24,20 +24,33 @@ public:
 // TW250: a small box under the chat's typing area listing who came into the room and who left, with the time.
 // Each line goes after 30 minutes and it keeps at most 20, so it never grows (separate from the chat, so
 // typing stays quick).
-class TwComingsGoings : public Component, private Timer
+class TwComingsGoings : public Component, public SettableTooltipClient, private Timer
 {
 public:
     void add (const String & user, bool came)
     {
         entries.add({ Time::getCurrentTime(), user, came });
         while (entries.size() > maxEntries) entries.remove(0);
-        if (!isTimerRunning()) startTimer(jmin(30, jmax(1, keepSeconds() / 4)) * 1000);
+        if (!isTimerRunning()) startTimer(jmin(5, jmax(1, keepSeconds() / 4)) * 1000);   // (checked every 5 s)
         repaint();
     }
     int count() const { return entries.size(); }
     String lineText (int i) const { const auto & e = entries.getReference(i); return e.when.toString(false, true, false) + "  " + e.user + (e.came ? " came in" : " left"); }
     void paint (Graphics & g) override;
+    // TW254: drag the bottom edge to make it taller or shorter (double-click it: back to the usual size)
+    std::function<void (int newHeight, bool done)> onDragHeight;
+    static constexpr int gripH = 8;
+    bool onGrip (int y) const { return y >= getHeight() - gripH; }
+    void mouseMove (const MouseEvent & e) override { setMouseCursor(onGrip(e.y) ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor); }
+    void mouseEnter (const MouseEvent &) override { repaint(); }
+    void mouseExit (const MouseEvent &) override { setMouseCursor(MouseCursor::NormalCursor); repaint(); }
+    void mouseDown (const MouseEvent & e) override { dragging = onGrip(e.y); dragStartH = getHeight(); }
+    void mouseDrag (const MouseEvent & e) override { if (dragging && onDragHeight) onDragHeight(dragStartH + e.getDistanceFromDragStartY(), false); }
+    void mouseUp (const MouseEvent & e) override { if (dragging && onDragHeight) onDragHeight(dragStartH + e.getDistanceFromDragStartY(), true); dragging = false; }
+    void mouseDoubleClick (const MouseEvent & e) override { if (onGrip(e.y) && onDragHeight) onDragHeight(84, true); }
 private:
+    bool dragging = false;
+    int dragStartH = 0;
     void timerCallback() override
     {
         const Time cutoff = Time::getCurrentTime() - RelativeTime::seconds(keepSeconds());
@@ -49,8 +62,8 @@ private:
     struct Entry { Time when; String user; bool came; };
     Array<Entry> entries;
     static constexpr int maxEntries = 20;
-    // 30 minutes (test copies: TW_COMINGS_KEEP_SECS)
-    static int keepSeconds() { static const int k = SystemStats::getEnvironmentVariable("TW_COMINGS_KEEP_SECS", {}).isNotEmpty() ? jmax(1, SystemStats::getEnvironmentVariable("TW_COMINGS_KEEP_SECS", {}).getIntValue()) : 30 * 60; return k; }
+    // 1 minute (TW254; was 30 minutes. Test copies: TW_COMINGS_KEEP_SECS)
+    static int keepSeconds() { static const int k = SystemStats::getEnvironmentVariable("TW_COMINGS_KEEP_SECS", {}).isNotEmpty() ? jmax(1, SystemStats::getEnvironmentVariable("TW_COMINGS_KEEP_SECS", {}).getIntValue()) : 60; return k; }
 };
 
 class ChatView : public Component
@@ -160,6 +173,11 @@ protected:
     std::unique_ptr<SonoDrawableButton> mChatTabMenuButton;
     std::unique_ptr<SonoDrawableButton> mSendButton;
     std::unique_ptr<TwComingsGoings> mComings;   // TW250
+    int mComingsItem = -1;                       // TW254: its place in chatContainerBox (to change its height)
+public:
+    void twTestComingsHeight (int h) { if (mComings && mComings->onDragHeight) mComings->onDragHeight(h, true); }
+    int twComingsHeight() const { return mComings ? mComings->getHeight() : 0; }
+private:
     std::unique_ptr<SonoDrawableButton> mRequestSongButton;   // TW253
     std::unique_ptr<SonoDrawableButton> mRequestArrowButton;  // TW253: to everyone / only the chart leader
     FlexBox requestBox;                                       // TW253

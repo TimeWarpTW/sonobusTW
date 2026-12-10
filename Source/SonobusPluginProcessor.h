@@ -642,7 +642,13 @@ public:
     // TW200: multi-page Lounge charts: one page under another (open the PDF itself) or the Lounge viewer's pages side by side
     void setChartScrollPages (bool yes) { mState.state.setProperty("twChartScroll", yes, nullptr); }
     bool getChartScrollPages() const { return (bool) mState.state.getProperty("twChartScroll", true); }
-    bool getChartsInApp() const { return (bool) mState.state.getProperty("twChartsInApp", true); }   // TW179: the Chart window unless you chose your browser
+    bool getChartsInApp() const { return (bool) mState.state.getProperty("twChartsInApp", true); }
+    // TW254: the Chart window opens on a second screen (the one SonobusTW isn't on) when there is one
+    // TW254: the height of the chat's "Who came and went" box (you drag it)
+    void setComingsHeight (int h) { mState.state.setProperty("twComingsH", h, nullptr); }
+    int getComingsHeight() const { return (int) mState.state.getProperty("twComingsH", 84); }
+    void setChartOtherScreen (bool yes) { mState.state.setProperty("twChartOtherScreen", yes, nullptr); }
+    bool getChartOtherScreen() const { return (bool) mState.state.getProperty("twChartOtherScreen", true); }   // TW179: the Chart window unless you chose your browser
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)
     // what any SonoBus shares about its own audio: input / output block (ms); false = nothing shared yet
     bool getRemotePeerAudioLatencies(int index, float & inLatMs, float & outLatMs) const;

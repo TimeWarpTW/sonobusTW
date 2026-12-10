@@ -200,6 +200,14 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
 
     mComings = std::make_unique<TwComingsGoings>();   // TW250: who came and went
     addAndMakeVisible(mComings.get());
+    mComings->setTooltip(TRANS("Drag the bottom edge to make this taller or shorter (double-click it for the usual size). Lines clear after 1 minute."));
+    mComings->onDragHeight = [this] (int h, bool done) {   // TW254
+        if (mComingsItem < 0) return;
+        h = jlimit(36, jmax(60, getHeight() / 2), h);
+        chatContainerBox.items.getReference(mComingsItem).height = (float) h;
+        resized();
+        if (done) { processor.setComingsHeight(h); std::cout << "COMINGS box height now " << h << std::endl; }
+    };
 
 
     titleBox.items.clear();
@@ -243,7 +251,8 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     requestBox.items.add(FlexItem(30, 32, *mRequestArrowButton).withMargin(0).withFlex(0));
     chatContainerBox.items.add(FlexItem(minButtonWidth, 32, requestBox).withMargin(FlexItem::Margin(0, 4, 0, 4)).withFlex(0));   // TW253
     chatContainerBox.items.add(FlexItem(2, 4).withMargin(0));
-    chatContainerBox.items.add(FlexItem(minButtonWidth, 84, *mComings).withMargin(FlexItem::Margin(0, 4, 0, 4)).withFlex(0));   // TW250: above the chat
+    mComingsItem = chatContainerBox.items.size();   // TW254: its height can be dragged (remembered)
+    chatContainerBox.items.add(FlexItem(minButtonWidth, (float) jlimit(36, 600, processor.getComingsHeight()), *mComings).withMargin(FlexItem::Margin(0, 4, 0, 4)).withFlex(0));   // TW250: above the chat
     chatContainerBox.items.add(FlexItem(2, 4).withMargin(0));
     chatContainerBox.items.add(FlexItem(minButtonWidth, minitemheight, chatTextBox).withMargin(0).withFlex(1));
     //chatContainerBox.items.add(FlexItem(2, 1).withMargin(0));
@@ -892,6 +901,13 @@ void TwComingsGoings::paint (Graphics & g)
     g.setColour(headCol);
     g.setFont(Font(12.0f, Font::bold));
     g.drawText(TRANS("Who came and went"), area.removeFromTop(15), Justification::centredLeft, true);
+    // TW254: the grip on the bottom edge (drag to size it)
+    {
+        const float cx = getWidth() * 0.5f, gy = getHeight() - 4.0f;
+        g.setColour(headCol.withAlpha(isMouseOver() ? 0.7f : 0.35f));
+        g.fillRoundedRectangle(cx - 14.0f, gy - 1.0f, 28.0f, 2.5f, 1.2f);
+        area.removeFromBottom(TwComingsGoings::gripH - 3);
+    }
     const int lineH = 15;
     const int fit = jmax(0, area.getHeight() / lineH);
     if (entries.isEmpty()) {

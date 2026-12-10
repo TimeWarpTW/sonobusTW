@@ -981,6 +981,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     ChartView::inApp() = processor.getChartsInApp();
     ChartView::scrollPages() = processor.getChartScrollPages();   // TW200
     ChartView::supportDir() = processor.getSupportDir();   // TW216: where remembered not-secure websites are kept
+    ChartView::otherScreen() = processor.getChartOtherScreen();   // TW254
+    ChartView::mainWindowArea() = [this]() { return getScreenBounds(); };
     ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };
     // TW219: a chart clicked on a web page in the Chart window: called for everyone, with its name in Now Playing
     // TW223: closing the chart of a song you called from Call a song opens that window again, as you left it
@@ -7910,3 +7912,4 @@ void SonobusAudioProcessorEditor::SonobusMenuBarModel::menuItemSelected (int men
 bool SonobusAudioProcessorEditor::twTestRequestsShown() const { return mSongRequestBox && mSongRequestBox->isVisible(); }   // TW253
 void SonobusAudioProcessorEditor::twTestChatRequest() { if (mChatView) mChatView->twTestRequestClick(); }   // TW253
 void SonobusAudioProcessorEditor::twTestRequestTo (bool onlyLeader) { if (mChatView) mChatView->twTestRequestTo(onlyLeader); std::cout << "REQUESTS go to: " << (onlyLeader ? "only the chart leader" : "everyone") << std::endl; }   // TW253
+void SonobusAudioProcessorEditor::twTestComingsHeight (int h) { if (mChatView) { mChatView->twTestComingsHeight(h); std::cout << "COMINGS box is " << mChatView->twComingsHeight() << " tall" << std::endl; } }   // TW254
