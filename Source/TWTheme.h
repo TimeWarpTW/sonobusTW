@@ -45,10 +45,11 @@ namespace TwTheme
             { "beatles",      "Beatles",       0xff2b2e28, 0xff1a1c18, 0xff2e302a, 0xfff0eadb, 0xff4f8fa3, 0xff6f8f62, 0xff3a3c34, 0xfff0eadb },   // TW244: Abbey Road - sky blue, tree green, asphalt grey, the crossing's off-white
             { "stevie",       "Stevie Wonder", 0xff3a1f19, 0xff22120e, 0xff35201b, 0xfffbe8d2, 0xffc9694a, 0xffd9a35e, 0xff4a2c24, 0xffeec07a },   // TW243: Songs in the Key of Life - its oranges, corals and golds, softened and darkened
             { "u2",           "U2",            0xff2b2520, 0xff100e0b, 0xff2a1a1e, 0xffeae4d9, 0xff8a1839, 0xffa2804c, 0xff3a2a26, 0xffc29a5c },   // TW240: The Unforgettable Fire cover - raspberry-maroon bands, gold lettering, a sepia photo with cream highlights
+            { "ledzeppelin",  "Led Zeppelin",  0xff1f1d1b, 0xff0a0909, 0xff1c1a18, 0xfff0ebe0, 0xffe0662a, 0xffd98a3a, 0xff2e2b28, 0xffe8743a },   // TW256: the first album cover - a black-and-white ink drawing of the airship on fire, the orange "LED ZEPPELIN" lettering
         };
         return list;
     }
-    inline int count() { return 17; }   // TW244: Beatles in, AC/DC out;   // TW240: U2 added; TW243: Stevie Wonder in; Spicy, Purple, Springsteen, Spring Green, French, US and GTI out   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
+    inline int count() { return 18; }   // TW256: Led Zeppelin in; TW244: Beatles in, AC/DC out;   // TW240: U2 added; TW243: Stevie Wonder in; Spicy, Purple, Springsteen, Spring Green, French, US and GTI out   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
 
     inline int & currentIndex() { static int idx = 0; return idx; }
     // TW169: Options > Theme color - turns all of a theme's colours around the colour wheel
@@ -233,7 +234,7 @@ namespace TwTheme
         if (hasUserPicture()) return true;
         const String id = current().id;
         return id == "rush" || id == "beatles" || id == "milesdavis" || id == "metallica" || id == "u2" || id == "stevie"
-            || id == "christmas";   // TW246
+            || id == "christmas" || id == "ledzeppelin";   // TW246; TW256
     }
 
     // how strong the Miles Davis photo shadow is (1 = normal)
@@ -1117,6 +1118,42 @@ namespace TwTheme
             g.fillRect(r.getX(), r.getY() + topH - 1.5f, w, 1.5f);
             g.fillRect(r.getX(), r.getBottom() - botH, w, 1.5f);
         }
+        else if (id == "ledzeppelin") {
+            // TW256: the first Led Zeppelin album cover (George Hardie's drawing of the airship on fire - public
+            // domain, see Source/art/ledzeppelin-SOURCE.txt) on the right, faint: the black ink is a dark shadow and
+            // the cream paper a slight light, so it sits in the theme's own dark colours. The "LED ZEPPELIN"
+            // lettering and the Atlantic logo are left out, and its left edge fades away.
+            struct Layers { Image shade, light; };
+            static const Layers layers = [] {
+                Layers l;
+                const Image src = ImageCache::getFromMemory(BinaryData::ledzeppelin_jpg, BinaryData::ledzeppelin_jpgSize);
+                const int iw = src.getWidth(), ih = src.getHeight();
+                l.shade = Image(Image::ARGB, iw, ih, true);
+                l.light = Image(Image::ARGB, iw, ih, true);
+                const Image::BitmapData in(src, Image::BitmapData::readOnly);
+                Image::BitmapData sh(l.shade, Image::BitmapData::writeOnly), li(l.light, Image::BitmapData::writeOnly);
+                for (int y = 0; y < ih; ++y)
+                    for (int x = 0; x < iw; ++x) {
+                        const float fx = (float) x / iw, fy = (float) y / ih;
+                        float m = jlimit(0.0f, 1.0f, fx / 0.5f) * jlimit(0.0f, 1.0f, fy / 0.06f);   // the left (and top) edge fades away
+                        m = m * m * (3.0f - 2.0f * m);
+                        float lum = in.getPixelColour(x, y).getBrightness();
+                        if (fx < 0.35f && fy < 0.08f) lum = 1.0f;                        // the lettering: paper
+                        if (fx > 0.84f && fx < 0.98f && fy > 0.88f && fy < 0.98f) lum = 0.0f;   // the logo: like the tower around it
+                        sh.setPixelColour(x, y, Colours::black.withAlpha(std::pow(1.0f - lum, 1.2f) * m));
+                        li.setPixelColour(x, y, Colour(0xffefe9dc).withAlpha(lum * m));
+                    }
+                return l;
+            }();
+            const float side = jmin(h, w * 0.75f);
+            const juce::Rectangle<float> dest(r.getRight() - side, r.getBottom() - side, side, side);
+            g.setImageResamplingQuality(Graphics::highResamplingQuality);
+            g.setOpacity(0.12f);
+            g.drawImage(layers.light, dest, RectanglePlacement::stretchToFit);
+            g.setOpacity(0.6f);
+            g.drawImage(layers.shade, dest, RectanglePlacement::stretchToFit);
+            g.setOpacity(1.0f);
+        }
     }
 
     // TW248: the background picture is drawn once and kept, then just copied on each redraw (the main area
@@ -1216,7 +1253,8 @@ namespace TwTheme
     inline bool u2Title() { return String(current().id) == "u2"; }
     inline bool stevieTitle() { return String(current().id) == "stevie"; }   // TW243
     inline bool beatlesTitle() { return String(current().id) == "beatles"; }   // TW244
-    inline bool metallicaTitle() { return String(current().id) == "metallica"; }   // TW241: grey metal letters, tilted up
+    inline bool metallicaTitle() { return String(current().id) == "metallica"; }
+    inline bool ledzepTitle() { return String(current().id) == "ledzeppelin"; }   // TW256: bold orange capitals   // TW241: grey metal letters, tilted up
     // TW241: the letters filled with brushed grey metal (light at the top and bottom, darker in the middle), with a
     // dark shadow below and a faint light edge above, like the "Black Album" cover's logo
     struct MetalLetters : public ImageEffectFilter {

@@ -6166,6 +6166,10 @@ void SonobusAudioProcessorEditor::twSetTitleFont()
         mTitleLabel->setFont(Font(kaushan).withHeight(25.0f));
     }
     else if (TwTheme::beatlesTitle()) mTitleLabel->setFont(Font(21.0f, Font::bold));   // TW244: plain bold, off-white
+    else if (TwTheme::ledzepTitle()) {   // TW256: heavy, chunky letters in orange, like (not the same as) "LED ZEPPELIN" on the cover
+        static Typeface::Ptr titan = Typeface::createSystemTypefaceFor (BinaryData::TitanOneRegular_ttf, BinaryData::TitanOneRegular_ttfSize);
+        mTitleLabel->setFont(Font(titan).withHeight(22.0f));
+    }
     else if (TwTheme::milesTitle()) {   // TW212: tall narrow letters like "MILES DAVIS" on Kind of Blue
         static Typeface::Ptr pathway = Typeface::createSystemTypefaceFor (BinaryData::PathwayGothicOneRegular_ttf, BinaryData::PathwayGothicOneRegular_ttfSize);
         mTitleLabel->setFont(Font(pathway).withHeight(25.0f));

@@ -565,6 +565,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/fonts/TitanOne-Regular.ttf
         Source/art/trumpeter.jpg
         Source/art/stevie-1975.jpg
+        Source/art/ledzeppelin.jpg
 	Source/DejaVuSans.ttf
         localization/localized_de.txt
         localization/localized_es.txt

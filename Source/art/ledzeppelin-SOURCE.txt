@@ -1,0 +1,6 @@
+ledzeppelin.jpg (Led Zeppelin theme background, TW256)
+Led Zeppelin (1969) album cover, drawing by George Hardie of the Hindenburg disaster.
+Wikimedia Commons lists it as public domain (the band name and the Atlantic logo are trademarks:
+the app blanks out both when it draws the picture).
+Source: https://commons.wikimedia.org/wiki/File:Led_Zeppelin_-_Led_Zeppelin_cover.jpg
+Resized to 900x900; the app turns it into a faint shadow on the dark theme when it draws it.
