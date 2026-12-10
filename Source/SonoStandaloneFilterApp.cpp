@@ -1091,6 +1091,7 @@ public:
                                         if (title == "reqto:leader" || title == "reqto:all") { ed->twTestRequestTo(title.endsWith("leader")); return; }   // TW253
                                         if (title == "chatrequest") { ed->twTestChatRequest(); Component::SafePointer<SonobusAudioProcessorEditor> se(ed);
                                             Timer::callAfterDelay(500, [se] { if (se) std::cout << "REQUESTS panel after the chat's Request a song: " << (se->twTestRequestsShown() ? "open" : "closed") << std::endl; }); return; }   // TW253
+                                        if (title.startsWith("whocheck:")) { ed->twTestWhoCheck(title.substring(9)); return; }   // TW258
                                         if (title.startsWith("comingsh:")) { ed->twTestComingsHeight(title.substring(9).getIntValue()); return; }   // TW254
                                         if (title == "openchat" || title == "closechat") { ed->twTestShowChat(title == "openchat"); std::cout << "CHAT panel " << (title == "openchat" ? "opened" : "closed") << std::endl; return; }
                                         if (title == "mainpic") {

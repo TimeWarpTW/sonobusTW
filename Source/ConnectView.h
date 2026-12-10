@@ -138,6 +138,8 @@ public:
     bool isCheckingAllRooms() const;
     void stopCheckingAllRooms();
     int numRoomsToCheck() const;
+    // test copies (TW258): press Who? on one room, then print which rooms show "checking..."
+    void twTestWhoCheck (const String & room);
     std::function<void()> onCheckAllRoomsFinished;
     // a message sent from Who's here? finished: room, to whom, your text, the outcome
     std::function<void(const String &, const String &, const String &, const PeekClient::Result &)> onMessageResult;

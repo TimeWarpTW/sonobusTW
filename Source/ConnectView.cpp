@@ -587,6 +587,22 @@ void ConnectView::autoCheckAllRooms()
     if (mConnectWhosHere) mConnectWhosHere->autoCheckAll();
 }
 
+void ConnectView::twTestWhoCheck (const String & room)
+{
+    if (!mConnectWhosHere) return;
+    mConnectWhosHere->stopCheckAll();
+    mConnectWhosHere->checkRoom(room);
+    Component::SafePointer<ConnectView> safeThis(this);
+    Timer::callAfterDelay(400, [safeThis, room] {
+        if (!safeThis || !safeThis->mConnectWhosHere) return;
+        auto & w = *safeThis->mConnectWhosHere;
+        for (auto & g : safeThis->publicGroupsListModel.roomNamesToCheck(String()))
+            std::cout << "WHOCHECK pressed Who? on " << room << ": room " << g << (w.isCheckingRoom(g) ? " shows checking..." : " no checking...")
+                      << (w.isCheckingAll() ? " (a check is running: before TW258 every room showed checking...)" : "") << std::endl;
+        safeThis->repaint();
+    });
+}
+
 void ConnectView::stopCheckingAllRooms()
 {
     if (mConnectWhosHere) mConnectWhosHere->stopCheckAll();
@@ -1920,7 +1936,7 @@ void ConnectView::PublicGroupsListModel::paintListBoxItem (int rowNumber, Graphi
             line << names << "  " << String(juce::CharPointer_UTF8("\xc2\xb7")) << "  "
                  << (secs < 60 ? TRANS("just now") : String(secs / 60) + TRANS(" min ago"));
         }
-        else if (parent->mConnectWhosHere && parent->mConnectWhosHere->isCheckingAll() && info.activeCount > 0) line = TRANS("checking...");
+        else if (parent->mConnectWhosHere && parent->mConnectWhosHere->isCheckingRoom(info.groupName) && info.activeCount > 0) line = TRANS("checking...");   // TW258: only under the room(s) actually being checked (was every room while any check ran)
         if (line.isNotEmpty()) {
             g.setFont(Font(13.0f));
             g.setColour (TwTheme::fixText(Colours::whitesmoke.withAlpha(0.6f)));

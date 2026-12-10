@@ -4795,6 +4795,12 @@ void SonobusAudioProcessorEditor::endStartupRoomCheck()
     }
 }
 
+void SonobusAudioProcessorEditor::twTestWhoCheck (const String & room)   // TW258 test: open PUBLIC GROUPS and press Who? on one room
+{
+    showConnectPopup(true);
+    mConnectView->twTestWhoCheck(room);
+}
+
 void SonobusAudioProcessorEditor::showConnectPopup(bool flag)
 {
     if (flag) {

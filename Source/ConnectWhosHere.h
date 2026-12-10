@@ -32,6 +32,8 @@ public:
     // if "Check all rooms automatically" is on. Lists younger than 2 minutes are kept.
     void autoCheckAll();
     bool isCheckingAll() const { return !queue.isEmpty() || peekingRoom.isNotEmpty(); }
+    // TW258: is this room being checked right now, or waiting its turn in Check all rooms?
+    bool isCheckingRoom (const String & room) const { return room.isNotEmpty() && (peekingRoom == room || queue.contains(room)); }
     // stop a Check all (the room being checked right now still finishes)
     void stopCheckAll() { queue.clear(); updateStatus(); }
     // called when a whole Check all has finished

@@ -182,8 +182,17 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsThemeChoice->setTitle(TRANS("Theme"));
     mOptionsThemeChoice->setTooltip(TRANS("Colours for SonobusTW on your screen. Other players don't see your theme. Level meters keep green / yellow / red in every theme."));
     mOptionsThemeChoice->addChoiceListener(this);
-    for (int i = 0; i < TwTheme::count(); ++i)
-        mOptionsThemeChoice->addItem(TRANS(TwTheme::themes()[i].name), i + 1);
+    {   // TW258: Classic first, then the rest in alphabetical order (each keeps its own id, so nothing saved changes)
+        Array<int> order;
+        for (int i = 1; i < TwTheme::count(); ++i) order.add(i);
+        std::sort(order.begin(), order.end(), [] (int a, int b) {
+            return TRANS(TwTheme::themes()[a].name).compareNatural(TRANS(TwTheme::themes()[b].name)) < 0; });
+        order.insert(0, 0);
+        for (int i : order) {
+            mOptionsThemeChoice->addItem(TRANS(TwTheme::themes()[i].name), i + 1);
+            if (SystemStats::getEnvironmentVariable("TW_THEME_ORDER", {}).isNotEmpty()) std::cout << "THEMEMENU " << TwTheme::themes()[i].name << std::endl;
+        }
+    }
     mOptionsThemeChoice->setSelectedId(TwTheme::indexOf(processor.getThemeId()) + 1);
     mOptionsThemeLabel = std::make_unique<Label>("", TRANS("Theme:"));
     configLabel(mOptionsThemeLabel.get(), false);
