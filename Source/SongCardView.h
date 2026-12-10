@@ -1251,7 +1251,7 @@ private:
     {
         const String t = titleEdit.getText().trim();
         const int list = selectedList();
-        const bool link = linkEdit.getText().trim().isNotEmpty() && !(prefillLink.isNotEmpty() && linkEdit.getText().trim() == prefillLink && t != prefillTitle.trim());
+        const bool link = linkEdit.getText().trim().isNotEmpty() && !linkIsAnotherSongs(t);   // TW262
         // TW170: Random pick - whatever is typed, a random song from the list is called for everyone
         if (everyone && randomPick() && SongSearch::canPickRandom(list)) { pickRandom(list); return; }
         if (t.isEmpty() && !link) {
@@ -1314,11 +1314,7 @@ private:
             }
         }
         // a different song typed over the one showing: its link isn't this song's (TW140)
-        if (&e == &titleEdit && prefillLink.isNotEmpty() && linkEdit.getText().trim() == prefillLink
-            && titleEdit.getText().trim() != prefillTitle) {
-            linkEdit.clear();
-            prefillLink.clear();
-        }
+        if (&e == &titleEdit) dropOtherSongsLink(titleEdit.getText(), "new title typed");   // TW262: any song's link, not just the one showing
         if (&e == &titleEdit && (showingMatches || pendingNoChart.isNotEmpty())) {
             showingMatches = false;
             pendingNoChart.clear();
@@ -1385,11 +1381,16 @@ private:
         }
         if (lead != lastLead) { lastLead = lead; updateJazzControls(); }
     }
-    void timerCallback() override { updateLeaderLine(); updateRequestsLabel(); }
+    void timerCallback() override { updateLeaderLine(); updateRequestsLabel(); if (++tabletTick % 2 == 0) updateTabletAddress(); }
+    int tabletTick = 0;
+    // TW262: kept current (every 2 s), so a new network (e.g. a phone's hotspot) shows its address
     void updateTabletAddress()
     {
         const auto & sv = TabletChart::server();
-        tabletAddress.setText(sv.running() ? TRANS("On the tablet, open: ") + sv.address() : String(), dontSendNotification);
+        const String t = sv.running() ? TRANS("On the tablet, open: ") + sv.address() : String();
+        if (t == tabletAddress.getText()) return;
+        tabletAddress.setText(t, dontSendNotification);
+        std::cout << "TABLET address shown: " << (t.isEmpty() ? String("(none)") : sv.address()) << std::endl;
     }
     void showLeaderMenu()
     {
@@ -1471,6 +1472,7 @@ private:
         tempoEdit.setText(s.tempo, false);
         notesEdit.setText(s.notes, false);
         linkEdit.setText(s.link, false);
+        prefillTitle = s.title; prefillLink = s.link;   // TW262: this link is this song's
         titleEdit.grabKeyboardFocus();
         titleEdit.moveCaretToEnd();
     }
@@ -1480,10 +1482,7 @@ private:
         SonobusAudioProcessor::SongCard c;
         c.title = titleEdit.getText().trim();
         // a different song typed over the one showing: its link isn't this song's (TW140)
-        if (prefillLink.isNotEmpty() && linkEdit.getText().trim() == prefillLink && c.title != prefillTitle.trim()) {
-            linkEdit.clear();
-            prefillLink.clear();
-        }
+        dropOtherSongsLink(c.title, "calling");   // TW262
         c.link = linkEdit.getText().trim();
         if (linkEdit.getText().trim().isNotEmpty() && SonobusAudioProcessor::SongCard::cleanLink(c.link).isEmpty()) {
             linkNotComplete();   // TW228: (now says why)
@@ -1704,6 +1703,7 @@ private:
             showChart(list, m);
             linkEdit.setText(m.url, false);   // so Play for everyone calls this one
             titleEdit.setText(m.title, false);
+            prefillTitle = m.title; prefillLink = m.url;   // TW262
             showingMatches = false;
             setStatus(TRANS("Showing \"") + m.title + TRANS("\" - press Play for everyone to call it."));
             recentList.updateContent(); updateClearListX();
@@ -1778,6 +1778,29 @@ public:
                                  : l.isNotEmpty() ? TRANS(" - ") + l + TRANS(" picks") : String()), dontSendNotification);
     }
     // the request the leader picked is off everyone's list once it's called (whatever the list calls it)
+    // TW262: the link in the link box belongs to another song than the title typed: the song that was
+    // showing, one filled in from a list, or any song called this session (a new title typed over it)
+    bool linkIsAnotherSongs (const String & title) const
+    {
+        const String l = linkEdit.getText().trim(), t = title.trim();
+        if (l.isEmpty() || t.isEmpty()) return false;
+        if (prefillLink.isNotEmpty() && l == prefillLink.trim() && t != prefillTitle.trim()) return true;
+        if (looksLikeSongPage(l)) return false;   // a songlist page: titles are looked up on it (TW227)
+        const auto now = proc.getNowPlaying();
+        if (now.link.trim() == l && now.title.trim() != t) return true;
+        for (auto & c : proc.getSongLog())
+            if (c.link.trim() == l && c.title.trim() != t) return true;
+        return false;
+    }
+    void dropOtherSongsLink (const String & title, const char * why)
+    {
+        if (!linkIsAnotherSongs(title)) return;
+        std::cout << "SONGSEARCH link box cleared (" << why << "): " << linkEdit.getText().trim() << " belongs to another song than \"" << title.trim() << "\"" << std::endl;
+        linkEdit.clear();
+        lastLinkText.clear();
+        prefillLink.clear();
+    }
+
     void pickedDone()
     {
         if (pickedRequest.isEmpty()) return;
@@ -1793,8 +1816,8 @@ public:
         keyEdit.clear();
         tempoEdit.clear();
         notesEdit.clear();
-        prefillTitle.clear();
-        prefillLink.clear();
+        prefillTitle = r.song.title;   // TW262: this link is this song's
+        prefillLink = r.song.link;
         pendingNoChart.clear();
         showingMatches = false;
         recentList.updateContent(); updateClearListX();
