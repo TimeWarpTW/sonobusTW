@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
+// SonobusTW (TW261): song charts on a tablet. With "Show charts on a tablet" on, SonobusTW runs a
+// tiny web page on your Wi-Fi (http://<this computer>:8765). Open that address once in the
+// tablet's web browser: the page follows the charts SonobusTW opens and shows each one.
+// Sites that refuse to be shown inside another page (Ultimate Guitar, Chordie, Real Book) get a
+// big "Open chart" button instead. Only reads - nothing on the tablet can change SonobusTW.
+
+#pragma once
+
+#include <JuceHeader.h>
+
+namespace TabletChart
+{
+    constexpr int firstPort = 8765;
+
+    // the chart the tablet should show (changes every time a chart is opened)
+    struct Now { String title, url, info, pdf; int seq = 0; };   // pdf: the PDF file, when the chart is one (the page draws it)
+    inline CriticalSection & lock() { static CriticalSection c; return c; }
+    inline Now & now() { static Now n; return n; }
+
+    // sites that refuse to be shown inside another page (checked TW261)
+    inline bool canShowInside (const String & url)
+    {
+        const String u = url.toLowerCase();
+        return !(u.contains("ultimate-guitar.com") || u.contains("chordie.com") || u.contains("realbook.site"));
+    }
+    // Google Drive: its "view" page refuses, its "preview" page is allowed
+    inline String tabletUrl (const String & url)
+    {
+        String u = url.trim();
+        if (u.containsIgnoreCase("drive.google.com/file/d/") && u.containsIgnoreCase("/view"))
+            u = u.replace("/view", "/preview", true);
+        return u;
+    }
+
+    // a link that is a PDF file (ends in .pdf, or 305Keepers' pdf.php)
+    inline bool looksLikePdf (const String & url)
+    {
+        const String path = url.upToFirstOccurrenceOf("#", false, false).upToFirstOccurrenceOf("?", false, false).toLowerCase();
+        return path.endsWith(".pdf") || path.endsWith("/pdf.php");
+    }
+
+    // pdf: the PDF behind the chart, if known (e.g. the file in a Lounge viewer link); empty: the link itself if it's a PDF
+    inline void publish (const String & url, const String & title, const String & info = {}, const String & pdf = {})
+    {
+        if (url.trim().isEmpty()) return;
+        const ScopedLock sl(lock());
+        auto & n = now();
+        if (n.url == tabletUrl(url) && n.title == title) { if (info.isNotEmpty()) n.info = info; return; }   // the same chart again
+        n.url = tabletUrl(url);
+        n.title = title;
+        n.info = info;
+        n.pdf = pdf.isNotEmpty() ? pdf : (looksLikePdf(url) ? url.trim() : String());
+        ++n.seq;
+        std::cout << "TABLET chart " << n.seq << ": \"" << title << "\" " << n.url << (n.pdf.isNotEmpty() ? " (PDF drawn on the page)" : canShowInside(n.url) ? "" : " (Open chart button)") << std::endl;
+    }
+
+    inline String jsonNow()
+    {
+        Now n;
+        { const ScopedLock sl(lock()); n = now(); }
+        DynamicObject::Ptr o = new DynamicObject();
+        o->setProperty("seq", n.seq);
+        o->setProperty("title", n.title);
+        o->setProperty("info", n.info);
+        o->setProperty("url", n.url);
+        o->setProperty("inside", canShowInside(n.url));
+        o->setProperty("pdf", n.pdf.isNotEmpty());
+        return JSON::toString(var(o.get()), true);
+    }
+
+    inline String pageHtml()
+    {
+        return R"HTML(<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SonobusTW Charts</title>
+<style>
+ html,body{margin:0;height:100%;background:#111;color:#eee;font-family:-apple-system,Helvetica,Arial,sans-serif}
+ #bar{display:flex;align-items:center;gap:12px;padding:6px 12px;background:#222;height:44px;box-sizing:border-box}
+ #title{font-size:20px;font-weight:bold;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #info{font-size:16px;color:#bbb}
+ a.btn{background:#e8743a;color:#000;text-decoration:none;font-weight:bold;padding:8px 14px;border-radius:8px;font-size:16px}
+ #frame{position:absolute;top:44px;left:0;right:0;bottom:0;width:100%;height:calc(100% - 44px);border:0;background:#fff}
+ #wait{position:absolute;top:44px;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+ #wait a.btn{font-size:26px;padding:20px 36px;margin-top:24px}
+ #msg{font-size:22px;color:#bbb}
+ #lost{color:#e66;font-size:14px}
+ #pages{position:absolute;top:44px;left:0;right:0;bottom:0;overflow:auto;-webkit-overflow-scrolling:touch;background:#333;display:none}
+ #pages canvas{display:block;margin:0 auto 8px;background:#fff}
+ #pmsg{color:#ddd;font-size:20px;text-align:center;padding:30px}
+</style></head><body>
+<div id="bar"><span id="title">SonobusTW Charts</span><span id="info"></span><span id="lost"></span><a class="btn" id="newtab" href="#" target="_blank" style="display:none">Open in new tab</a></div>
+<div id="wait"><div id="msg">Waiting for a chart&hellip;<br><br>When a chart opens in SonobusTW, it shows here.</div><a class="btn" id="open" href="#" target="_blank" style="display:none">Open chart</a></div>
+<iframe id="frame" style="display:none" allowfullscreen></iframe>
+<div id="pages"></div>
+<script>
+var seq=-1;
+function show(n){
+  seq=n.seq;
+  document.getElementById('title').textContent=n.title||'SonobusTW Charts';
+  document.getElementById('info').textContent=n.info||'';
+  document.title=(n.title?n.title+' - ':'')+'SonobusTW Charts';
+  var f=document.getElementById('frame'),w=document.getElementById('wait'),o=document.getElementById('open'),t=document.getElementById('newtab'),m=document.getElementById('msg');
+  var pg=document.getElementById('pages');pg.style.display='none';pg.innerHTML='';
+  if(!n.url){return;}
+  t.href=n.url;o.href=n.url;
+  if(n.pdf){f.src='about:blank';f.style.display='none';w.style.display='none';t.style.display='inline-block';pg.style.display='block';drawPdf(n.seq);return;}
+  if(n.inside){f.src=n.url;f.style.display='block';w.style.display='none';t.style.display='inline-block';}
+  else{f.src='about:blank';f.style.display='none';w.style.display='flex';o.style.display='inline-block';t.style.display='none';
+       m.innerHTML='';m.textContent='This site can\'t be shown inside this page.';}
+}
+var LIB='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/',lib=null,round=0,cur=null;
+// every page one under another, as wide as the screen (scroll down for the next)
+async function drawPdf(s){
+  var mine=++round,pg=document.getElementById('pages');
+  pg.innerHTML='<div id="pmsg">Loading chart&hellip;</div>';
+  try{
+    if(!lib){lib=await import(LIB+'pdf.min.mjs');lib.GlobalWorkerOptions.workerSrc=LIB+'pdf.worker.min.mjs';}
+    var pdf=await lib.getDocument('/pdf?seq='+s).promise;
+    if(mine!==round)return;
+    cur=pdf;await paint(pdf,mine);
+  }catch(e){if(mine===round)pg.innerHTML='<div id="pmsg">This chart could not be drawn here.<br><br><a class="btn" href="'+document.getElementById('newtab').href+'" target="_blank">Open chart</a></div>';}
+}
+async function paint(pdf,mine){
+  var pg=document.getElementById('pages'),sharp=Math.min(window.devicePixelRatio||1,3),first=true;
+  for(var i=1;i<=pdf.numPages;i++){
+    var page=await pdf.getPage(i),one=page.getViewport({scale:1});
+    var sc=Math.max(0.1,(pg.clientWidth-16)/one.width),vp=page.getViewport({scale:sc*sharp});
+    var c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);
+    c.style.width=Math.floor(one.width*sc)+'px';c.style.height=Math.floor(one.height*sc)+'px';
+    await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    if(mine!==round)return;
+    if(first){pg.replaceChildren(c);pg.scrollTop=0;first=false;}else pg.appendChild(c);
+  }
+  document.title=document.title.replace(/ \(\d+ pages?\)$/,'');
+}
+var redo;window.addEventListener('resize',function(){if(!cur)return;clearTimeout(redo);redo=setTimeout(function(){if(document.getElementById('pages').style.display==='block')paint(cur,++round);},300);});
+function poll(){
+  fetch('/now',{cache:'no-store'}).then(function(r){return r.json();}).then(function(n){
+    document.getElementById('lost').textContent='';
+    if(n.seq!==seq)show(n);
+  }).catch(function(){document.getElementById('lost').textContent='(SonobusTW not reachable)';});
+}
+poll();setInterval(poll,1500);
+</script></body></html>)HTML";
+    }
+
+    // the web page itself: a small background thread answering the tablet
+    class Server : public Thread
+    {
+    public:
+        Server() : Thread("TabletChart") {}
+        ~Server() override { stop(); }
+
+        bool start()
+        {
+            if (isThreadRunning()) return true;
+            for (int p = firstPort; p < firstPort + 10; ++p) {
+                listener = std::make_unique<StreamingSocket>();
+                if (listener->createListener(p, {})) { port = p; startThread(); std::cout << "TABLET page on " << address() << std::endl; return true; }
+            }
+            listener.reset();
+            port = 0;
+            std::cout << "TABLET page could not start (no free port)" << std::endl;
+            return false;
+        }
+        void stop()
+        {
+            if (!isThreadRunning()) return;
+            signalThreadShouldExit();
+            stopThread(3000);
+            if (listener) listener->close();
+            listener.reset();
+            port = 0;
+            std::cout << "TABLET page stopped" << std::endl;
+        }
+        bool running() const { return port > 0; }
+
+        // http://192.168.x.x:8765 (this computer's Wi-Fi address)
+        String address() const
+        {
+            if (port <= 0) return {};
+            String best;
+            for (auto & a : IPAddress::getAllAddresses(false)) {
+                const String s = a.toString();
+                if (s.startsWith("127.") || s.startsWith("169.254.")) continue;
+                if (best.isEmpty() || s.startsWith("192.168.") || (s.startsWith("10.") && !best.startsWith("192.168."))) best = s;
+            }
+            if (best.isEmpty()) best = "127.0.0.1";
+            return "http://" + best + ":" + String(port);
+        }
+
+        void run() override
+        {
+            while (!threadShouldExit()) {
+                if (listener == nullptr || listener->waitUntilReady(true, 300) != 1) continue;
+                std::unique_ptr<StreamingSocket> c(listener->waitForNextConnection());
+                if (c != nullptr) answer(*c);
+            }
+        }
+
+    private:
+        std::unique_ptr<StreamingSocket> listener;
+        std::atomic<int> port { 0 };
+
+        // JUCE's write sends one piece at a time: keep going until it's all out (big PDFs)
+        static bool writeAll (StreamingSocket & c, const void * data, size_t size)
+        {
+            auto * p = static_cast<const char *> (data);
+            size_t done = 0;
+            while (done < size) {
+                if (c.waitUntilReady(false, 10000) != 1) return false;
+                const int n = c.write(p + done, (int) std::min<size_t>(size - done, (size_t) 256 * 1024));
+                if (n <= 0) return false;
+                done += (size_t) n;
+            }
+            return true;
+        }
+
+        static void send (StreamingSocket & c, const String & type, const String & body, const String & status = "200 OK")
+        {
+            const MemoryBlock b(body.toRawUTF8(), body.getNumBytesAsUTF8());
+            String head;
+            head << "HTTP/1.1 " << status << "\r\nContent-Type: " << type << "\r\nContent-Length: " << (int) b.getSize()
+                 << "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+            writeAll(c, head.toRawUTF8(), head.getNumBytesAsUTF8());
+            writeAll(c, b.getData(), b.getSize());
+        }
+
+        // the current chart's PDF, fetched by this computer (so the tablet page may draw it); kept for the next ask
+        int cachedSeq = -1;
+        MemoryBlock cached;
+        void sendPdf (StreamingSocket & c)
+        {
+            Now n;
+            { const ScopedLock sl(lock()); n = now(); }
+            if (n.pdf.isEmpty()) { send(c, "text/plain", "No PDF", "404 Not Found"); return; }
+            if (cachedSeq != n.seq) {
+                cached.reset();
+                int status = 0;
+                if (auto in = URL(n.pdf).createInputStream(URL::InputStreamOptions(URL::ParameterHandling::inAddress)
+                                                             .withConnectionTimeoutMs(15000).withNumRedirectsToFollow(5).withStatusCode(&status))) {
+                    in->readIntoMemoryBlock(cached, 40 * 1024 * 1024);
+                }
+                cachedSeq = n.seq;
+                std::cout << "TABLET fetched PDF for chart " << n.seq << ": " << (int) cached.getSize() << " bytes (status " << status << ")" << std::endl;
+            }
+            if (cached.getSize() < 5 || memcmp(cached.getData(), "%PDF", 4) != 0) { cachedSeq = -1; send(c, "text/plain", "Not a PDF", "502 Bad Gateway"); return; }
+            String head;
+            head << "HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: " << (int) cached.getSize()
+                 << "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+            writeAll(c, head.toRawUTF8(), head.getNumBytesAsUTF8());
+            if (!writeAll(c, cached.getData(), cached.getSize())) std::cout << "TABLET PDF not fully sent (the tablet stopped listening)" << std::endl;
+        }
+
+        void answer (StreamingSocket & c)
+        {
+            // read the request's first line (the tablet only ever asks for "/" and "/now")
+            char buf[2048];
+            int got = 0;
+            while (got < (int) sizeof(buf) - 1 && c.waitUntilReady(true, 2000) == 1) {
+                const int n = c.read(buf + got, (int) sizeof(buf) - 1 - got, false);
+                if (n <= 0) break;
+                got += n;
+                buf[got] = 0;
+                if (String(buf).contains("\r\n\r\n")) break;
+            }
+            buf[jmax(0, got)] = 0;
+            const String req(buf);
+            const String path = req.fromFirstOccurrenceOf(" ", false, false).upToFirstOccurrenceOf(" ", false, false).upToFirstOccurrenceOf("?", false, false);
+            if (!req.startsWith("GET ")) send(c, "text/plain", "Only GET", "405 Method Not Allowed");
+            else if (path == "/" || path == "/index.html") send(c, "text/html; charset=utf-8", pageHtml());
+            else if (path == "/now") send(c, "application/json; charset=utf-8", jsonNow());
+            else if (path == "/pdf") sendPdf(c);
+            else send(c, "text/plain", "Not found", "404 Not Found");
+        }
+    };
+
+    inline Server & server() { static Server s; return s; }
+}

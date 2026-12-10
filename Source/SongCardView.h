@@ -11,6 +11,7 @@
 #include "LoungeSongsWindow.h"
 #include "SongSearch.h"
 #include "SongRequestBox.h"
+#include "TabletChart.h"
 
 // Ultimate Guitar's search page for a song title
 inline URL songSearchUrl (const String & title)
@@ -27,6 +28,16 @@ inline void openSongChart (const SonobusAudioProcessor::SongCard & card, int key
     if (card.link.isNotEmpty()) ChartView::open(card.link, t);
     else if (card.jazz) RealBook::resolve(card.title, key, [t] (const String & url) { ChartView::open(url, t); });
     else if (card.title.isNotEmpty()) ChartView::open(songSearchUrl(card.title).toString(true), t);
+}
+
+// TW261: a called song's chart goes to the tablet page, even when it doesn't open on this computer
+inline void sendSongToTablet (const SonobusAudioProcessor::SongCard & card, int key)
+{
+    if (!TabletChart::server().running() || card.isEmpty()) return;
+    const String t = card.title, info = card.keyTempoText();
+    if (card.link.isNotEmpty()) ChartView::toTablet(card.link, t, info);
+    else if (card.jazz) RealBook::resolve(card.title, key, [t, info] (const String & url) { ChartView::toTablet(url, t, info); });
+    else ChartView::toTablet(songSearchUrl(card.title).toString(true), t, info);
 }
 
 // The card shown at the top of the window.
@@ -550,6 +561,26 @@ public:
         forgetSitesButton.onClick = [this] { ChartView::forgetRememberedSites(); updateForgetSites(); sitesLabel.setText(TRANS("Forgotten."), dontSendNotification); };
         addAndMakeVisible(forgetSitesButton);
         updateForgetSites();
+        // TW261: charts on a tablet (a small web page on your Wi-Fi)
+        tabletLabel.setText(TRANS("Tablet:"), dontSendNotification);
+        tabletLabel.setFont(Font(13.0f));
+        addAndMakeVisible(tabletLabel);
+        tabletToggle.setButtonText(TRANS("Show charts on a tablet"));
+        tabletToggle.setTooltip(TRANS("Charts also show on a tablet (iPad or Android) on the same Wi-Fi: open the address shown here once in the tablet's web browser, and it follows each chart SonobusTW opens."));
+        tabletToggle.setToggleState(proc.getChartTablet(), dontSendNotification);
+        tabletToggle.onClick = [this] {
+            const bool on = tabletToggle.getToggleState();
+            proc.setChartTablet(on);
+            if (on) TabletChart::server().start(); else TabletChart::server().stop();
+            std::cout << "CHART tablet setting: " << (on ? "on" : "off") << std::endl;
+            updateTabletAddress();
+        };
+        addAndMakeVisible(tabletToggle);
+        tabletAddress.setFont(Font(13.0f, Font::bold));
+        tabletAddress.setColour(Label::textColourId, Colour(0xffe8a33d));
+        tabletAddress.setTooltip(TRANS("Type this address into the tablet's web browser (the tablet must be on the same Wi-Fi as this computer)."));
+        addAndMakeVisible(tabletAddress);
+        updateTabletAddress();
         updateJazzControls();
 
         // start from the song that's showing, so a small change (new key) is easy
@@ -694,6 +725,11 @@ public:
             auto prow = r.removeFromBottom(28);   // TW200
             pagesLabel.setBounds(prow.removeFromLeft(108));
             pagesChoice.setBounds(prow.removeFromLeft(300).reduced(0, 2));
+            r.removeFromBottom(2);
+            auto trow = r.removeFromBottom(28);   // TW261
+            tabletLabel.setBounds(trow.removeFromLeft(108));
+            tabletToggle.setBounds(trow.removeFromLeft(190));
+            tabletAddress.setBounds(trow);
             r.removeFromBottom(2);
             auto srow = r.removeFromBottom(28);   // TW216
             sitesLabel.setBounds(srow.removeFromLeft(108));
@@ -1350,6 +1386,11 @@ private:
         if (lead != lastLead) { lastLead = lead; updateJazzControls(); }
     }
     void timerCallback() override { updateLeaderLine(); updateRequestsLabel(); }
+    void updateTabletAddress()
+    {
+        const auto & sv = TabletChart::server();
+        tabletAddress.setText(sv.running() ? TRANS("On the tablet, open: ") + sv.address() : String(), dontSendNotification);
+    }
     void showLeaderMenu()
     {
         const auto names = proc.getChartLeaderCandidates();
@@ -1969,6 +2010,9 @@ private:
     ComboBox pagesChoice;
     Label sitesLabel;      // TW216
     TextButton forgetSitesButton;
+    Label tabletLabel;          // TW261: charts on a tablet
+    ToggleButton tabletToggle;
+    Label tabletAddress;
     Label listLabel;
     ListChoiceBox listChoice;   // TW217: saved songlists have an x to remove them
     bool searching = false;

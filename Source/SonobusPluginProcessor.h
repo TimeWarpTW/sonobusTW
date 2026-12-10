@@ -648,7 +648,10 @@ public:
     void setComingsHeight (int h) { mState.state.setProperty("twComingsH", h, nullptr); }
     int getComingsHeight() const { return (int) mState.state.getProperty("twComingsH", 84); }
     void setChartOtherScreen (bool yes) { mState.state.setProperty("twChartOtherScreen", yes, nullptr); }
-    bool getChartOtherScreen() const { return (bool) mState.state.getProperty("twChartOtherScreen", true); }   // TW179: the Chart window unless you chose your browser
+    bool getChartOtherScreen() const { return (bool) mState.state.getProperty("twChartOtherScreen", true); }
+    // TW261: charts also show on a tablet (a small web page on your Wi-Fi)
+    void setChartTablet (bool yes) { mState.state.setProperty("twChartTablet", yes, nullptr); }
+    bool getChartTablet() const { return (bool) mState.state.getProperty("twChartTablet", false); }   // TW179: the Chart window unless you chose your browser
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)
     // what any SonoBus shares about its own audio: input / output block (ms); false = nothing shared yet
     bool getRemotePeerAudioLatencies(int index, float & inLatMs, float & outLatMs) const;

@@ -990,6 +990,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     ChartView::scrollPages() = processor.getChartScrollPages();   // TW200
     ChartView::supportDir() = processor.getSupportDir();   // TW216: where remembered not-secure websites are kept
     ChartView::otherScreen() = processor.getChartOtherScreen();   // TW254
+    if (processor.getChartTablet()) TabletChart::server().start();   // TW261
     ChartView::mainWindowArea() = [this]() { return getScreenBounds(); };
     ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };
     // TW219: a chart clicked on a web page in the Chart window: called for everyone, with its name in Now Playing
@@ -2141,6 +2142,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
 {
     LoungeSongs::close();   // SonobusTW: the Lounge Songs window goes with it
+    TabletChart::server().stop();   // TW261
     ChartView::onChanged() = nullptr;
     ChartView::onPick() = nullptr;   // TW219
     ChartView::onFollowed() = nullptr;   // TW226
@@ -3883,6 +3885,8 @@ void SonobusAudioProcessorEditor::updateSongBanner()
         processor.setSongCardShown(false);
         show = false;
     }
+    // TW261: every called song (by anyone) goes to the tablet page
+    if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty()) sendSongToTablet(c, processor.getSongJazzKey());
     // "Open charts automatically": a song someone else called opens its chart (once)
     // (a song called from the Lounge Songs window opens for everyone, TW136)
     if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty() && (processor.getSongAutoCharts() || c.openAll)

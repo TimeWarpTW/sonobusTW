@@ -8,6 +8,7 @@
 #include <JuceHeader.h>
 #include "TWTheme.h"
 #include "CrossPlatformUtils.h"
+#include "TabletChart.h"
 
 namespace ChartView
 {
@@ -678,9 +679,16 @@ namespace ChartView
     inline std::function<void()> & onManyTabs() { static std::function<void()> f; return f; }
     constexpr int manyTabs = 10;
 
+    // TW261: a chart for the tablet page (a Lounge viewer link: its PDF, so the page draws it)
+    inline void toTablet (const String & url, const String & songTitle, const String & info = {})
+    {
+        if (TabletChart::server().running()) TabletChart::publish(url, songTitle, info, loungePdfUrl(url));
+    }
+
     // opens a song's chart: in the Chart window or your web browser (the setting)
     inline void open (const String & url, const String & songTitle)
     {
+        toTablet(url, songTitle);   // TW261: the tablet page shows it too
         if (inApp()) {
             if (lastBrowserChart().isNotEmpty()) replaceBrowserChart({});   // TW238: the last chart you opened in the browser closes
             showInWindow(url, songTitle);
