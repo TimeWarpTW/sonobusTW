@@ -2798,7 +2798,7 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             }
             // TW171: a shared Song Wheel (not shown as a chat line)
             if (tagList.contains("twwheel")) {
-                if (from != getChartLeader()) { std::cout << "WHEEL ignored from " << from << " (not the chart leader)" << std::endl; return false; }   // TW252
+                { const String l = getChartLeader(); if (l.isNotEmpty() && from != l) { std::cout << "WHEEL ignored from " << from << " (not the chart leader)" << std::endl; return false; } }   // TW252 (TW263: no leader: from anyone)
                 if (!isAddressBlocked(endpoint->ipaddr)) {
                     for (auto & t : tagList) {
                         if (!t.startsWith("twwheeld=")) continue;
@@ -2828,7 +2828,7 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
                     if (songChatIsDriveFolder(tagList)) { std::cout << "SONG ignored a Google Drive folder link called by " << from << std::endl; return false; }
                     // TW252: only the chart leader's songs reach everyone (no card, no chat line otherwise)
                     { const String leader = getChartLeader();
-                      if (from != leader) { std::cout << "SONG ignored a song called by " << from << " (" << leader << " is the chart leader)" << std::endl; return false; } }
+                      if (leader.isNotEmpty() && from != leader) { std::cout << "SONG ignored a song called by " << from << " (" << leader << " is the chart leader)" << std::endl; return false; } }   // TW263: no leader: from anyone
                     handleSongChat(group, from, tagList);
                 }
 
@@ -9359,15 +9359,16 @@ String SonobusAudioProcessor::getChartLeader (String * why) const
         if (why) *why = String(votes.getReference(0).voters.size()) + TRANS(" people chose them");
         return votes.getReference(0).who;
     }
-    // nobody has 2 votes: whoever has been in the room longest (who started it)
-    String first;
-    double firstMs = 1.0e18;
-    for (auto & p : chartPeople()) {
-        const double j = p.joinMs > 0.0 ? p.joinMs : 1.0e17;   // (unknown: after everyone known)
-        if (first.isEmpty() || j < firstMs || (j == firstMs && p.name < first)) { first = p.name; firstMs = j; }
-    }
-    if (why) *why = TRANS("in the room first");
-    return first.isNotEmpty() ? first : me;
+    // TW263: nobody has 2 votes: no chart leader - anyone's song goes to everyone (was: whoever was in the
+    // room first, which made a newcomer on the newest SonobusTW leader over people already calling songs)
+    if (why) *why = TRANS("no chart leader yet");
+    return {};
+}
+
+bool SonobusAudioProcessor::mySongsGoToAll() const
+{
+    const String leader = getChartLeader();
+    return leader.isEmpty() || leader == getCurrentUsername();
 }
 
 bool SonobusAudioProcessor::amChartLeader() const
@@ -9398,7 +9399,7 @@ void SonobusAudioProcessor::setChartLeaderVote (const String & who)
 void SonobusAudioProcessor::sendSongWheel (const String & json)
 {
     // TW252: only the chart leader's wheel goes to everyone
-    if (!amChartLeader()) { std::cout << "WHEEL just for you (" << getChartLeader() << " is the chart leader)" << std::endl; return; }
+    if (!mySongsGoToAll()) { std::cout << "WHEEL just for you (" << getChartLeader() << " is the chart leader)" << std::endl; return; }
     StringArray to;
     for (int i = 0; i < getNumberRemotePeers(); ++i)
         if (getRemotePeerConnected(i) && isRemotePeerTw(i)) to.add(getRemotePeerUserName(i));

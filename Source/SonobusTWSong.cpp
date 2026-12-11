@@ -124,7 +124,7 @@ void SonobusAudioProcessor::callSong (SongCard card)
     // TW252: only the chart leader's song goes to everyone; anyone else's is just for them
     String why;
     const String leader = getChartLeader(&why);
-    const bool forAll = leader == card.by || fakeName.isNotEmpty();
+    const bool forAll = leader.isEmpty() || leader == card.by || fakeName.isNotEmpty();   // TW263: no leader yet: everyone's song goes out
     if (fakeName.isNotEmpty()) card.by = fakeName;
     card.localOnly = !forAll;
     if (forAll) {
@@ -212,10 +212,10 @@ void SonobusAudioProcessor::updateSongShare()
     // TW252: who's chart leader (in the test log when it changes)
     String leaderWhy;
     const String leaderNow = group.isNotEmpty() ? getChartLeader(&leaderWhy) : String();
-    const bool iLead = leaderNow.isNotEmpty() && leaderNow == getCurrentUsername();
+    const bool iLead = group.isNotEmpty() && (leaderNow.isEmpty() || leaderNow == getCurrentUsername());   // TW263: (no leader: whoever called it)
     if (leaderNow != mChartLeaderLast) {
         mChartLeaderLast = leaderNow;
-        if (leaderNow.isNotEmpty()) std::cout << "CHARTLEADER now: " << leaderNow << " (" << leaderWhy << ")" << std::endl;
+        if (group.isNotEmpty()) std::cout << "CHARTLEADER now: " << (leaderNow.isEmpty() ? String("none") : leaderNow) << " (" << leaderWhy << ")" << std::endl;
     }
     SongCard resend;
     StringArray resendTo;
@@ -434,7 +434,7 @@ String SonobusAudioProcessor::getRequestLeader (String * why) const
 bool SonobusAudioProcessor::amRequestLeader() const
 {
     const String me = getCurrentUsername();
-    return me.isNotEmpty() && getRequestLeader() == me;
+    return me.isNotEmpty() && mySongsGoToAll();   // TW263: no chart leader yet: anyone picks
 }
 
 // add (or join) a request on our own list; returns how many people asked for it
@@ -490,8 +490,8 @@ bool SonobusAudioProcessor::addSongRequest (const String & text, String & error)
     card.by = me;
     card.at = Time::currentTimeMillis();
     // TW253: only the chart leader (if that's your choice)
-    const bool onlyLeader = getRequestsOnlyLeader();
     const String leader = getChartLeader();
+    const bool onlyLeader = getRequestsOnlyLeader() && leader.isNotEmpty();   // TW263: no leader: to everyone
     int people = 0;
     {
         const ScopedLock sl(mSongLock);

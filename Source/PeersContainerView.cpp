@@ -420,7 +420,16 @@ void PeersContainerView::paint(Graphics & g)
         Graphics::ScopedSaveState save(g);
         Path clip; clip.addRoundedRectangle(bounds.toFloat(), 6.0f);
         g.reduceClipRegion(clip);
-        TwTheme::drawArt(g, bounds.toFloat());
+        // TW263: the picture is the size of what you see (the scroll area), not of the whole list of people -
+        // so it isn't drawn again (up to a second for U2) every time someone joins or leaves or a strip opens
+        auto artArea = bounds;
+        if (auto * vp = findParentComponentOfClass<Viewport>()) {
+            if (auto * viewed = vp->getViewedComponent()) {
+                const auto seen = getLocalArea(viewed, vp->getViewArea());
+                artArea = juce::Rectangle<int>(bounds.getX(), jmax(bounds.getY(), seen.getY()), bounds.getWidth(), jmax(1, vp->getMaximumVisibleHeight()));
+            }
+        }
+        TwTheme::drawArt(g, artArea.toFloat());
     }
     else TwTheme::releaseArt();   // TW249
     g.setColour(outlineColor);

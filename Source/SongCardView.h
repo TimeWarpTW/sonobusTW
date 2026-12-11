@@ -1371,9 +1371,11 @@ private:
     {
         String why;
         const String leader = proc.getChartLeader(&why);
-        const bool lead = proc.amChartLeader();
-        const String text = lead ? TRANS("You're the chart leader: everyone sees the song you call.")
-                                 : leader + TRANS(" is the chart leader (") + why + TRANS("). Songs you pick show only for you.");
+        const bool lead = proc.mySongsGoToAll();
+        // TW263: no leader until 2 people choose one; until then anyone's song goes to everyone
+        const String text = leader.isEmpty() ? TRANS("No chart leader yet: anyone's song goes to everyone. 2 votes choose a leader.")
+                          : proc.amChartLeader() ? TRANS("You're the chart leader: everyone sees the song you call.")
+                          : leader + TRANS(" is the chart leader (") + why + TRANS("). Songs you pick show only for you.");
         if (help.getText() != text) {
             help.setText(text, dontSendNotification);
             if (lead) help.removeColour(Label::textColourId);
@@ -1446,8 +1448,8 @@ private:
         const int list = selectedList();
         // TW170: Random pick (only with a list that can be downloaded whole)
         const bool random = randomPick() && SongSearch::canPickRandom(list);
-        // TW252: not the chart leader: the song is only for you
-        const bool lead = proc.amChartLeader();
+        // TW252: not the chart leader: the song is only for you (TW263: no leader yet: for everyone)
+        const bool lead = proc.mySongsGoToAll();
         findButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + (random ? (lead ? TRANS("Random song for everyone") : TRANS("Random song (just me)"))
                                                                                      : (lead ? TRANS("Play for everyone") : TRANS("Play (just me)"))));
         playArrow.setTooltip(randomPick() && !random ? TRANS("Random pick is on, but only works with Sonobus Lounge Songs, 305Keepers and Google Drive")

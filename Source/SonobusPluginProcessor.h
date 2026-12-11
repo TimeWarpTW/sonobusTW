@@ -574,6 +574,7 @@ public:
     // wins; if tied, the most recent vote). Anyone else's song picks only show for themselves.
     String getChartLeader (String * why = nullptr) const;   // (not in a room: you)
     bool amChartLeader() const;
+    bool mySongsGoToAll() const;   // TW263: no chart leader yet (anyone's song goes to everyone), or you're it
     void setChartLeaderVote (const String & who);           // your vote ("" = no vote)
     String getChartLeaderVote() const { const ScopedLock tl (mTwIdentityLock); return mChartVote; }
     struct ChartVoteCount { String who; StringArray voters; };

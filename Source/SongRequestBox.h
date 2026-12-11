@@ -240,7 +240,7 @@ private:
                        : String();
         if (who.getText() != t) who.setText(t, dontSendNotification);
         // TW253: where your requests go
-        const String hint = proc.getRequestsOnlyLeader() && !proc.amChartLeader()
+        const String hint = proc.getRequestsOnlyLeader() && !proc.mySongsGoToAll()
                           ? TRANS("Request a song (only ") + proc.getChartLeader() + TRANS(" sees it)... press Enter")
                           : TRANS("Request a song... (press Enter)");
         if (input.getTextToShowWhenEmpty() != hint) { input.setTextToShowWhenEmpty(hint, Colours::grey); input.repaint(); }

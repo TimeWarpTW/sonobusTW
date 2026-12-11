@@ -1242,12 +1242,13 @@ namespace TwTheme
             auto & c = *found;
             c.used = Time::getMillisecondCounter();
             if (key != c.key || !c.image.isValid()) {
+                const double d0 = Time::getMillisecondCounterHiRes();
                 c.image = Image(Image::ARGB, pw, ph, true);
                 Graphics ig(c.image);
                 ig.addTransform(AffineTransform::translation(-r.getX(), -r.getY()).scaled(pw / r.getWidth(), ph / r.getHeight()));
                 drawArtUncached(ig, r);
                 c.key = key;
-                if (timing) std::cout << "ARTCACHE drew " << current().id << " " << pw << "x" << ph << std::endl;
+                if (timing) std::cout << "ARTCACHE drew " << current().id << " " << pw << "x" << ph << " in " << String(Time::getMillisecondCounterHiRes() - d0, 1) << " ms" << std::endl;
             }
             Graphics::ScopedSaveState save(g);
             g.reduceClipRegion(r.toNearestInt());
