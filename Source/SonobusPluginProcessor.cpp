@@ -7157,6 +7157,12 @@ void SonobusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     mZitaReverb.init(sampleRate);
     mZitaReverb.buildUserInterface(&mZitaControl);
 
+    loadMainEqFromState();   // TW266: whole-mix EQ
+    mMainEq.setTarget(getMainEqParams());
+    mMainEq.prepare(sampleRate);
+    mMainEqReady = true;
+    mMainEqBuffer.setSize(2, jmax(samplesPerBlock, 512), false, false, true);
+
     //DBG("Zita Reverb Params:");
     //for(int i=0; i < mZitaControl.getParamsCount(); i++){
     //    DBG(mZitaControl.getParamAddress(i));
@@ -7630,6 +7636,9 @@ void SonobusAudioProcessor::ensureBuffers(int numSamples)
 
     if (tempBuffer.getNumSamples() < numSamples || tempBuffer.getNumChannels() < maxchans) {
         tempBuffer.setSize(maxchans, numSamples, false, false, true);
+    }
+    if (mMainEqBuffer.getNumSamples() < numSamples) {   // TW266
+        mMainEqBuffer.setSize(2, numSamples, false, false, true);
     }
     if (mixBuffer.getNumSamples() < numSamples || mixBuffer.getNumChannels() < maxchans) {
         mixBuffer.setSize(maxchans, numSamples, false, false, true);
@@ -8617,6 +8626,44 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     }
 
 
+    // TW266: whole-mix EQ on what you hear (main bus, first 2 channels), faded in/out over one block when switched
+    if (mMainEqDirty.load() && mMainEqReady) {
+        const SpinLock::ScopedTryLockType el (mMainEqLock);
+        if (el.isLocked()) { mMainEqDirty = false; mMainEq.setTarget(mMainEqPending); }
+    }
+    {
+        const bool eqOn = mMainEqEnabled.load() && mMainEqReady;
+        const int eqch = jmin(2, mainBusOutputChannels);
+        static const bool eqTest = SystemStats::getEnvironmentVariable("TW_TEST_MAINEQ", {}).isNotEmpty();   // test copies: level before/after, every 2 s
+        static double eqPre = 0, eqPost = 0, eqWhen = 0;
+        if (eqTest && eqch > 0) eqPre += buffer.getRMSLevel(0, 0, numSamples);
+        if ((eqOn || mLastMainEqOn) && eqch > 0 && mMainEqBuffer.getNumSamples() >= numSamples) {
+            for (int ch = 0; ch < eqch; ++ch) mMainEqBuffer.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+            mMainEq.process(mMainEqBuffer.getArrayOfWritePointers(), eqch, numSamples);
+            if (eqOn == mLastMainEqOn) {
+                for (int ch = 0; ch < eqch; ++ch) buffer.copyFrom(ch, 0, mMainEqBuffer, ch, 0, numSamples);
+            } else {   // switching: crossfade plain -> EQ (or back) so it doesn't click
+                const float from = eqOn ? 0.0f : 1.0f, to = eqOn ? 1.0f : 0.0f;
+                for (int ch = 0; ch < eqch; ++ch) {
+                    buffer.applyGainRamp(ch, 0, numSamples, 1.0f - from, 1.0f - to);
+                    buffer.addFromWithRamp(ch, 0, mMainEqBuffer.getReadPointer(ch), numSamples, from, to);
+                }
+            }
+            if (!eqOn) mMainEq.reset();
+        }
+        mLastMainEqOn = eqOn && mMainEqBuffer.getNumSamples() >= numSamples;
+        if (eqTest && eqch > 0) {
+            eqPost += buffer.getRMSLevel(0, 0, numSamples);
+            const double now = Time::getMillisecondCounterHiRes();
+            if (eqWhen == 0) eqWhen = now;
+            if (now - eqWhen > 2000) {
+                std::cout << "MAINEQ level (EQ " << (eqOn ? "on" : "off") << "): before EQ " << String(Decibels::gainToDecibels(eqPre / jmax(1.0, (now - eqWhen) / 1000.0 * getSampleRate() / numSamples)), 1)
+                          << " dB, after EQ " << String(Decibels::gainToDecibels(eqPost / jmax(1.0, (now - eqWhen) / 1000.0 * getSampleRate() / numSamples)), 1) << " dB" << std::endl;
+                eqPre = eqPost = 0; eqWhen = now;
+            }
+        }
+    }
+
     // apply wet (output) gain to original buf, main bus only
     if (fabsf(wetnow - mLastWet) > 0.00001) {
         for (int channel = 0; channel < mainBusOutputChannels; ++channel) {
@@ -8993,6 +9040,7 @@ void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, in
 
     if (tree.isValid()) {
         mState.state = tree;
+        loadMainEqFromState();   // TW266
         
         DBG("SETSTATE: " << mState.state.toXmlString());
 
@@ -10372,6 +10420,70 @@ bool SonobusAudioProcessor::loadURLIntoTransport (const URL& audioURL)
 
 
 #pragma Effects
+
+void SonobusAudioProcessor::setMainEqParams (const TwEq::Params & params)
+{
+    auto saved = mState.state.getOrCreateChildWithName("twMainEq2", nullptr);   // saved with the other settings
+    params.writeTo(saved);
+    {
+        const SpinLock::ScopedLockType el (mMainEqLock);
+        mMainEqPending = params;
+    }
+    mMainEqEnabled = params.enabled;
+    mMainEqDirty = true;
+}
+
+TwEq::Params SonobusAudioProcessor::getMainEqParams() const
+{
+    TwEq::Params p;
+    auto saved = mState.state.getChildWithName("twMainEq2");
+    if (saved.isValid()) p.readFrom(saved);
+    return p;
+}
+
+void SonobusAudioProcessor::loadMainEqFromState()
+{
+    const auto p = getMainEqParams();
+    {
+        const SpinLock::ScopedLockType el (mMainEqLock);
+        mMainEqPending = p;
+    }
+    mMainEqEnabled = p.enabled;
+    mMainEqDirty = true;
+}
+
+StringArray SonobusAudioProcessor::getMainEqPresetNames() const
+{
+    StringArray names;
+    for (auto c : mState.state.getChildWithName("twEqPresets")) names.add(c.getProperty("name").toString());
+    return names;
+}
+
+bool SonobusAudioProcessor::getMainEqPreset (const String & name, TwEq::Params & into) const
+{
+    for (auto c : mState.state.getChildWithName("twEqPresets"))
+        if (c.getProperty("name").toString() == name) { const bool on = into.enabled; into.readFrom(c); into.enabled = on; into.preset = name; return true; }
+    return false;
+}
+
+void SonobusAudioProcessor::saveMainEqPreset (const String & name, const TwEq::Params & p)
+{
+    auto list = mState.state.getOrCreateChildWithName("twEqPresets", nullptr);
+    for (auto c : list) if (c.getProperty("name").toString() == name) { list.removeChild(c, nullptr); break; }
+    ValueTree item ("preset");
+    item.setProperty("name", name, nullptr);
+    TwEq::Params q = p; q.preset = name;
+    q.writeTo(item);
+    item.removeProperty("on", nullptr);
+    list.appendChild(item, nullptr);
+    std::cout << "MAINEQ preset saved: " << name << std::endl;
+}
+
+void SonobusAudioProcessor::deleteMainEqPreset (const String & name)
+{
+    auto list = mState.state.getChildWithName("twEqPresets");
+    for (auto c : list) if (c.getProperty("name").toString() == name) { list.removeChild(c, nullptr); std::cout << "MAINEQ preset deleted: " << name << std::endl; break; }
+}
 
 void SonobusAudioProcessor::setMainReverbEnabled(bool flag)
 {    

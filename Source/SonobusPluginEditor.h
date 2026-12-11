@@ -44,6 +44,8 @@ class RequestSplitBar;
 //==============================================================================
 /**
 */
+#include "TwGraphicEqView.h"   // TW266: the whole-mix EQ in the Main Effects (FX) panel
+
 class SonobusAudioProcessorEditor  : public AudioProcessorEditor, public MultiTimer,
 public Button::Listener,
 public AudioProcessorValueTreeState::Listener,
@@ -242,6 +244,7 @@ private:
     void showPatchbay(bool flag);
     void showMetConfig(bool flag);
     void showEffectsConfig(bool flag);
+    void layoutEffectsPanel();   // TW266
 
     void showGroupMenu(bool show);
 
@@ -450,6 +453,8 @@ private:
     std::unique_ptr<Component> mMetContainer;
 
     std::unique_ptr<Component> mEffectsContainer;
+    std::unique_ptr<TwGraphicEqView> mMainEqView;   // TW266
+    Component::SafePointer<Viewport> mEffectsWrap;   // the FX panel's scroller (owned by the panel)
 
 
     std::unique_ptr<SonoDrawableButton> mRecordingButton;

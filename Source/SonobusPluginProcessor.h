@@ -19,6 +19,7 @@
 
 #include "EffectParams.h"
 #include "ChannelGroup.h"
+#include "TwGraphicEq.h"
 
 #include "zitaRev.h"
 
@@ -1040,6 +1041,18 @@ public:
     }
     
     // effects
+    // TW266: an EQ on the whole mix you hear (main output, before the main volume). Not sent to anyone, not in recordings.
+    void setMainEqParams (const TwEq::Params & params);       // 10-band graphic EQ (saved with the settings)
+    TwEq::Params getMainEqParams() const;
+    bool getMainEqEnabled() const { return mMainEqEnabled.load(); }
+    void setMainEqSlidersShown (bool yes) { mState.state.setProperty("twMainEqOpen", yes, nullptr); }   // FX panel: EQ sliders shown or folded (remembered)
+    bool getMainEqSlidersShown() const { return (bool) mState.state.getProperty("twMainEqOpen", false); }
+    // your own saved EQ presets (name -> settings), kept with the settings
+    StringArray getMainEqPresetNames() const;
+    bool getMainEqPreset (const String & name, TwEq::Params & into) const;
+    void saveMainEqPreset (const String & name, const TwEq::Params & p);
+    void deleteMainEqPreset (const String & name);
+
     void setMainReverbEnabled(bool flag);
     bool getMainReverbEnabled() const { return mMainReverbEnabled.get(); }
     void  setMainReverbDryLevel(float level);
@@ -1432,6 +1445,16 @@ private:
     AudioSampleBuffer fileBuffer;
     AudioSampleBuffer metBuffer;
     AudioSampleBuffer mainFxBuffer;
+    // TW266: whole-mix EQ (see setMainEqParams)
+    TwEq::Engine mMainEq;
+    bool mMainEqReady = false;
+    AudioSampleBuffer mMainEqBuffer;
+    TwEq::Params mMainEqPending;   // guarded by mMainEqLock; the audio thread takes it when mMainEqDirty
+    SpinLock mMainEqLock;
+    std::atomic<bool> mMainEqDirty { true };
+    std::atomic<bool> mMainEqEnabled { false };
+    bool mLastMainEqOn = false;
+    void loadMainEqFromState();
     AudioSampleBuffer inputRevBuffer;
     AudioSampleBuffer silentBuffer; // only ever has one channel
     int mTempBufferSamples = 0;

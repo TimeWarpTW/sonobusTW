@@ -1954,6 +1954,52 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     }
 
     mEffectsContainer->addAndMakeVisible(mReverbHeaderBg.get());
+    {   // TW266: whole-mix EQ under the reverb
+        mMainEqView = std::make_unique<TwGraphicEqView>(processor);
+        mMainEqView->onChange = [this] { mEffectsButton->setToggleState(processor.getMainReverbEnabled() || processor.getMainEqEnabled(), dontSendNotification); };
+        mMainEqView->onFold = [this] { processor.setMainEqSlidersShown(mMainEqView->isExpanded()); layoutEffectsPanel(); };
+        mEffectsContainer->addAndMakeVisible(mMainEqView->getHeaderComponent());
+        mEffectsContainer->addAndMakeVisible(mMainEqView.get());
+
+        // test copies only: TW_TEST_MAINEQ=... (steps separated by ';', one every 3 s, starting at 3 s):
+        //   panel = open the FX panel, met = metronome on, all:<dB> = every band to that, band:<n>:<dB>, level:<dB>,
+        //   on / off, preset:<name>, save:<name>, response = print how much each band's tone is raised or lowered,
+        //   unfold / fold = show or hide the sliders
+        const String t = SystemStats::getEnvironmentVariable("TW_TEST_MAINEQ", {});
+        if (t.isNotEmpty()) {
+            std::cout << "MAINEQ at start: " << (processor.getMainEqEnabled() ? "on" : "off") << ", preset \"" << processor.getMainEqParams().preset << "\", your presets: " << processor.getMainEqPresetNames().joinIntoString(", ") << std::endl;
+            Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+            const auto steps = StringArray::fromTokens(t, ";", "");
+            for (int k = 0; k < steps.size(); ++k) {
+                const String st = steps[k].trim();
+                Timer::callAfterDelay(3000 * (k + 1), [safeThis, st] {
+                    if (!safeThis) return;
+                    auto & v = *safeThis->mMainEqView;
+                    auto p = v.twParams();
+                    std::cout << "MAINEQ test step: " << st << std::endl;
+                    if (st == "panel") safeThis->showEffectsConfig(true);
+                    else if (st == "close") safeThis->showEffectsConfig(false);
+                    else if (st == "unfold" || st == "fold") {
+                        v.setExpanded(st == "unfold");
+                        if (auto * box = dynamic_cast<CallOutBox*>(safeThis->effectsCalloutBox.get())) std::cout << "MAINEQ panel size now " << box->getWidth() << " x " << box->getHeight() << std::endl;
+                    }
+                    else if (st == "met") safeThis->processor.getValueTreeState().getParameter(SonobusAudioProcessor::paramMetEnabled)->setValueNotifyingHost(1.0f);
+                    else if (st == "on" || st == "off") { p.enabled = st == "on"; v.twTestSet(p); }
+                    else if (st.startsWith("all:")) { for (auto & gn : p.gains) gn = st.substring(4).getFloatValue(); p.preset = {}; v.twTestSet(p); }
+                    else if (st.startsWith("band:")) { const auto a = StringArray::fromTokens(st, ":", ""); p.gains[jlimit(0, TwEq::numBands - 1, a[1].getIntValue())] = a[2].getFloatValue(); p.preset = {}; v.twTestSet(p); }
+                    else if (st.startsWith("level:")) { p.level = st.substring(6).getFloatValue(); p.preset = {}; v.twTestSet(p); }
+                    else if (st.startsWith("preset:")) v.twTestPreset(st.substring(7));
+                    else if (st.startsWith("save:")) v.twTestSavePreset(st.substring(5));
+                    else if (st == "response") {
+                        String r;
+                        for (double f : { 31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0, 700.0 })
+                            r << String(f, 0) << " Hz " << String(TwEq::Engine::responseDb(p, 48000.0, f), 1) << " dB, ";
+                        std::cout << "MAINEQ response: " << r << std::endl;
+                    }
+                });
+            }
+        }
+    }
     mEffectsContainer->addAndMakeVisible(mReverbTitleLabel.get());
     mEffectsContainer->addAndMakeVisible(mReverbEnabledButton.get());
     mEffectsContainer->addAndMakeVisible(mReverbModelChoice.get());
@@ -4419,6 +4465,35 @@ void SonobusAudioProcessorEditor::showMetConfig(bool flag)
     }
 }
 
+void SonobusAudioProcessorEditor::layoutEffectsPanel()   // TW266: sizes the FX panel for the EQ folded or unfolded
+{
+    if (!mMainEqView) return;
+    const bool open = mMainEqView->isExpanded();
+    const int eqH = mMainEqView->getMinimumContentBounds().getHeight();
+#if JUCE_IOS || JUCE_ANDROID
+    const int baseH = 154;
+#else
+    const int baseH = 135;
+#endif
+    const int defWidth = open ? jmax(300, mMainEqView->getMinimumContentBounds().getWidth() + 16) : 360;   // folded: about as narrow as before the EQ
+    const int defHeight = baseH + 4 + mMainEqView->getMinimumHeaderBounds().getHeight() + (open ? eqH : 0);
+
+    if (!effectsBox.items.isEmpty()) {   // the last item is the EQ sliders
+        auto & it = effectsBox.items.getReference(effectsBox.items.size() - 1);
+        it.height = it.minHeight = it.maxHeight = (float) (open ? eqH : 0);
+    }
+    mMainEqView->setVisible(open);
+    mEffectsContainer->setBounds(juce::Rectangle<int>(0, 0, defWidth, defHeight));
+    if (mEffectsWrap) mEffectsWrap->setSize(jmin(defWidth, getWidth() - 20), jmin(defHeight, getHeight() - 24));
+    effectsBox.performLayout(mEffectsContainer->getLocalBounds());
+
+    auto headbgbounds = mReverbEnabledButton->getBounds().withRight(mReverbModelChoice->getRight()).expanded(2);
+    mReverbHeaderBg->setRectangle (headbgbounds.toFloat());
+
+    if (auto * box = dynamic_cast<CallOutBox*>(effectsCalloutBox.get()))
+        box->updatePosition(getLocalArea(nullptr, mEffectsButton->getScreenBounds()), getLocalBounds());
+}
+
 void SonobusAudioProcessorEditor::showEffectsConfig(bool flag)
 {
     
@@ -4429,27 +4504,13 @@ void SonobusAudioProcessorEditor::showEffectsConfig(bool flag)
         
         Component* dw = this; 
         
-#if JUCE_IOS || JUCE_ANDROID
-        const int defWidth = 260; 
-        const int defHeight = 154;
-#else
-        const int defWidth = 260; 
-        const int defHeight = 135;
-#endif
-        
-        
-        wrap->setSize(jmin(defWidth, dw->getWidth() - 20), jmin(defHeight, dw->getHeight() - 24));
-        
-        
-        mEffectsContainer->setBounds(juce::Rectangle<int>(0,0,defWidth,defHeight));
-        
+        // TW266: the EQ opens folded or unfolded, as you last left it; clicking its bar shows or hides the sliders
+        mMainEqView->setExpanded(processor.getMainEqSlidersShown());
+        if (SystemStats::getEnvironmentVariable("TW_TEST_MAINEQ", {}).isNotEmpty()) std::cout << "MAINEQ FX panel opened, sliders " << (mMainEqView->isExpanded() ? "shown" : "hidden") << std::endl;
+        mEffectsWrap = wrap.get();
         wrap->setViewedComponent(mEffectsContainer.get(), false);
         mEffectsContainer->setVisible(true);
-        
-        effectsBox.performLayout(mEffectsContainer->getLocalBounds());
-
-        auto headbgbounds = mReverbEnabledButton->getBounds().withRight(mReverbModelChoice->getRight()).expanded(2);
-        mReverbHeaderBg->setRectangle (headbgbounds.toFloat());
+        layoutEffectsPanel();
 
         
         juce::Rectangle<int> bounds =  dw->getLocalArea(nullptr, mEffectsButton->getScreenBounds());
@@ -5233,7 +5294,8 @@ void SonobusAudioProcessorEditor::updateState(bool rebuildInputChannels)
     }
 
     mReverbModelChoice->setSelectedId(processor.getMainReverbModel(), dontSendNotification);
-    mEffectsButton->setToggleState(processor.getMainReverbEnabled(), dontSendNotification);
+    mEffectsButton->setToggleState(processor.getMainReverbEnabled() || processor.getMainEqEnabled(), dontSendNotification);   // TW266: or the whole-mix EQ
+    if (mMainEqView) mMainEqView->reload();
 
 
     if (mReverbEnabledButton->getToggleState()) {
@@ -6852,6 +6914,11 @@ void SonobusAudioProcessorEditor::updateLayout()
     effectsBox.items.clear();
     effectsBox.flexDirection = FlexBox::Direction::column;
     effectsBox.items.add(FlexItem(minKnobWidth, knoblabelheight + minitemheight + 10, reverbBox).withMargin(0).withFlex(1));
+    if (mMainEqView) {   // TW266: whole-mix EQ under the reverb
+        effectsBox.items.add(FlexItem(4, 4).withMargin(0).withFlex(0));
+        effectsBox.items.add(FlexItem(100, mMainEqView->getMinimumHeaderBounds().getHeight(), *mMainEqView->getHeaderComponent()).withMargin(0).withFlex(0));
+        effectsBox.items.add(FlexItem(100, mMainEqView->getMinimumContentBounds().getHeight(), *mMainEqView).withMargin(0).withFlex(0));
+    }
     
     
     toolbarBox.items.clear();
