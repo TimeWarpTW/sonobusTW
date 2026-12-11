@@ -124,7 +124,7 @@ void SonobusAudioProcessor::callSong (SongCard card)
     // TW252: only the chart leader's song goes to everyone; anyone else's is just for them
     String why;
     const String leader = getChartLeader(&why);
-    const bool forAll = leader.isEmpty() || leader == card.by || fakeName.isNotEmpty();   // TW263: no leader yet: everyone's song goes out
+    const bool forAll = mySongsGoToAll() || fakeName.isNotEmpty();   // TW263: no leader yet: everyone's song goes out; TW264: any leader's
     if (fakeName.isNotEmpty()) card.by = fakeName;
     card.localOnly = !forAll;
     if (forAll) {
@@ -212,7 +212,7 @@ void SonobusAudioProcessor::updateSongShare()
     // TW252: who's chart leader (in the test log when it changes)
     String leaderWhy;
     const String leaderNow = group.isNotEmpty() ? getChartLeader(&leaderWhy) : String();
-    const bool iLead = group.isNotEmpty() && (leaderNow.isEmpty() || leaderNow == getCurrentUsername());   // TW263: (no leader: whoever called it)
+    const bool iLead = group.isNotEmpty() && mySongsGoToAll();   // TW263: (no leader: whoever called it); TW264: any leader
     if (leaderNow != mChartLeaderLast) {
         mChartLeaderLast = leaderNow;
         if (group.isNotEmpty()) std::cout << "CHARTLEADER now: " << (leaderNow.isEmpty() ? String("none") : leaderNow) << " (" << leaderWhy << ")" << std::endl;
@@ -491,11 +491,12 @@ bool SonobusAudioProcessor::addSongRequest (const String & text, String & error)
     card.at = Time::currentTimeMillis();
     // TW253: only the chart leader (if that's your choice)
     const String leader = getChartLeader();
-    const bool onlyLeader = getRequestsOnlyLeader() && leader.isNotEmpty();   // TW263: no leader: to everyone
+    const StringArray leaders = getChartLeaders();   // TW264: up to 3
+    const bool onlyLeader = getRequestsOnlyLeader() && !leaders.isEmpty();   // TW263: no leader: to everyone
     int people = 0;
     {
         const ScopedLock sl(mSongLock);
-        people = mergeRequest(mSongRequests, card, StringArray(me), card.at, onlyLeader && leader != me);
+        people = mergeRequest(mSongRequests, card, StringArray(me), card.at, onlyLeader && !leaders.contains(me));
     }
     ++mSongRequestChanges;
 
@@ -505,7 +506,7 @@ bool SonobusAudioProcessor::addSongRequest (const String & text, String & error)
         if (!getRemotePeerConnected(i)) continue;
         const String n = getRemotePeerUserName(i);
         if (n.isEmpty() || isRemotePeerVisitor(i)) continue;
-        if (onlyLeader && n != leader) continue;
+        if (onlyLeader && !leaders.contains(n)) continue;   // TW264: to every leader
         (isRemotePeerTw(i) ? tw : plain).add(n);
     }
     if (tw.size() > 0)

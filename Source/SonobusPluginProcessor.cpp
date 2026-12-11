@@ -2798,7 +2798,7 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             }
             // TW171: a shared Song Wheel (not shown as a chat line)
             if (tagList.contains("twwheel")) {
-                { const String l = getChartLeader(); if (l.isNotEmpty() && from != l) { std::cout << "WHEEL ignored from " << from << " (not the chart leader)" << std::endl; return false; } }   // TW252 (TW263: no leader: from anyone)
+                { const auto ls = getChartLeaders(); if (!ls.isEmpty() && !ls.contains(from)) { std::cout << "WHEEL ignored from " << from << " (not a chart leader)" << std::endl; return false; } }   // TW252 (TW263: no leader: from anyone; TW264: any leader)
                 if (!isAddressBlocked(endpoint->ipaddr)) {
                     for (auto & t : tagList) {
                         if (!t.startsWith("twwheeld=")) continue;
@@ -2827,8 +2827,8 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
                     // TW184: someone (an older copy) called a Google Drive folder as a song: no card, no chat line
                     if (songChatIsDriveFolder(tagList)) { std::cout << "SONG ignored a Google Drive folder link called by " << from << std::endl; return false; }
                     // TW252: only the chart leader's songs reach everyone (no card, no chat line otherwise)
-                    { const String leader = getChartLeader();
-                      if (leader.isNotEmpty() && from != leader) { std::cout << "SONG ignored a song called by " << from << " (" << leader << " is the chart leader)" << std::endl; return false; } }   // TW263: no leader: from anyone
+                    { const auto leaders = getChartLeaders();
+                      if (!leaders.isEmpty() && !leaders.contains(from)) { std::cout << "SONG ignored a song called by " << from << " (chart leaders: " << leaders.joinIntoString(", ") << ")" << std::endl; return false; } }   // TW263: no leader: from anyone; TW264: from any leader
                     handleSongChat(group, from, tagList);
                 }
 
@@ -3305,6 +3305,7 @@ void SonobusAudioProcessor::handleRemotePeerInfoUpdate(RemotePeer * peer, const 
     if (infodata.hasProperty("twclv")) {   // TW252
         peer->remoteChartAware = true;
         peer->remoteChartVote = infodata.getProperty("twclv", "").toString().substring(0, 100);
+        if (infodata.hasProperty("twclv3")) peer->remoteChartVote = infodata.getProperty("twclv3", "").toString().substring(0, 320);   // TW264: up to 3 names
         peer->remoteChartVoteVer = (int64) (double) infodata.getProperty("twclt", 0.0);
     }
     if (infodata.hasProperty("twlimoff")) {
@@ -3369,7 +3370,8 @@ void SonobusAudioProcessor::sendRemotePeerInfoUpdate(int index, RemotePeer * top
         info->setProperty("twinst", mTwInstrumentCache);
         info->setProperty("twinst2", mTwInstrument2Cache);   // older versions ignore it
         info->setProperty("twjoin", (double) mTwJoinMs);
-        info->setProperty("twclv", mChartVote);             // TW252: chart leader vote ("" = none)
+        info->setProperty("twclv", StringArray::fromLines(mChartVote)[0]);   // TW252: chart leader vote ("" = none) - older copies: the first
+        info->setProperty("twclv3", mChartVote);           // TW264: all your votes (up to 3, one per line)
         info->setProperty("twclt", (double) mChartVoteVer);
         info->setProperty("twlim", mRoomLimitShared);   // room limit (only from the room's creator, 0 = none)
         if (mRoomLimitOff) info->setProperty("twlimoff", mRoomLimitOffBy.isNotEmpty() ? mRoomLimitOffBy : String("?"));   // this room's limit is off for good
@@ -9333,12 +9335,17 @@ Array<SonobusAudioProcessor::ChartVoteCount> SonobusAudioProcessor::getChartLead
     Array<ChartVoteCount> votes;
     Array<int64> latest;
     for (auto & p : people) {
-        if (p.vote.isEmpty() || !here.contains(p.vote)) continue;   // a vote for someone who isn't here doesn't count
-        int i = 0;
-        for (; i < votes.size(); ++i) if (votes.getReference(i).who == p.vote) break;
-        if (i == votes.size()) { votes.add({ p.vote, {} }); latest.add(0); }
-        votes.getReference(i).voters.add(p.name);
-        latest.set(i, jmax(latest[i], p.ver));
+        StringArray picks = StringArray::fromLines(p.vote);   // TW264: up to 3 each (each name once)
+        picks.removeEmptyStrings(); picks.removeDuplicates(false);
+        for (int k = 0; k < jmin(picks.size(), maxChartLeaders); ++k) {
+            const String v = picks[k];
+            if (!here.contains(v)) continue;   // a vote for someone who isn't here doesn't count
+            int i = 0;
+            for (; i < votes.size(); ++i) if (votes.getReference(i).who == v) break;
+            if (i == votes.size()) { votes.add({ v, {} }); latest.add(0); }
+            votes.getReference(i).voters.add(p.name);
+            latest.set(i, jmax(latest[i], p.ver));
+        }
     }
     // most votes first; if tied, the most recent vote
     for (int a = 0; a < votes.size(); ++a)
@@ -9354,10 +9361,10 @@ String SonobusAudioProcessor::getChartLeader (String * why) const
 {
     const String me = getCurrentUsername();
     if (!isConnectedToServer() || getCurrentJoinedGroup().isEmpty()) { if (why) *why = TRANS("you're not in a room"); return me; }
-    const auto votes = getChartLeaderVotes();
-    if (!votes.isEmpty() && votes.getReference(0).voters.size() >= 2) {
-        if (why) *why = String(votes.getReference(0).voters.size()) + TRANS(" people chose them");
-        return votes.getReference(0).who;
+    const auto leaders = getChartLeaders();   // TW264: up to 3 (shown as "Bob, Frankie")
+    if (!leaders.isEmpty()) {
+        if (why) *why = leaders.size() == 1 ? TRANS("2 or more people chose them") : TRANS("2 or more votes each");
+        return leaders.joinIntoString(", ");
     }
     // TW263: nobody has 2 votes: no chart leader - anyone's song goes to everyone (was: whoever was in the
     // room first, which made a newcomer on the newest SonobusTW leader over people already calling songs)
@@ -9367,14 +9374,24 @@ String SonobusAudioProcessor::getChartLeader (String * why) const
 
 bool SonobusAudioProcessor::mySongsGoToAll() const
 {
-    const String leader = getChartLeader();
-    return leader.isEmpty() || leader == getCurrentUsername();
+    if (!isConnectedToServer() || getCurrentJoinedGroup().isEmpty()) return true;
+    const auto leaders = getChartLeaders();
+    return leaders.isEmpty() || leaders.contains(getCurrentUsername());
+}
+
+StringArray SonobusAudioProcessor::getChartLeaders() const
+{
+    StringArray leaders;
+    if (!isConnectedToServer() || getCurrentJoinedGroup().isEmpty()) return leaders;
+    for (auto & v : getChartLeaderVotes())   // (most votes first; tie: most recent vote)
+        if (v.voters.size() >= 2 && leaders.size() < maxChartLeaders) leaders.add(v.who);
+    return leaders;
 }
 
 bool SonobusAudioProcessor::amChartLeader() const
 {
     const String me = getCurrentUsername();
-    return me.isNotEmpty() && getChartLeader() == me;
+    return me.isNotEmpty() && getChartLeaders().contains(me);
 }
 
 StringArray SonobusAudioProcessor::getChartLeaderCandidates() const
@@ -9384,14 +9401,30 @@ StringArray SonobusAudioProcessor::getChartLeaderCandidates() const
     return names;
 }
 
+void SonobusAudioProcessor::toggleChartLeaderVote (const String & who)
+{
+    StringArray mine = getChartLeaderVotesMine();
+    mine.removeEmptyStrings();
+    if (mine.contains(who)) mine.removeString(who);
+    else if (who.isNotEmpty()) {
+        if (mine.size() >= maxChartLeaders) mine.remove(0);   // (the menu doesn't offer a 4th; just in case: the oldest goes)
+        mine.add(who.substring(0, 100));
+    }
+    setChartLeaderVote(mine.joinIntoString("\n"));
+}
+
 void SonobusAudioProcessor::setChartLeaderVote (const String & who)
 {
     {
         const ScopedLock tl (mTwIdentityLock);
-        mChartVote = who.substring(0, 100);
+        StringArray picks = StringArray::fromLines(who);   // TW264: up to 3, one per line
+        picks.removeEmptyStrings(); picks.removeDuplicates(false);
+        while (picks.size() > maxChartLeaders) picks.remove(0);
+        for (auto & p : picks) p = p.substring(0, 100);
+        mChartVote = picks.joinIntoString("\n");
         mChartVoteVer = jmax(Time::currentTimeMillis(), mChartVoteVer + 1);   // newest wins a tie
     }
-    std::cout << "CHARTLEADER your vote: " << (who.isEmpty() ? String("none") : who) << std::endl;
+    std::cout << "CHARTLEADER your votes: " << (who.isEmpty() ? String("none") : StringArray::fromLines(getChartLeaderVote()).joinIntoString(", ")) << std::endl;
     sendRemotePeerInfoUpdate(-1);   // tell the others
 }
 
@@ -9399,7 +9432,7 @@ void SonobusAudioProcessor::setChartLeaderVote (const String & who)
 void SonobusAudioProcessor::sendSongWheel (const String & json)
 {
     // TW252: only the chart leader's wheel goes to everyone
-    if (!mySongsGoToAll()) { std::cout << "WHEEL just for you (" << getChartLeader() << " is the chart leader)" << std::endl; return; }
+    if (!mySongsGoToAll()) { std::cout << "WHEEL just for you (chart leaders: " << getChartLeader() << ")" << std::endl; return; }
     StringArray to;
     for (int i = 0; i < getNumberRemotePeers(); ++i)
         if (getRemotePeerConnected(i) && isRemotePeerTw(i)) to.add(getRemotePeerUserName(i));

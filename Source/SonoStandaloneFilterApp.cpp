@@ -1114,7 +1114,7 @@ public:
                                     // TW252: chart leader tests
                                     if (title == "quit") { std::cout << "TEST quitting (saves settings)" << std::endl; MessageManager::callAsync([] { if (auto * app = JUCEApplicationBase::getInstance()) app->systemRequestedQuit(); }); return; }   // TW254
                                     if (title.startsWith("wheelraw:")) { proc->sendSongWheel(title.substring(9)); return; }   // TW255 test: send wheel data as is
-                                    if (title.startsWith("chartvote:")) { proc->setChartLeaderVote(title.substring(10)); return; }
+                                    if (title.startsWith("chartvote:")) { proc->toggleChartLeaderVote(title.substring(10)); return; }   // TW264: tick/untick like the menu
                                     if (title.startsWith("callsong:")) { SonobusAudioProcessor::SongCard c; c.title = title.substring(9).upToFirstOccurrenceOf("|", false, false); c.link = title.fromFirstOccurrenceOf("|", false, false); proc->callSong(c); return; }   // TW261: "callsong:Title|link"
                                     if (title == "nowcard") { const auto c = proc->getNowPlaying(); String w; const String l = proc->getChartLeader(&w);
                                         std::cout << "NOWCARD \"" << c.title << "\" by " << c.by << (c.localOnly ? " (just for me)" : "") << "; chart leader " << l << " (" << w << ")" << std::endl;

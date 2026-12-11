@@ -575,8 +575,12 @@ public:
     String getChartLeader (String * why = nullptr) const;   // (not in a room: you)
     bool amChartLeader() const;
     bool mySongsGoToAll() const;   // TW263: no chart leader yet (anyone's song goes to everyone), or you're it
-    void setChartLeaderVote (const String & who);           // your vote ("" = no vote)
+    void setChartLeaderVote (const String & who);           // your vote ("" = no vote) - replaces all your votes
+    void toggleChartLeaderVote (const String & who);        // TW264: tick/untick one of your (up to 3) votes
+    StringArray getChartLeaderVotesMine() const { const ScopedLock tl (mTwIdentityLock); return StringArray::fromLines(mChartVote); }
     String getChartLeaderVote() const { const ScopedLock tl (mTwIdentityLock); return mChartVote; }
+    StringArray getChartLeaders() const;                    // TW264: everyone with 2+ votes (up to 3; empty = no leader yet)
+    static constexpr int maxChartLeaders = 3;
     struct ChartVoteCount { String who; StringArray voters; };
     Array<ChartVoteCount> getChartLeaderVotes() const;      // votes for people here (most first)
     StringArray getChartLeaderCandidates() const;           // you + people here who can be chart leader
@@ -1277,7 +1281,7 @@ private:
     EarStatus mEarStatus;
     var mTwDirPaths;               // { name: [in, out] } ms, what we measure; sent as "twjd"
     int64 mTwJoinMs = 0;            // when we joined the current room (wall clock, sent as "twjoin")
-    String mChartVote;              // TW252: who we vote for as chart leader ("" = none, sent as "twclv")
+    String mChartVote;              // TW252: who we vote for as chart leader ("" = none, sent as "twclv"; TW264: up to 3, one per line, all in "twclv3")
     int64 mChartVoteVer = 0;        //        when we voted (sent as "twclt")
     String mChartLeaderLast;        //        (for the test log: who it was last time)
     struct ChartPerson { String name; double joinMs = 0.0; String vote; int64 ver = 0; };

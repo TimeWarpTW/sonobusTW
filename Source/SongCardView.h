@@ -1373,8 +1373,13 @@ private:
         const String leader = proc.getChartLeader(&why);
         const bool lead = proc.mySongsGoToAll();
         // TW263: no leader until 2 people choose one; until then anyone's song goes to everyone
+        const StringArray leaders = proc.getChartLeaders();   // TW264: up to 3 leaders
+        const int howMany = leaders.size();
+        StringArray others(leaders); others.removeString(proc.getCurrentUsername());
         const String text = leader.isEmpty() ? TRANS("No chart leader yet: anyone's song goes to everyone. 2 votes choose a leader.")
-                          : proc.amChartLeader() ? TRANS("You're the chart leader: everyone sees the song you call.")
+                          : proc.amChartLeader() ? (howMany > 1 ? TRANS("You're a chart leader (with ") + others.joinIntoString(", ") + TRANS("): everyone sees the song you call.")
+                                                                : TRANS("You're the chart leader: everyone sees the song you call."))
+                          : howMany > 1 ? TRANS("Chart leaders: ") + leader + TRANS(" (2+ votes each). Songs you pick show only for you.")
                           : leader + TRANS(" is the chart leader (") + why + TRANS("). Songs you pick show only for you.");
         if (help.getText() != text) {
             help.setText(text, dontSendNotification);
@@ -1398,28 +1403,31 @@ private:
     {
         const auto names = proc.getChartLeaderCandidates();
         const auto votes = proc.getChartLeaderVotes();
-        const String mine = proc.getChartLeaderVote();
+        const StringArray mine = proc.getChartLeaderVotesMine();   // TW264: up to 3
         const String me = proc.getCurrentUsername();
+        const bool full = mine.size() >= SonobusAudioProcessor::maxChartLeaders;
         PopupMenu m;
-        m.addSectionHeader(TRANS("Vote for chart leader (2 votes needed)"));
+        m.addSectionHeader(TRANS("Vote for chart leaders - pick up to 3 (2 votes makes a leader)"));
         for (int i = 0; i < names.size(); ++i) {
             int n = 0;
             for (auto & v : votes) if (v.who == names[i]) n = v.voters.size();
             String label = names[i] + (names[i] == me ? TRANS(" (you)") : String());
             if (n > 0) label += "  -  " + String(n) + (n == 1 ? TRANS(" vote") : TRANS(" votes"));
-            m.addItem(i + 1, label, true, mine == names[i]);
+            const bool ticked = mine.contains(names[i]);
+            m.addItem(i + 1, label, ticked || !full, ticked);   // (3 picked: untick one to pick another)
         }
         m.addSeparator();
-        m.addItem(1000, TRANS("No vote (whoever started the room leads)"), true, mine.isEmpty());
+        m.addItem(1000, TRANS("No votes (until 2 people choose a leader, anyone's song goes to everyone)"), !mine.isEmpty(), mine.isEmpty());
         Component::SafePointer<SongPanel> safeThis(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&leaderButton), [safeThis, names] (int result) {
             if (!safeThis || result == 0) return;
-            safeThis->proc.setChartLeaderVote(result == 1000 ? String() : names[result - 1]);
+            if (result == 1000) safeThis->proc.setChartLeaderVote({});
+            else safeThis->proc.toggleChartLeaderVote(names[result - 1]);   // TW264: tick / untick
             Timer::callAfterDelay(600, [safeThis] { if (safeThis) safeThis->updateLeaderLine(); });
         });
     }
 public:
-    void twTestVote (const String & who) { proc.setChartLeaderVote(who); updateLeaderLine(); }
+    void twTestVote (const String & who) { proc.toggleChartLeaderVote(who); updateLeaderLine(); }
     String twTestLeaderLine() const { return help.getText(); }
 private:
 
