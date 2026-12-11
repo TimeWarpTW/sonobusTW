@@ -818,13 +818,13 @@ namespace TwTheme
                 return r.getBottom();
             };
             {   // a faint far hill, then the snowy hill rising to the right
-                Path far;
-                far.startNewSubPath(r.getX() + w * 0.35f, r.getBottom() + 2.0f);
-                far.cubicTo(r.getX() + w * 0.5f, r.getBottom() - h * 0.1f, r.getX() + w * 0.62f, r.getBottom() - h * 0.16f, r.getX() + w * 0.75f, r.getBottom() - h * 0.13f);
-                far.lineTo(r.getX() + w * 0.75f, r.getBottom() + 2.0f);
-                far.closeSubPath();
+                Path distantHill;
+                distantHill.startNewSubPath(r.getX() + w * 0.35f, r.getBottom() + 2.0f);
+                distantHill.cubicTo(r.getX() + w * 0.5f, r.getBottom() - h * 0.1f, r.getX() + w * 0.62f, r.getBottom() - h * 0.16f, r.getX() + w * 0.75f, r.getBottom() - h * 0.13f);
+                distantHill.lineTo(r.getX() + w * 0.75f, r.getBottom() + 2.0f);
+                distantHill.closeSubPath();
                 g.setColour(Colour(0xffdfe8f1));
-                g.fillPath(far);
+                g.fillPath(distantHill);
                 hill.startNewSubPath(r.getX() + w * 0.48f, r.getBottom() + 2.0f);
                 hill.cubicTo(r.getX() + w * 0.7f, r.getBottom() - h * 0.06f, r.getX() + w * 0.8f, r.getBottom() - h * 0.27f, r.getRight() + 2.0f, r.getBottom() - h * 0.28f);
                 hill.lineTo(r.getRight() + 2.0f, r.getBottom() + 2.0f);
