@@ -5,6 +5,7 @@
 
 #include "SonobusPluginProcessor.h"
 #include "SonobusPluginEditor.h"
+#include "GeoLocator.h"
 #include "TWTheme.h"
 
 #include "BeatToggleGrid.h"
@@ -1958,6 +1959,20 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         mMainEqView = std::make_unique<TwGraphicEqView>(processor);
         mMainEqView->onChange = [this] { mEffectsButton->setToggleState(processor.getMainReverbEnabled() || processor.getMainEqEnabled(), dontSendNotification); };
         mMainEqView->onFold = [this] { processor.setMainEqSlidersShown(mMainEqView->isExpanded()); layoutEffectsPanel(); };
+        // TW267: the country table (guessed flags) loads only when needed: redraw the player rows when it's ready
+        GeoLocator::onTableLoaded() = [this] { if (mPeerContainer) mPeerContainer->updatePeerViews(); };
+        // test copies only: TW_TEST_GEO="ip,ip,..." looks them up at 3 s (table not loaded yet) and again at 6 s
+        const String geoTest = SystemStats::getEnvironmentVariable("TW_TEST_GEO", {});
+        if (geoTest.isNotEmpty()) {
+            for (int when : { 3000, 6000 })
+                Timer::callAfterDelay(when, [geoTest, when] {
+                    for (auto & ip : StringArray::fromTokens(geoTest, ",", "")) {
+                        GeoLocator::Location loc;
+                        const bool ok = GeoLocator::tryLookup(ip, loc);
+                        std::cout << "GEO test at " << when / 1000 << " s: " << ip << " -> " << (ok ? (loc.toShortText().isEmpty() ? String("(unknown)") : loc.toShortText()) : String("not ready yet (loading)")) << std::endl;
+                    }
+                });
+        }
         mEffectsContainer->addAndMakeVisible(mMainEqView->getHeaderComponent());
         mEffectsContainer->addAndMakeVisible(mMainEqView.get());
 
@@ -2187,6 +2202,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
 SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
 {
+    GeoLocator::onTableLoaded() = nullptr;   // TW267
+
     LoungeSongs::close();   // SonobusTW: the Lounge Songs window goes with it
     TabletChart::server().stop();   // TW261
     ChartView::onChanged() = nullptr;

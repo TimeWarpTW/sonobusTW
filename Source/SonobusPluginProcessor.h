@@ -1201,6 +1201,20 @@ private:
     //==============================================================================
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SonobusAudioProcessor)
     
+    // TW267: a remembered player's channel-group settings, kept only as far as they're used (most players: 1 or 2).
+    // It used to be two fixed lists of 64 (about 64 KB per remembered player, ~34 MB for 500 players).
+    // Reading past the end gives the same default the fixed list had; writing grows it.
+    struct LazyChanParams
+    {
+        explicit LazyChanParams (bool oneChannelEach_) : oneChannelEach(oneChannelEach_) {}
+        SonoAudio::ChannelGroupParams & operator[] (int i) { while ((int) v.size() <= i) v.push_back(make((int) v.size())); return v[(size_t) i]; }
+        SonoAudio::ChannelGroupParams operator[] (int i) const { return i < (int) v.size() ? v[(size_t) i] : make(i); }
+    private:
+        SonoAudio::ChannelGroupParams make (int i) const { SonoAudio::ChannelGroupParams p; if (oneChannelEach) { p.chanStartIndex = i; p.numChannels = 1; } return p; }
+        bool oneChannelEach;
+        std::vector<SonoAudio::ChannelGroupParams> v;
+    };
+
     struct PeerStateCache
     {
         PeerStateCache();
@@ -1213,9 +1227,9 @@ private:
         int   sendFormat = 8;   // SonobusTW: PCM 16 bit
 
         float mainGain = 1.0f;
-        SonoAudio::ChannelGroupParams channelGroupParams[MAX_CHANGROUPS];
+        LazyChanParams channelGroupParams { true };        // TW267: was a fixed list of MAX_CHANGROUPS
         int numChanGroups = 1;
-        SonoAudio::ChannelGroupParams channelGroupMultiParams[MAX_CHANGROUPS];
+        LazyChanParams channelGroupMultiParams { false };  // TW267: was a fixed list of MAX_CHANGROUPS
         int numMultiChanGroups = 0;
         bool modifiedChanGroups = false;
         int orderPriority = -1;

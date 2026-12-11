@@ -739,8 +739,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
 
 })
 {
-    // SonobusTW: load the offline country table in the background (used for guessed flags)
-    Thread::launch([] { GeoLocator::lookup("8.8.8.8"); });
+    // (TW267: the offline country table for guessed flags is no longer loaded at start; it loads when someone joins)
 
     mState.addParameterListener (paramInGain, this);
     mState.addParameterListener (paramDry, this);
@@ -6451,6 +6450,11 @@ bool SonobusAudioProcessor::findAndLoadCacheForPeer(RemotePeer * retpeer)
         for (int i=0; i < retpeer->lastMultiNumChanGroups  && i < MAX_CHANGROUPS; ++i) {
             retpeer->lastMultiChanParams[i] = cache.channelGroupMultiParams[i];
         }
+        {   // log: what was remembered and applied for this player
+            String g; for (int i = 0; i < retpeer->numChanGroups && i < MAX_CHANGROUPS; ++i) g << (i ? "," : "") << retpeer->chanGroups[i].params.numChannels;
+            std::cout << "PEERCACHE applied to " << retpeer->userName << ": level " << String(retpeer->gain > 0 ? Decibels::gainToDecibels(retpeer->gain) : -99.0f, 1)
+                      << " dB, channel groups [" << g << "], group 1 gain " << String(retpeer->chanGroups[0].params.gain, 3) << std::endl;
+        }
 
         sendRemotePeerInfoUpdate(-1, retpeer); // send to this peer
 
@@ -9497,10 +9501,12 @@ bool SonobusAudioProcessor::getRemotePeerTwIdentity(int index, String & countryC
     auto * remote = mRemotePeers.getUnchecked(index);
     // guess from their internet address (offline table) once
     if (!remote->remoteGuessDone && remote->endpoint && remote->endpoint->ipaddr.isNotEmpty()) {
-        const auto loc = GeoLocator::lookup(remote->endpoint->ipaddr);
-        remote->remoteGuessCC = loc.countryCode.toLowerCase();
-        remote->remoteGuessRegion = loc.region;
-        remote->remoteGuessDone = true;
+        GeoLocator::Location loc;
+        if (GeoLocator::tryLookup(remote->endpoint->ipaddr, loc)) {   // TW267: never waits; table still loading: asked again next time
+            remote->remoteGuessCC = loc.countryCode.toLowerCase();
+            remote->remoteGuessRegion = loc.region;
+            remote->remoteGuessDone = true;
+        }
     }
     countryCode = remote->remoteTwCountry;
     if (countryCode.isEmpty()) {
@@ -9589,11 +9595,7 @@ bool SonobusAudioProcessor::reconnectToMostRecent()
 
 SonobusAudioProcessor::PeerStateCache::PeerStateCache()
 {
-    // set up up channel groups with default layout
-    for (auto i = 0; i < MAX_CHANGROUPS; ++i) {
-        channelGroupParams[i].chanStartIndex = i;
-        channelGroupParams[i].numChannels = 1;
-    }
+    // (TW267: the default layout, one channel per group, now comes from LazyChanParams when a group is first used)
 }
 
 

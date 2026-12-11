@@ -7,6 +7,9 @@
 #include <vector>
 #include <map>
 #include <algorithm>
+#include <memory>
+#include <atomic>
+#include <iostream>
 
 namespace {
 
@@ -18,41 +21,67 @@ struct Table
     bool loaded = false;
 };
 
-Table & table()
+// TW267: the table is about 13 MB, so it's loaded only when needed and freed after 2 minutes unused
+std::shared_ptr<Table> loadTable()
 {
-    static Table t;
-    static std::once_flag once;
+    auto t = std::make_shared<Table>();
+    const double t0 = Time::getMillisecondCounterHiRes();
+    MemoryInputStream compressed(BinaryData::geoipipv4_bin_gz, BinaryData::geoipipv4_bin_gzSize, false);
+    GZIPDecompressorInputStream in(&compressed, false, GZIPDecompressorInputStream::gzipFormat);
 
-    std::call_once(once, [] {
-        MemoryInputStream compressed(BinaryData::geoipipv4_bin_gz, BinaryData::geoipipv4_bin_gzSize, false);
-        GZIPDecompressorInputStream in(&compressed, false, GZIPDecompressorInputStream::gzipFormat);
+    char magic[4] = {};
+    if (in.read(magic, 4) != 4 || memcmp(magic, "TWG1", 4) != 0) return t;
 
-        char magic[4] = {};
-        if (in.read(magic, 4) != 4 || memcmp(magic, "TWG1", 4) != 0) return;
+    const auto numLabels = (uint32) in.readInt();
+    if (numLabels == 0 || numLabels > 65535) return t;
+    t->labels.reserve(numLabels);
+    for (uint32 i = 0; i < numLabels; ++i) {
+        const auto len = (uint16) in.readShort();
+        MemoryBlock mb;
+        if (len > 0 && (size_t) in.readIntoMemoryBlock(mb, len) != (size_t) len) return t;
+        t->labels.push_back(String::fromUTF8((const char *) mb.getData(), (int) mb.getSize()));
+    }
 
-        const auto numLabels = (uint32) in.readInt();
-        if (numLabels == 0 || numLabels > 65535) return;
-        t.labels.reserve(numLabels);
-        for (uint32 i = 0; i < numLabels; ++i) {
-            const auto len = (uint16) in.readShort();
-            MemoryBlock mb;
-            if (len > 0 && (size_t) in.readIntoMemoryBlock(mb, len) != (size_t) len) return;
-            t.labels.push_back(String::fromUTF8((const char *) mb.getData(), (int) mb.getSize()));
-        }
-
-        const auto numRanges = (uint32) in.readInt();
-        if (numRanges > 50000000) return;
-        t.starts.resize(numRanges);
-        t.labelIndex.resize(numRanges);
-        for (uint32 i = 0; i < numRanges; ++i) {
-            t.starts[i] = (uint32) in.readInt();
-            const auto idx = (uint16) in.readShort();
-            t.labelIndex[i] = idx < numLabels ? idx : 0;
-        }
-        t.loaded = !in.isExhausted() || numRanges > 0;
-    });
-
+    const auto numRanges = (uint32) in.readInt();
+    if (numRanges > 50000000) return t;
+    t->starts.resize(numRanges);
+    t->labelIndex.resize(numRanges);
+    for (uint32 i = 0; i < numRanges; ++i) {
+        t->starts[i] = (uint32) in.readInt();
+        const auto idx = (uint16) in.readShort();
+        t->labelIndex[i] = idx < numLabels ? idx : 0;
+    }
+    t->loaded = !in.isExhausted() || numRanges > 0;
+    std::cout << "GEO table loaded (" << (int) numRanges << " ranges) in " << (int) (Time::getMillisecondCounterHiRes() - t0) << " ms" << std::endl;
     return t;
+}
+
+std::mutex tableMutex;
+std::shared_ptr<Table> current;          // null = not loaded
+std::atomic<bool> loading { false };
+std::atomic<double> lastUse { 0.0 };
+constexpr double keepMs = 120000.0;      // freed after 2 minutes without lookups
+
+// background: load the table, then free it once it has gone unused for 2 minutes
+void startLoading()
+{
+    if (loading.exchange(true)) return;
+    Thread::launch([] {
+        auto t = loadTable();
+        lastUse = Time::getMillisecondCounterHiRes();
+        { std::lock_guard<std::mutex> lk(tableMutex); current = t; }
+        MessageManager::callAsync([] { if (auto & f = GeoLocator::onTableLoaded()) f(); });
+        while (Time::getMillisecondCounterHiRes() - lastUse.load() < keepMs) Thread::sleep(2000);
+        { std::lock_guard<std::mutex> lk(tableMutex); current.reset(); }
+        std::cout << "GEO table freed (unused for 2 minutes)" << std::endl;
+        loading = false;
+    });
+}
+
+std::shared_ptr<Table> tableIfLoaded()
+{
+    std::lock_guard<std::mutex> lk(tableMutex);
+    return current;
 }
 
 bool parseIPv4 (const String & ip, uint32 & out)
@@ -99,35 +128,60 @@ String GeoLocator::Location::toShortText() const
     return region.isNotEmpty() ? countryCode + " (" + region + ")" : countryCode;
 }
 
-GeoLocator::Location GeoLocator::lookup (const String & ipAddress)
+namespace {
+// fills 'loc'; false if the table is needed but isn't loaded ('t' null)
+bool lookupIn (const Table * t, const String & ipAddress, GeoLocator::Location & loc)
 {
-    Location loc;
 
     String ip = ipAddress.trim();
     // IPv4 written as IPv6 (::ffff:1.2.3.4)
     if (ip.startsWithIgnoreCase("::ffff:")) ip = ip.substring(7);
 
     uint32 addr = 0;
-    if (!parseIPv4(ip, addr)) return loc;          // IPv6 isn't in our table
+    if (!parseIPv4(ip, addr)) return true;          // IPv6 isn't in our table
     if (isPrivate(addr)) {
         loc.isLocal = true;
         loc.countryCode = testLocalCountry.upToFirstOccurrenceOf("|", false, false);
         loc.region = testLocalCountry.fromFirstOccurrenceOf("|", false, false);
-        return loc;
+        return true;
     }
 
-    auto & t = table();
-    if (t.starts.empty()) return loc;
+    if (t == nullptr) return false;
+    lastUse = Time::getMillisecondCounterHiRes();
+    if (t->starts.empty()) return true;
 
     // last range whose start <= addr
-    auto it = std::upper_bound(t.starts.begin(), t.starts.end(), addr);
-    if (it == t.starts.begin()) return loc;
-    const size_t pos = (size_t) std::distance(t.starts.begin(), it) - 1;
-    const String & label = t.labels[t.labelIndex[pos]];
+    auto it = std::upper_bound(t->starts.begin(), t->starts.end(), addr);
+    if (it == t->starts.begin()) return true;
+    const size_t pos = (size_t) std::distance(t->starts.begin(), it) - 1;
+    const String & label = t->labels[t->labelIndex[pos]];
 
     // "US|Ohio" or "DE"
     loc.countryCode = label.upToFirstOccurrenceOf("|", false, false);
     loc.region      = label.fromFirstOccurrenceOf("|", false, false);
+    return true;
+}
+} // namespace
+
+std::function<void()> & GeoLocator::onTableLoaded() { static std::function<void()> f; return f; }
+
+bool GeoLocator::tryLookup (const String & ipAddress, Location & result)
+{
+    result = {};
+    auto t = tableIfLoaded();
+    if (lookupIn(t.get(), ipAddress, result)) return true;
+    startLoading();
+    return false;
+}
+
+GeoLocator::Location GeoLocator::lookup (const String & ipAddress)
+{
+    Location loc;
+    if (tryLookup(ipAddress, loc)) return loc;
+    for (int i = 0; i < 300; ++i) {   // wait for the background load (up to 15 s)
+        Thread::sleep(50);
+        if (tryLookup(ipAddress, loc)) return loc;
+    }
     return loc;
 }
 

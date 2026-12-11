@@ -23,9 +23,15 @@ namespace GeoLocator
         String toShortText() const;
     };
 
-    // Thread safe. The first call loads the table (a fraction of a second), so
+    // Thread safe. Loads the table first if needed (a fraction of a second), so
     // call it from a background thread when possible.
     Location lookup (const String & ipAddress);
+
+    // TW267: never waits. If the table isn't loaded it starts loading it in the background and returns
+    // false (try again a moment later). The table (about 13 MB) is freed again after 2 minutes unused.
+    bool tryLookup (const String & ipAddress, Location & result);
+    // called on the message thread when the table has finished loading (e.g. to redraw the flags)
+    std::function<void()> & onTableLoaded();
 
     // e.g. "US (Ohio)" - same as lookup(ip).toShortText()
     String describe (const String & ipAddress);
