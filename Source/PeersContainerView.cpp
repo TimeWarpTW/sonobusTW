@@ -2,6 +2,7 @@
 // Copyright (C) 2020 Jesse Chappell
 
 #include "PeersContainerView.h"
+#include "SongSearch.h"   // TW269: save settings right away
 #include "JitterBufferMeter.h"
 #include <set>
 #include "TWTheme.h"
@@ -712,6 +713,12 @@ PeerViewInfo * PeersContainerView::createPeerViewInfo()
     pvf->optionsBlockButton->setLookAndFeel(&pvf->smallLnf);
     pvf->optionsBlockButton->setTooltip(TRANS("BLOCK any connections from this users IP address for yourself, does not affect other users"));
 
+    // TW269: hide this player's chat messages (only for you; their sound is unaffected)
+    pvf->optionsHideChatButton = std::make_unique<ToggleButton>(TRANS("Hide chat from this player"));
+    pvf->optionsHideChatButton->addListener(this);
+    pvf->optionsHideChatButton->setLookAndFeel(&pvf->smallLnf);
+    pvf->optionsHideChatButton->setTooltip(TRANS("Their chat messages won't show for you. Their sound still comes through, nobody else is affected, and they aren't told. Remembered by name."));
+
     
     // meters
     auto flags = foleys::LevelMeter::Minimal;
@@ -951,6 +958,7 @@ void PeersContainerView::rebuildPeerViews()
         pvf->sendOptionsContainer->addAndMakeVisible(pvf->sendMutedButton.get());
         pvf->sendOptionsContainer->addAndMakeVisible(pvf->optionsRemoveButton.get());
         pvf->sendOptionsContainer->addAndMakeVisible(pvf->optionsBlockButton.get());
+        pvf->sendOptionsContainer->addAndMakeVisible(pvf->optionsHideChatButton.get());
 
         //pvf->addAndMakeVisible(pvf->recvMeter.get());
         pvf->addAndMakeVisible(pvf->sendActualBitrateLabel.get());
@@ -1268,6 +1276,11 @@ void PeersContainerView::updateLayout()
         pvf->optionsSendMutedBox.items.add(FlexItem(3, 12));
         pvf->optionsSendMutedBox.items.add(FlexItem(minSmallButtonWidth, minitemheight, *pvf->optionsBlockButton).withMargin(0).withFlex(0));
 
+        pvf->optionsHideChatBox.items.clear();
+        pvf->optionsHideChatBox.flexDirection = FlexBox::Direction::row;
+        pvf->optionsHideChatBox.items.add(FlexItem(5, 12));
+        pvf->optionsHideChatBox.items.add(FlexItem(100, mincheckheight, *pvf->optionsHideChatButton).withMargin(0).withFlex(1));
+
         
         pvf->optionsChangeAllQualBox.items.clear();
         pvf->optionsChangeAllQualBox.flexDirection = FlexBox::Direction::row;
@@ -1314,6 +1327,7 @@ void PeersContainerView::updateLayout()
         pvf->sendOptionsBox.items.add(FlexItem(100, minitemheight,  pvf->optionsSendDelayBox).withMargin(2).withFlex(0));
         pvf->sendOptionsBox.items.add(FlexItem(4, 4));
         pvf->sendOptionsBox.items.add(FlexItem(100, minitemheight, pvf->optionsSendMutedBox).withMargin(0).withFlex(0));
+        pvf->sendOptionsBox.items.add(FlexItem(100, mincheckheight, pvf->optionsHideChatBox).withMargin(0).withFlex(0));   // TW269
 
 
         pvf->recvbox.items.clear();
@@ -2224,6 +2238,12 @@ void PeersContainerView::buttonClicked (Button* buttonThatWasClicked)
             showSendOptions(di, false);
             return;
         }
+        else if (pvf->optionsHideChatButton.get() == buttonThatWasClicked) {
+            // TW269: hide (or show again) this player's chat, by name
+            processor.setChatHidden(processor.getRemotePeerUserName(i), buttonThatWasClicked->getToggleState());
+            if (auto & f = SongSearch::saveSettingsNow()) f();   // kept even if SonobusTW doesn't quit normally
+            return;
+        }
         else if (pvf->optionsBlockButton.get() == buttonThatWasClicked) {
             // TODO: confirm blocking?
             String remhost;
@@ -2415,6 +2435,27 @@ void PeersContainerView::reopenOptionsFor()
     });
 }
 
+void PeersContainerView::twTestClickHideChat(int index, bool click)
+{
+    if (index < 0 || index >= mPeerViews.size()) return;
+    showSendOptions(index, true);
+    auto * pvf = mPeerViews.getUnchecked(index);
+    std::cout << "HIDECHAT test: tickbox shows " << (pvf->optionsHideChatButton->getToggleState() ? "ticked" : "not ticked") << std::endl;
+    if (click) {
+        pvf->optionsHideChatButton->setToggleState(!pvf->optionsHideChatButton->getToggleState(), dontSendNotification);
+        buttonClicked(pvf->optionsHideChatButton.get());
+    }
+    const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+    if (dir.isNotEmpty()) {
+        Component::SafePointer<Component> c (pvf->sendOptionsContainer.get());
+        Timer::callAfterDelay(600, [c, dir] {
+            if (c == nullptr) return;
+            FileOutputStream out (File(dir).getChildFile("hidechat-options-" + String(Time::getMillisecondCounter() / 1000) + ".png"));
+            if (out.openedOk()) PNGImageFormat().writeImageToStream(c->createComponentSnapshot(c->getLocalBounds(), true, 2.0f), out);
+        });
+    }
+}
+
 void PeersContainerView::showSendOptions(int dindex, bool flag, Component * fromView)
 {
     
@@ -2438,15 +2479,22 @@ void PeersContainerView::showSendOptions(int dindex, bool flag, Component * from
         const int defWidth = 245;
         // heights include an extra row for the Send Delay slider
 #if JUCE_IOS || JUCE_ANDROID
-        const int defHeight = 144 + 52;
+        const int defHeight = 144 + 52 + 40;   // TW269: + the Hide chat row
 #else
-        const int defHeight = 116 + 44;
+        const int defHeight = 116 + 44 + 32;   // TW269: + the Hide chat row
 #endif
         
         
         wrap->setSize(jmin(defWidth, dw->getWidth() - 20), jmin(defHeight, dw->getHeight() - 24));
 
         auto * pvf = mPeerViews.getUnchecked(dindex);
+
+        // TW269: show whether this player's chat is hidden
+        {
+            const String pname = processor.getRemotePeerUserName(dindex);
+            pvf->optionsHideChatButton->setEnabled(pname.isNotEmpty());
+            pvf->optionsHideChatButton->setToggleState(processor.isChatHidden(pname), dontSendNotification);
+        }
         
         pvf->sendOptionsContainer->setBounds(juce::Rectangle<int>(0,0,defWidth,defHeight));
         

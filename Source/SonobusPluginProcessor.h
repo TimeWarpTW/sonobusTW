@@ -575,6 +575,16 @@ public:
     String twCheckBigRoom();
     bool isBigRoomActive() const { return mBigRoomActive; }
     int twBigRoomFormatIndex() const;
+    // TW269: players whose chat you've hidden (by name, remembered; only on your side)
+    StringArray getHiddenChatNames() const { return StringArray::fromTokens(mState.state.getProperty("twHiddenChatNames", "").toString(), "|", ""); }
+    bool isChatHidden (const String & name) const { return name.isNotEmpty() && getHiddenChatNames().contains(name); }
+    void setChatHidden (const String & name, bool hide) {
+        if (name.isEmpty()) return;
+        auto names = getHiddenChatNames(); names.removeEmptyStrings();
+        if (hide) names.addIfNotAlreadyThere(name); else names.removeString(name);
+        mState.state.setProperty("twHiddenChatNames", names.joinIntoString("|"), nullptr);
+        std::cout << "HIDECHAT " << name << (hide ? ": chat hidden" : ": chat shown") << " (hidden: " << names.joinIntoString(", ") << ")" << std::endl;
+    }
     void setRequestsOnlyLeader (bool yes) { mState.state.setProperty("twReqOnlyLeader", yes, nullptr); }
     bool getRequestsOnlyLeader() const { return (bool) mState.state.getProperty("twReqOnlyLeader", false); }
     // TW252: the Chart leader - one person in the room calls songs for everyone (the chat line, the song at

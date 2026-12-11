@@ -1972,6 +1972,18 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
                         line << processor.getRemotePeerUserName(i) << "=" << processor.getAudioCodeFormatName(processor.getRemotePeerAudioCodecFormat(i)) << "  ";
                     std::cout << "BIGROOM at " << t << " s (" << processor.getNumberRemotePeers() << " others, big room " << (processor.isBigRoomActive() ? "on" : "off") << "): " << line << std::endl;
                 });
+            // TW269: TW_TEST_HIDECHAT="secs|name,secs|name" clicks Hide chat in that player's options at those times
+            for (auto & hc : StringArray::fromTokens(SystemStats::getEnvironmentVariable("TW_TEST_HIDECHAT", {}), ",", "")) {
+                const auto parts = StringArray::fromTokens(hc, "|", "");
+                if (parts.size() >= 2)   // "secs|name|look" only opens the options and looks, without clicking
+                    Timer::callAfterDelay(parts[0].getIntValue() * 1000, [this, parts] {
+                        for (int i = 0; i < processor.getNumberRemotePeers(); ++i)
+                            if (processor.getRemotePeerUserName(i) == parts[1]) {
+                                std::cout << "HIDECHAT test: " << (parts[2] == "look" ? "looking at" : "clicking") << " Hide chat for " << parts[1] << std::endl;
+                                mPeerContainer->twTestClickHideChat(i, parts[2] != "look");
+                            }
+                    });
+            }
             const String pick = SystemStats::getEnvironmentVariable("TW_TEST_SETFORMAT", {});
             if (pick.isNotEmpty()) {
                 const auto parts = StringArray::fromTokens(pick, "|", "");

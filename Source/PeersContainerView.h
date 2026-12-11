@@ -56,6 +56,7 @@ public:
     std::unique_ptr<TextButton> optionsResetDropButton;
     std::unique_ptr<TextButton> optionsRemoveButton;
     std::unique_ptr<TextButton> optionsBlockButton;
+    std::unique_ptr<ToggleButton> optionsHideChatButton;   // TW269
     std::unique_ptr<SonoChoiceButton> remoteSendFormatChoiceButton;
     std::unique_ptr<ToggleButton> changeAllRecvFormatButton;
     std::unique_ptr<SonoDrawableButton> bufferMinButton;
@@ -135,6 +136,7 @@ public:
     FlexBox optionsChangeAllQualBox;
     FlexBox optionsSendDelayBox;
     FlexBox optionsSendMutedBox;
+    FlexBox optionsHideChatBox;   // TW269
     
     
     FlexBox effectsBox;
@@ -233,6 +235,7 @@ public:
     int getPendingPeerCount() const { return (int)mPendingUsers.size(); }
     
     void rebuildPeerViews();
+    void twTestClickHideChat(int index, bool click = true);   // TW269 test copies: open the player's options and click Hide chat
     void updatePeerViews(int specific=-1);
     
     void setNarrowMode(bool flag) { isNarrow = flag; updateLayout(); }

@@ -2845,6 +2845,9 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
                     } catch (...) {}
                 }
                 
+                // TW269: you've hidden this player's chat - drop it quietly (they aren't told)
+                if (isChatHidden(from)) { std::cout << "HIDECHAT dropped a message from " << from << std::endl; return false; }
+
                 mAllChatEvents.add(chatevent);
                 clientListeners.call(&SonobusAudioProcessor::ClientListener::sbChatEventReceived, this, chatevent);
             }
