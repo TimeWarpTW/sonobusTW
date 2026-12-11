@@ -1099,6 +1099,7 @@ public:
                                             Timer::callAfterDelay(500, [se] { if (se) std::cout << "REQUESTS panel after the chat's Request a song: " << (se->twTestRequestsShown() ? "open" : "closed") << std::endl; }); return; }   // TW253
                                         if (title.startsWith("whocheck:")) { ed->twTestWhoCheck(title.substring(9)); return; }   // TW258
                                         if (title.startsWith("comingsh:")) { ed->twTestComingsHeight(title.substring(9).getIntValue()); return; }   // TW254
+                                        if (title == "settings") { ed->twTestShowSettings(); ed->twTestSettingsTab(1); std::cout << "SETTINGS opened at Options" << std::endl; return; }   // TW268
                                         if (title == "openchat" || title == "closechat") { ed->twTestShowChat(title == "openchat"); std::cout << "CHAT panel " << (title == "openchat" ? "opened" : "closed") << std::endl; return; }
                                         if (title == "mainpic") {
                                             const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});

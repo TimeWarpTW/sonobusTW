@@ -193,6 +193,7 @@ public:
     void copySetupFromSonoBus();   // SonobusTW: Settings > Options button
     void applyTheme();   // SonobusTW: Options > Theme
     void twTestShowSettings(bool show = true) { showSettings(show); }   // test copies (--test-theme-screens)
+    void twTestSettingsTab(int tab) { if (mOptionsView) mOptionsView->twTestTab(tab); }   // TW268 test copies
     void twTestShowLeader() { showLeaderPanel(); }
     void twTestShowSongPanel() { showSongPanel(); }
     void twTestBoxRequest (const String & t);   // TW195: typed in the Requests box

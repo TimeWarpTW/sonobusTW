@@ -566,6 +566,15 @@ public:
     // onlyLeader (TW253): sent just to the chart leader - it's on their list and the requester's, nobody else's
     struct SongRequest { SongCard song; StringArray from; int64 firstAt = 0; bool onlyLeader = false; };
     // TW253: where your song requests go: everyone in the room (the default) or only the chart leader
+    // TW268: Big rooms - when ticked and more than bigRoomOthers others are here, what you send to each
+    // player switches to compressed sound (Opus 128 kbps/ch), and back to what it was when the room gets smaller
+    void setBigRoomCompress (bool yes) { mState.state.setProperty("twBigRoomCompress", yes, nullptr); }
+    bool getBigRoomCompress() const { return (bool) mState.state.getProperty("twBigRoomCompress", false); }
+    static constexpr int bigRoomOthers = 6;
+    // call about once a second (message thread): returns a line for the chat when it switched, otherwise ""
+    String twCheckBigRoom();
+    bool isBigRoomActive() const { return mBigRoomActive; }
+    int twBigRoomFormatIndex() const;
     void setRequestsOnlyLeader (bool yes) { mState.state.setProperty("twReqOnlyLeader", yes, nullptr); }
     bool getRequestsOnlyLeader() const { return (bool) mState.state.getProperty("twReqOnlyLeader", false); }
     // TW252: the Chart leader - one person in the room calls songs for everyone (the chat line, the song at
@@ -1585,6 +1594,7 @@ private:
     PeerDisplayMode mPeerDisplayMode = PeerDisplayModeFull;
     
     PeerStateCacheMap mPeerStateCacheMap;
+    bool mBigRoomActive = false;   // TW268
     
     // top level meter sources
     foleys::LevelMeterSource inputMeterSource;

@@ -304,6 +304,9 @@ struct SonobusAudioProcessor::RemotePeer {
     bool soloed = false;
     bool invitedPeer = false;
     int  formatIndex = -1; // default
+    int  twFormatBeforeBig = -1;   // TW268: their send quality before a big room switched it
+    bool twBigSwitched = false;    // TW268: switched to compressed by Big rooms (not by you)
+    bool twBigLeftAlone = false;   // TW268: you changed it yourself during this big room
     AudioCodecFormatInfo recvFormat;
     int reqRemoteSendFormatIndex = -1; // no pref
     int packetsize = 600;
@@ -6373,7 +6376,7 @@ void SonobusAudioProcessor::commitCacheForPeer(RemotePeer * retpeer)
     newcache.netbuf = retpeer->buffertimeMs;
     newcache.netbufauto = retpeer->autosizeBufferMode;
     newcache.name = retpeer->userName;
-    newcache.sendFormat = retpeer->formatIndex;
+    newcache.sendFormat = retpeer->twBigSwitched && retpeer->twFormatBeforeBig >= 0 ? retpeer->twFormatBeforeBig : retpeer->formatIndex;   // TW268: remember their usual quality, not the big-room one
     newcache.numChanGroups = retpeer->numChanGroups;
     newcache.mainGain = retpeer->gain;
     newcache.numMultiChanGroups = retpeer->lastMultiNumChanGroups;
@@ -9229,6 +9232,73 @@ void SonobusAudioProcessor::setStateInformation (const void* data, int sizeInByt
 // TW129: SonobusTW's default send quality is PCM 16 bit (uncompressed), like most SonoBus users
 // end up choosing. Once per settings: if the default is still the old one (96 kbps/ch Opus), it
 // becomes PCM 16 bit, and so do people remembered at 96 kbps. Other choices are left alone.
+// TW268: Big rooms
+int SonobusAudioProcessor::twBigRoomFormatIndex() const
+{
+    for (int i = 0; i < mAudioFormats.size(); ++i)
+        if (mAudioFormats.getReference(i).codec == CodecOpus && mAudioFormats.getReference(i).bitrate == 128000) return i;
+    return 5;
+}
+
+String SonobusAudioProcessor::twCheckBigRoom()
+{
+    const int n = getNumberRemotePeers();
+    int others = 0;
+    for (int i = 0; i < n; ++i) if (getRemotePeerConnected(i)) ++others;
+    const bool want = getBigRoomCompress() && others > bigRoomOthers;
+    const int big = twBigRoomFormatIndex();
+    String note;
+
+    const ScopedReadLock sl (mCoreLock);
+    if (want) {
+        StringArray names;
+        for (int i = 0; i < jmin(n, mRemotePeers.size()); ++i) {
+            auto * remote = mRemotePeers.getUnchecked(i);
+            if (remote->twBigSwitched) {
+                if (remote->formatIndex != big) {   // you changed it yourself: left alone from now on
+                    remote->twBigSwitched = false;
+                    remote->twBigLeftAlone = true;
+                    std::cout << "BIGROOM " << remote->userName << ": you picked " << getAudioCodeFormatName(remote->formatIndex) << " yourself - left alone" << std::endl;
+                }
+                continue;
+            }
+            if (remote->twBigLeftAlone || !getRemotePeerConnected(i)) continue;
+            const int cur = remote->formatIndex;
+            if (cur < 0 || cur >= mAudioFormats.size()) continue;
+            if (mAudioFormats.getReference(cur).codec == CodecOpus) continue;   // already compressed (your choice): left alone
+            remote->twFormatBeforeBig = cur;
+            remote->twBigSwitched = true;
+            setRemotePeerAudioCodecFormat(i, big);
+            names.add(remote->userName);
+        }
+        if (names.size() > 0) std::cout << "BIGROOM switched to " << getAudioCodeFormatName(big) << " for: " << names.joinIntoString(", ") << std::endl;
+        if (!mBigRoomActive) {
+            mBigRoomActive = true;
+            note = TRANS("Big room: sending compressed sound (") + String(others) + TRANS(" others here)");
+        }
+    }
+    else if (mBigRoomActive || [&] { for (auto * r : mRemotePeers) if (r->twBigSwitched) return true; return false; }()) {
+        StringArray names;
+        for (int i = 0; i < mRemotePeers.size(); ++i) {
+            auto * remote = mRemotePeers.getUnchecked(i);
+            remote->twBigLeftAlone = false;
+            if (!remote->twBigSwitched) continue;
+            remote->twBigSwitched = false;
+            if (remote->formatIndex == big && remote->twFormatBeforeBig >= 0) {
+                setRemotePeerAudioCodecFormat(i, remote->twFormatBeforeBig);
+                names.add(remote->userName + " (" + getAudioCodeFormatName(remote->twFormatBeforeBig) + ")");
+            }
+        }
+        if (names.size() > 0) std::cout << "BIGROOM switched back for: " << names.joinIntoString(", ") << std::endl;
+        if (mBigRoomActive) {
+            mBigRoomActive = false;
+            note = getBigRoomCompress() ? TRANS("Big room over: sending your usual sound quality again (") + String(others) + TRANS(" others here)")
+                                        : TRANS("Big rooms switched off: sending your usual sound quality again");
+        }
+    }
+    return note;
+}
+
 void SonobusAudioProcessor::twMovePcmDefault(bool withCache)
 {
     // TW132: once more, every person remembered at 96 kbps moves to PCM 16 bit - even when your

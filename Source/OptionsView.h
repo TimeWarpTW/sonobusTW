@@ -22,6 +22,7 @@ public TextEditor::Listener,
 public MultiTimer
 {
 public:
+    void twTestTab(int tab) { if (mSettingsTab) mSettingsTab->setCurrentTabIndex(tab); }   // TW268 test copies
     OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceManager*()> getaudiodevicemanager);
     virtual ~OptionsView();
 
@@ -146,6 +147,7 @@ protected:
     void bgPictureChanged();
     void updateBgPictureControls();
     std::unique_ptr<ToggleButton> mOptionsChangeAllFormatButton;
+    std::unique_ptr<ToggleButton> mOptionsBigRoomButton;   // TW268
 
     std::unique_ptr<ToggleButton> mOptionsHearLatencyButton;
     std::unique_ptr<ToggleButton> mOptionsMetRecordedButton;
@@ -197,6 +199,7 @@ protected:
     FlexBox optionsOverrideSamplerateBox;
     FlexBox optionsCheckForUpdateBox;
     FlexBox optionsChangeAllQualBox;
+    FlexBox optionsBigRoomBox;   // TW268
     FlexBox optionsInputLimitBox;
     FlexBox optionsAutoReconnectBox;
     FlexBox optionsSnapToMouseBox;

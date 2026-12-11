@@ -1961,6 +1961,30 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         mMainEqView->onFold = [this] { processor.setMainEqSlidersShown(mMainEqView->isExpanded()); layoutEffectsPanel(); };
         // TW267: the country table (guessed flags) loads only when needed: redraw the player rows when it's ready
         GeoLocator::onTableLoaded() = [this] { if (mPeerContainer) mPeerContainer->updatePeerViews(); };
+        // test copies only (TW268): TW_TEST_BIGROOM="secs,secs,..." prints everyone's send quality at those times;
+        // TW_TEST_SETFORMAT="secs|name|formatIndex" picks a send quality for one player, as if by hand
+        {
+            const String dumps = SystemStats::getEnvironmentVariable("TW_TEST_BIGROOM", {});
+            for (auto & t : StringArray::fromTokens(dumps, ",", ""))
+                Timer::callAfterDelay(t.getIntValue() * 1000, [this, t] {
+                    String line;
+                    for (int i = 0; i < processor.getNumberRemotePeers(); ++i)
+                        line << processor.getRemotePeerUserName(i) << "=" << processor.getAudioCodeFormatName(processor.getRemotePeerAudioCodecFormat(i)) << "  ";
+                    std::cout << "BIGROOM at " << t << " s (" << processor.getNumberRemotePeers() << " others, big room " << (processor.isBigRoomActive() ? "on" : "off") << "): " << line << std::endl;
+                });
+            const String pick = SystemStats::getEnvironmentVariable("TW_TEST_SETFORMAT", {});
+            if (pick.isNotEmpty()) {
+                const auto parts = StringArray::fromTokens(pick, "|", "");
+                if (parts.size() == 3)
+                    Timer::callAfterDelay(parts[0].getIntValue() * 1000, [this, parts] {
+                        for (int i = 0; i < processor.getNumberRemotePeers(); ++i)
+                            if (processor.getRemotePeerUserName(i) == parts[1]) {
+                                processor.setRemotePeerAudioCodecFormat(i, parts[2].getIntValue());
+                                std::cout << "BIGROOM test: picked " << processor.getAudioCodeFormatName(parts[2].getIntValue()) << " for " << parts[1] << " by hand" << std::endl;
+                            }
+                    });
+            }
+        }
         // test copies only: TW_TEST_GEO="ip,ip,..." looks them up at 3 s (table not loaded yet) and again at 6 s
         const String geoTest = SystemStats::getEnvironmentVariable("TW_TEST_GEO", {});
         if (geoTest.isNotEmpty()) {
@@ -2694,6 +2718,15 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
 
         if (mStartupCheckState < 3) startupRoomCheckTick();
         updateSongBanner();
+        // TW268: Big rooms - switch to compressed sound when more than 6 others are here (if ticked in Options)
+        {
+            const String bigNote = processor.twCheckBigRoom();
+            if (bigNote.isNotEmpty()) {
+                std::cout << "BIGROOM " << bigNote << std::endl;
+                if (mChatView) mChatView->addNewChatMessage(SBChatEvent(SBChatEvent::SystemType, processor.getCurrentJoinedGroup(), "", "", "", bigNote));
+                if (mPeerContainer) mPeerContainer->updatePeerViews();
+            }
+        }
         // TW223: a song called from Call a song opened in your web browser: when you come back to SonobusTW, the window opens again
         SongWindow::keepAbove(Process::isForegroundProcess());   // TW224
         if (mSongResumePending && !mSongResumeInApp && !ChartView::noBrowser()) {

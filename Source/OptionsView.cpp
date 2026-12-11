@@ -304,6 +304,12 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsInputLimiterButton = std::make_unique<ToggleButton>(TRANS("Use Input FX Limiter"));
     mOptionsInputLimiterButton->addListener(this);
 
+    // TW268: Big rooms
+    mOptionsBigRoomButton = std::make_unique<ToggleButton>(TRANS("Big rooms: send compressed sound when more than 6 others are here"));
+    mOptionsBigRoomButton->addListener(this);
+    mOptionsBigRoomButton->setLookAndFeel(&smallLNF);
+    mOptionsBigRoomButton->setTooltip(TRANS("Every player gets their own copy of your sound. Uncompressed sound (PCM) uses a lot of internet data, and with many people playing it can be more than your connection can carry, so the room bogs down. When ticked and more than 6 others are here, what you send to each player switches to compressed sound (128 kbps/ch: about a tenth of the data, a few milliseconds more delay from when you play to when they hear you), and goes back to what it was when the room gets smaller. A quality you pick yourself for someone is left alone. Others need to tick it too for what they send you."));
+
     mOptionsChangeAllFormatButton = std::make_unique<ToggleButton>(TRANS("Change all connected"));
     mOptionsChangeAllFormatButton->addListener(this);
     mOptionsChangeAllFormatButton->setLookAndFeel(&smallLNF);
@@ -404,6 +410,7 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsComponent->addAndMakeVisible(mOptionsDefaultLevelSlider.get());
     mOptionsComponent->addAndMakeVisible(mOptionsDefaultLevelSliderLabel.get());
     mOptionsComponent->addAndMakeVisible(mOptionsChangeAllFormatButton.get());
+    mOptionsComponent->addAndMakeVisible(mOptionsBigRoomButton.get());
     mOptionsComponent->addAndMakeVisible(mVersionLabel.get());
     if (JUCEApplicationBase::isStandaloneApp()) mOptionsComponent->addAndMakeVisible(mCopySonoBusSetupButton.get());
     mOptionsComponent->addAndMakeVisible(mOptionsLanguageChoice.get());
@@ -742,6 +749,7 @@ void OptionsView::updateState(bool ignorecheck)
     mOptionsAutosizeDefaultChoice->setSelectedId((int)processor.getDefaultAutoresizeBufferMode(), dontSendNotification);
 
     mOptionsChangeAllFormatButton->setToggleState(processor.getChangingDefaultAudioCodecSetsExisting(), dontSendNotification);
+    mOptionsBigRoomButton->setToggleState(processor.getBigRoomCompress(), dontSendNotification);
 
     mOptionsAutoDropThreshSlider->setValue(1 / jmax(0.001f, processor.getAutoresizeBufferDropRateThreshold()), dontSendNotification);
 
@@ -926,6 +934,11 @@ void OptionsView::updateLayout()
     optionsChangeAllQualBox.items.add(FlexItem(10, 12).withFlex(1));
     optionsChangeAllQualBox.items.add(FlexItem(180, minpassheight, *mOptionsChangeAllFormatButton).withMargin(0).withFlex(0));
 
+    optionsBigRoomBox.items.clear();
+    optionsBigRoomBox.flexDirection = FlexBox::Direction::row;
+    optionsBigRoomBox.items.add(FlexItem(10, 12));
+    optionsBigRoomBox.items.add(FlexItem(180, minpassheight, *mOptionsBigRoomButton).withMargin(0).withFlex(1));
+
     optionsCheckForUpdateBox.items.clear();
     optionsCheckForUpdateBox.flexDirection = FlexBox::Direction::row;
     optionsCheckForUpdateBox.items.add(FlexItem(10, 12).withFlex(0));
@@ -1019,6 +1032,7 @@ void OptionsView::updateLayout()
     optionsBox.items.add(FlexItem(4, 4));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsSendQualBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(100, minitemheight - 10, optionsChangeAllQualBox).withMargin(1).withFlex(0));
+    optionsBox.items.add(FlexItem(100, minitemheight - 10, optionsBigRoomBox).withMargin(1).withFlex(0));   // TW268
     optionsBox.items.add(FlexItem(4, 4));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsNetbufBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(4, 3));
@@ -1302,6 +1316,10 @@ void OptionsView::buttonClicked (Button* buttonThatWasClicked)
         }
 
         processor.setDefaultRecordingOptions(recmask);
+    }
+    else if (buttonThatWasClicked == mOptionsBigRoomButton.get()) {   // TW268
+        processor.setBigRoomCompress(mOptionsBigRoomButton->getToggleState());
+        std::cout << "BIGROOM setting: " << (processor.getBigRoomCompress() ? "on" : "off") << std::endl;
     }
     else if (buttonThatWasClicked == mOptionsChangeAllFormatButton.get()) {
         processor.setChangingDefaultAudioCodecSetsExisting(mOptionsChangeAllFormatButton->getToggleState());
