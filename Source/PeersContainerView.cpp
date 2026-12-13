@@ -63,6 +63,19 @@ void PeerViewInfo::paint(Graphics& g)
 
 }
 
+// TW273
+void PeerViewInfo::showSendDelay (int ms)
+{
+    if (!sendDelayShownLabel) return;
+    if (ms == sendDelayShownMs && sendDelayShownLabel->getText().isNotEmpty()) return;
+    sendDelayShownMs = ms;
+    String t = TRANS("Delay ") + String(ms) + " ms";
+    const auto f = sendDelayShownLabel->getFont();
+    if (f.getStringWidthFloat(t) * 0.8f > sendDelayShownLabel->getWidth() - 4) t = String(ms) + " ms";   // (a little squeezing is fine)
+    sendDelayShownLabel->setText(t, dontSendNotification);
+    sendDelayShownLabel->setColour(Label::textColourId, ms > 0 ? Colour(0xffe8a33d) : Colour(0x88aaaaaa));
+}
+
 void PeerViewInfo::resized()
 {
     auto localbounds = getLocalBounds();
@@ -145,6 +158,20 @@ void PeerViewInfo::resized()
         }
     }
 
+
+    // TW273: the Send Delay in the free space left of "Send Quality:", above the send options arrow
+    if (sendDelayShownLabel && sendOptionsButton) {
+        const auto lf = staticSendQualLabel->getFont();
+        const int textW = (int) std::ceil(lf.getStringWidthFloat(staticSendQualLabel->getText()));
+        int textLeft = staticSendQualLabel->getX();
+        if (staticSendQualLabel->getJustificationType().testFlags(Justification::right)) textLeft = staticSendQualLabel->getRight() - textW - 2;
+        else if (staticSendQualLabel->getJustificationType().testFlags(Justification::horizontallyCentred)) textLeft = staticSendQualLabel->getX() + (staticSendQualLabel->getWidth() - textW) / 2;
+        const int x = sendOptionsButton->getX() + 2;
+        const int w = textLeft - 3 - x;
+        sendDelayShownLabel->setBounds(x, staticSendQualLabel->getY(), jmax(0, w), staticSendQualLabel->getHeight());
+        sendDelayShownLabel->setVisible(w >= 30 && sendOptionsButton->isVisible());
+        const int ms = sendDelayShownMs; sendDelayShownMs = -1; if (ms >= 0) showSendDelay(ms);   // (redo the words for the new width)
+    }
 
     //juce::Rectangle<int> optbounds(staticSendQualLabel->getX(), staticSendQualLabel->getY(), sendQualityLabel->getRight() - staticSendQualLabel->getX(), bufferLabel->getBottom() - sendQualityLabel->getY());
     //optionsButton->setBounds(optbounds);
@@ -658,6 +685,14 @@ PeerViewInfo * PeersContainerView::createPeerViewInfo()
     pvf->staticSendQualLabel->setAccessible(false);
     pvf->staticBufferLabel->setAccessible(false);
 
+    // TW273: the Send Delay, shown without opening the send options (orange when there is one)
+    pvf->sendDelayShownLabel = std::make_unique<Label>("sdshown", "");
+    configLabel(pvf->sendDelayShownLabel.get(), LabelTypeSmall);
+    pvf->sendDelayShownLabel->setJustificationType(Justification::centredLeft);
+    pvf->sendDelayShownLabel->setMinimumHorizontalScale(0.75f);
+    pvf->sendDelayShownLabel->setInterceptsMouseClicks(false, false);   // (clicks go to the send options under it)
+    pvf->sendDelayShownLabel->setTooltip(TRANS("Send Delay: extra time before this player hears you (measured from when you play)"));
+
     pvf->sendQualityLabel = std::make_unique<Label>("qual", "");
     configLabel(pvf->sendQualityLabel.get(), LabelTypeSmall);
     pvf->sendQualityLabel->setJustificationType(Justification::centredLeft);
@@ -932,6 +967,7 @@ void PeersContainerView::rebuildPeerViews()
         pvf->addAndMakeVisible(pvf->statusLabel.get());
         pvf->addAndMakeVisible(pvf->jitterBufferMeter.get());
         pvf->addAndMakeVisible(pvf->staticSendQualLabel.get());
+        pvf->addAndMakeVisible(pvf->sendDelayShownLabel.get());   // TW273 (on top of the send options button)
         pvf->addAndMakeVisible(pvf->staticBufferLabel.get());
         pvf->addAndMakeVisible(pvf->sendQualityLabel.get());
         pvf->addAndMakeVisible(pvf->bufferLabel.get());
@@ -987,6 +1023,7 @@ void PeersContainerView::rebuildPeerViews()
         pvf->recvStatsBg->setVisible(fullmode);
         pvf->sendStatsBg->setVisible(fullmode);
         pvf->staticSendQualLabel->setVisible(fullmode);
+        pvf->sendDelayShownLabel->setVisible(fullmode);   // TW273
         pvf->staticLatencyLabel->setVisible(fullmode);
         pvf->staticPingLabel->setVisible(fullmode);
         pvf->staticBufferLabel->setVisible(fullmode);
@@ -1929,6 +1966,7 @@ void PeersContainerView::updatePeerViews(int specific)
         String sendqual;
         sendqual << processor.getRemotePeerActualSendChannelCount(i) << "ch " << processor.getAudioCodeFormatName(formatindex);
         pvf->sendQualityLabel->setText(sendqual, dontSendNotification);
+        pvf->showSendDelay((int) std::lround(processor.getRemotePeerSendDelay(i)));   // TW273: the Send Delay next to it
         
         // pvf->recvMeter->setMeterSource (processor.getRemotePeerRecvMeterSource(i));
 

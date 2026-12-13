@@ -77,6 +77,9 @@ public:
 
     std::unique_ptr<Label>  staticSendQualLabel;
     std::unique_ptr<Label>  sendQualityLabel;
+    std::unique_ptr<Label>  sendDelayShownLabel;   // TW273: the Send Delay, left of Send Quality (above the arrow)
+    int sendDelayShownMs = -1;
+    void showSendDelay (int ms);   // "Delay 75 ms", or just "75 ms" where it's narrow
     std::unique_ptr<Label>  staticBufferLabel;
     std::unique_ptr<Label>  bufferLabel;
 
