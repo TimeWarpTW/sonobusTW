@@ -169,6 +169,7 @@ protected:
 public:
     // SonobusTW: called after you change your country or instrument
     std::function<void()> onIdentityChanged;
+    void refreshIdentity() { if (mServerIdentityPicker) mServerIdentityPicker->refresh(); if (mPublicIdentityPicker) mPublicIdentityPicker->refresh(); }   // TW276
 private:
     std::unique_ptr<Label> mPublicServerStatusInfoLabel;
     std::unique_ptr<Label> mPublicServerUserStaticLabel;

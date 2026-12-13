@@ -130,6 +130,9 @@ public:
     // the same group (same password) under the new name. Returns false if not in a group.
     bool changeNameInSession(const String & newName);
     void showChangeNameDialog();   // asks for the new name (click on your name at the top)
+    void showMyNameMenu();         // TW276: click on your name: Change name, Instrument, 2nd instrument
+    void setMyInstrument (bool second, const String & id);   // TW276: change it while in a room (sent to everyone)
+    void twTestSetMyInstrument (bool second, const String & id) { setMyInstrument(second, id); }   // test copies
 
     void showPopTip(const String & message, int timeoutMs, Component * target, int maxwidth=100);
     // SonobusTW: a message you sent to another room finished - note it in your chat and pop it up

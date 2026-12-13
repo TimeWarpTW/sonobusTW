@@ -5,6 +5,7 @@
 
 #include "SonobusPluginProcessor.h"
 #include "SonobusPluginEditor.h"
+#include "Instruments.h"
 #include "GeoLocator.h"
 #include "TWTheme.h"
 
@@ -4485,6 +4486,57 @@ bool SonobusAudioProcessorEditor::changeNameInSession(const String & newName)
     return true;
 }
 
+// TW276: your name at the top: change your name, or your instruments while you're in the room
+void SonobusAudioProcessorEditor::showMyNameMenu()
+{
+    auto instrumentMenu = [this] (bool second) {
+        PopupMenu m;
+        const String current = second ? processor.getTwInstrument2() : processor.getTwInstrument();
+        m.addItem((second ? 2000 : 1000), TRANS("None"), true, current.isEmpty());
+        m.addSeparator();
+        Array<int> order;   // (2nd instrument: Vocals first, as on the Connect screen)
+        for (int i = 0; i < Instruments::numInstruments; ++i) order.add(i);
+        if (second)
+            for (int i = 0; i < order.size(); ++i)
+                if (String(Instruments::list[order[i]].id) == "vocals") { order.move(i, 0); break; }
+        for (int i : order) {
+            const auto & e = Instruments::list[i];
+            PopupMenu::Item item (TRANS(e.name));
+            item.itemID = (second ? 2000 : 1000) + 1 + i;
+            item.isTicked = current == e.id;
+            item.image = Instruments::iconFor(e.id);
+            m.addItem(std::move(item));
+        }
+        return m;
+    };
+    PopupMenu menu;
+    menu.addItem(1, TRANS("Change name..."));
+    menu.addSeparator();
+    const String i1 = Instruments::nameFor(processor.getTwInstrument()), i2 = Instruments::nameFor(processor.getTwInstrument2());
+    menu.addSubMenu(TRANS("Instrument") + (i1.isNotEmpty() ? " (" + i1 + ")" : String()), instrumentMenu(false));
+    menu.addSubMenu(TRANS("2nd instrument") + (i2.isNotEmpty() ? " (" + i2 + ")" : String()), instrumentMenu(true));
+    Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(mMainUserLabel.get()), [safeThis] (int result) {
+        if (!safeThis || result == 0) return;
+        if (result == 1) { safeThis->showChangeNameDialog(); return; }
+        const bool second = result >= 2000;
+        const int idx = result - (second ? 2000 : 1000) - 1;
+        if (idx < -1 || idx >= Instruments::numInstruments) return;
+        safeThis->setMyInstrument(second, idx < 0 ? String() : String(Instruments::list[idx].id));
+    });
+}
+
+void SonobusAudioProcessorEditor::setMyInstrument (bool second, const String & id)
+{
+    if (second) processor.setTwInstrument2(id);
+    else        processor.setTwInstrument(id);
+    std::cout << "IDENTITY my " << (second ? "2nd instrument" : "instrument") << " now \"" << id << "\" (sent to everyone)" << std::endl;
+    processor.sendTwIdentityToAll();
+    if (mMainUserBadge && mMainUserLabel->getText().isNotEmpty())
+        mMainUserBadge->setIdentity(processor.getTwCountry(), processor.getTwInstruments());
+    if (mConnectView) mConnectView->refreshIdentity();   // (the Connect screen shows it too)
+}
+
 void SonobusAudioProcessorEditor::showChangeNameDialog()
 {
     if (!processor.isConnectedToServer() || processor.getCurrentJoinedGroup().isEmpty()) return;
@@ -5028,7 +5080,7 @@ void SonobusAudioProcessorEditor::mouseUp (const MouseEvent& event)
 {
     if (event.eventComponent == mMainUserLabel.get()) {
         if (mMainUserLabel->isEnabled() && event.mouseWasClicked()) {
-            showChangeNameDialog();
+            showMyNameMenu();   // TW276 (was: straight to Change name)
         }
     }
     else if (event.eventComponent == mTitleLabel.get() || event.eventComponent == mTitleImage.get()) {
