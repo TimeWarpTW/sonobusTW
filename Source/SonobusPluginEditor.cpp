@@ -6383,9 +6383,13 @@ void SonobusAudioProcessorEditor::applyTheme()
         mConnectButton->setColour(TextButton::buttonOnColourId, TwTheme::milesTitle() ? Colour(0xff4f7f9f).withAlpha(0.8f) : Colour::fromFloatRGBA(0.6, 0.4, 0.6, 0.6));
     TwTheme::applyRegistered();
     if (mThemeFlag) { static_cast<TwThemeFlag*>(mThemeFlag.get())->refresh(); updateLayout(); resized(); }
+    // TW275: every open window now; closed ones (Options, pop-ups) when they next open (TwTheme::Watcher)
+    ++TwTheme::generation();
+    TwTheme::startWatching();
     auto & desk = Desktop::getInstance();
     for (int i = 0; i < desk.getNumComponents(); ++i)
-        if (auto * c = desk.getComponent(i)) { TwTheme::applyBgTree(c); c->sendLookAndFeelChange(); c->repaint(); }
+        if (auto * c = desk.getComponent(i)) TwTheme::refreshTree(c);
+    if (mOptionsView && !mOptionsView->isShowing()) TwTheme::refreshTree(mOptionsView.get());   // (closed: ready for next time)
     sendLookAndFeelChange();
     if (fontChanged) { updateLayout(); resized(); }   // text widths changed with the font
     repaint();

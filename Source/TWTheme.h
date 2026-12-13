@@ -164,6 +164,43 @@ namespace TwTheme
         for (auto * ch : c->getChildren()) applyBgTree(ch);
     }
 
+    // TW275: a theme change reaches windows and pop-ups that were closed at the time (Options, a player's
+    // options, effects...): each window carries the theme "generation" it was coloured for; one that opens
+    // with an older one is recoloured right away. Typed text in one-line boxes takes the theme's text colour
+    // (it keeps the colour it was typed in otherwise - e.g. white on a white theme's light box).
+    inline int & generation() { static int g = 0; return g; }
+    inline void recolourTextTree (Component * c)
+    {
+        if (auto * te = dynamic_cast<TextEditor*>(c))
+            if (!te->isMultiLine()) te->applyColourToAllText(te->findColour(TextEditor::textColourId), true);
+        for (auto * ch : c->getChildren()) recolourTextTree(ch);
+    }
+    inline void refreshTree (Component * c)
+    {
+        if (c == nullptr) return;
+        applyBgTree(c);
+        c->sendLookAndFeelChange();   // (sliders' number boxes, menus... are made again in the new colours)
+        recolourTextTree(c);
+        c->getProperties().set("twThemeGen", generation());
+        c->repaint();
+    }
+    // checks a few times a second for a window that opened with an older theme's colours
+    struct Watcher : private Timer
+    {
+        Watcher() { startTimer(120); }
+        void timerCallback() override
+        {
+            auto & desk = Desktop::getInstance();
+            for (int i = 0; i < desk.getNumComponents(); ++i)
+                if (auto * c = desk.getComponent(i))
+                    if (c->isShowing() && (int) c->getProperties().getWithDefault("twThemeGen", 0) != generation()) {
+                        std::cout << "THEME window recoloured for this theme: " << c->getName().substring(0, 40) << " (" << c->getWidth() << "x" << c->getHeight() << ")" << std::endl;
+                        refreshTree(c);
+                    }
+        }
+    };
+    inline void startWatching() { static std::unique_ptr<Watcher> w; if (w == nullptr) w = std::make_unique<Watcher>(); }
+
     // after a theme change: everything registered gets the new colours
     inline void applyRegistered()
     {
