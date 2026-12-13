@@ -12,11 +12,11 @@ class TwGraphicEqView : public EffectsBaseView, public Button::Listener, public 
 public:
     explicit TwGraphicEqView (SonobusAudioProcessor & p) : proc(p), faders(*this)
     {
-        titleLabel.setText(TRANS("EQ (whole mix)"), dontSendNotification);
-        titleLabel.setTooltip(TRANS("Changes the sound of everything you hear: you and all players. Only you hear it; not sent, not recorded."));
+        titleLabel.setText(TRANS("Room EQ"), dontSendNotification);   // TW278 (was "EQ (whole mix)")
+        titleLabel.setTooltip(TRANS("When on, it changes the sound coming in to you (everyone you hear, and yourself if you monitor). It doesn't change the sound going out to others, and it isn't recorded."));
         titleLabel.setAccessible(false);
-        enableButton.setTitle(TRANS("Whole-mix EQ"));
-        enableButton.setTooltip(TRANS("Turns the EQ on or off for everything you hear"));
+        enableButton.setTitle(TRANS("Room EQ"));
+        enableButton.setTooltip(TRANS("Turns the Room EQ on or off (only for what you hear coming in)"));
         enableButton.addListener(this);
         dragButton.setVisible(false);
 
@@ -50,8 +50,16 @@ public:
         hb.items.add(FlexItem(4, 4).withFlex(0));
 
         addAndMakeVisible(faders);
+        // TW278: what it changes, above the sliders
+        noteLabel.setText(TRANS("When on, it changes the sound coming in to you (everyone you hear, and yourself if you monitor). It doesn't change the sound going out to others."), dontSendNotification);
+        noteLabel.setFont(Font(12.5f));
+        noteLabel.setJustificationType(Justification::topLeft);
+        noteLabel.setMinimumHorizontalScale(1.0f);
+        noteLabel.setColour(Label::textColourId, Colour(0xffe8a33d));
+        noteLabel.setInterceptsMouseClicks(false, false);
+        addAndMakeVisible(noteLabel);
         minHeaderBounds.setSize(Faders::totalWidth, 36);
-        minBounds.setSize(Faders::totalWidth, Faders::totalHeight + 8);
+        minBounds.setSize(Faders::totalWidth, Faders::totalHeight + 8 + noteHeight);
 
         reload();
     }
@@ -80,7 +88,7 @@ public:
     }
     void effectsHeaderClicked (EffectsBaseView *) override { setExpanded(!expanded); }
 
-    void resized() override { faders.setBounds(getLocalBounds().reduced(4, 4)); }
+    void resized() override { auto r = getLocalBounds().reduced(4, 4); noteLabel.setBounds(r.removeFromTop(noteHeight).withTrimmedLeft(4)); faders.setBounds(r); }
 
     void buttonClicked (Button * b) override
     {
@@ -272,6 +280,8 @@ private:
     TwEq::Params params;
     TextButton presetButton;
     Label foldArrow;
+    Label noteLabel;                         // TW278: "When on, it changes the sound coming in to you..."
+    static constexpr int noteHeight = 34;
     bool expanded = false;
     Faders faders;
     friend class Faders;

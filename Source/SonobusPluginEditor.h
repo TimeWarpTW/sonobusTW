@@ -130,6 +130,8 @@ public:
     // the same group (same password) under the new name. Returns false if not in a group.
     bool changeNameInSession(const String & newName);
     void showChangeNameDialog();   // asks for the new name (click on your name at the top)
+    String recordingBaseName (const String & group) const;   // TW277: room_song_date (no extension)
+    String twTestRecordingName() const { return recordingBaseName(currGroup); }   // test copies
     void showMyNameMenu();         // TW276: click on your name: Change name, Instrument, 2nd instrument
     void setMyInstrument (bool second, const String & id);   // TW276: change it while in a room (sent to everyone)
     void twTestSetMyInstrument (bool second, const String & id) { setMyInstrument(second, id); }   // test copies

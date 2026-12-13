@@ -2036,6 +2036,14 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
                         v.setExpanded(st == "unfold");
                         if (auto * box = dynamic_cast<CallOutBox*>(safeThis->effectsCalloutBox.get())) std::cout << "MAINEQ panel size now " << box->getWidth() << " x " << box->getHeight() << std::endl;
                     }
+                    else if (st == "pic") {   // TW278: a picture of the FX panel (SONGSEARCH_PICS folder)
+                        const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+                        if (auto * box = safeThis->effectsCalloutBox.get(); box != nullptr && dir.isNotEmpty() && !box->getLocalBounds().isEmpty()) {
+                            const File f = File(dir).getChildFile("fx-" + String(Time::getMillisecondCounter() / 1000) + ".png");
+                            if (FileOutputStream out (f); out.openedOk()) PNGImageFormat().writeImageToStream(box->createComponentSnapshot(box->getLocalBounds(), true, 1.0f), out);
+                            std::cout << "MAINEQ picture " << f.getFullPathName() << " (" << box->getWidth() << " x " << box->getHeight() << ")" << std::endl;
+                        }
+                    }
                     else if (st == "met") safeThis->processor.getValueTreeState().getParameter(SonobusAudioProcessor::paramMetEnabled)->setValueNotifyingHost(1.0f);
                     else if (st == "on" || st == "off") { p.enabled = st == "on"; v.twTestSet(p); }
                     else if (st.startsWith("all:")) { for (auto & gn : p.gains) gn = st.substring(4).getFloatValue(); p.preset = {}; v.twTestSet(p); }
@@ -3142,10 +3150,8 @@ void SonobusAudioProcessorEditor::buttonClicked (Button* buttonThatWasClicked)
             }
 #endif
             
-            // create new timestamped filename
-            String filename = (currGroup.isEmpty() ? "SonoBusSession" : currGroup) + String("_") + Time::getCurrentTime().formatted("%Y-%m-%d_%H.%M.%S");
-
-            filename = File::createLegalFileName(filename);
+            // create new timestamped filename (TW277: with the song showing from Call Song, if any)
+            String filename = recordingBaseName(currGroup);
 
             auto parentDirUrl = processor.getDefaultRecordingDirectory();
             
@@ -4486,6 +4492,34 @@ bool SonobusAudioProcessorEditor::changeNameInSession(const String & newName)
     return true;
 }
 
+// TW277: a recording's name: room, the song showing from Call Song (when you start recording), date and time
+String SonobusAudioProcessorEditor::recordingBaseName (const String & group) const
+{
+    String song = processor.getNowPlaying().title.trim();
+    song = File::createLegalFileName(song).replaceCharacters("/\\:", "---").trim();
+    while (song.contains("  ")) song = song.replace("  ", " ");
+    if (song.length() > 60) song = song.substring(0, 60).trimEnd();
+    // TW277: and who's playing: you first, then everyone connected (up to 6 names, then "+N more")
+    auto clean = [] (String n) { n = File::createLegalFileName(n.trim()).removeCharacters("_,").trim(); return n.substring(0, 20).trimEnd(); };
+    StringArray players;
+    if (clean(processor.getCurrentUsername()).isNotEmpty()) players.add(clean(processor.getCurrentUsername()));
+    int others = 0;
+    for (int i = 0; i < processor.getNumberRemotePeers(); ++i) {
+        if (!processor.getRemotePeerConnected(i)) continue;
+        const String n = clean(processor.getRemotePeerUserName(i));
+        if (n.isEmpty()) continue;
+        if (players.size() < 6) players.add(n); else ++others;
+    }
+    String who = players.joinIntoString(", ");
+    if (others > 0) who << " +" << others << " more";
+    // (each part made safe for a file name on its own: the commas between the players stay)
+    String name = (group.isEmpty() ? String("SonoBusSession") : File::createLegalFileName(group)) + "_";
+    if (song.isNotEmpty()) name << song << "_";
+    if (who.isNotEmpty() && group.isNotEmpty()) name << who << "_";
+    name << Time::getCurrentTime().formatted("%Y-%m-%d_%H.%M.%S");
+    return name;
+}
+
 // TW276: your name at the top: change your name, or your instruments while you're in the room
 void SonobusAudioProcessorEditor::showMyNameMenu()
 {
@@ -4645,8 +4679,8 @@ void SonobusAudioProcessorEditor::showEffectsConfig(bool flag)
         
         Component* dw = this; 
         
-        // TW266: the EQ opens folded or unfolded, as you last left it; clicking its bar shows or hides the sliders
-        mMainEqView->setExpanded(processor.getMainEqSlidersShown());
+        // TW266: clicking the EQ bar shows or hides the sliders
+        mMainEqView->setExpanded(true);   // TW278: the FX button shows the Reverb and the Room EQ (fold the EQ with its bar)
         if (SystemStats::getEnvironmentVariable("TW_TEST_MAINEQ", {}).isNotEmpty()) std::cout << "MAINEQ FX panel opened, sliders " << (mMainEqView->isExpanded() ? "shown" : "hidden") << std::endl;
         mEffectsWrap = wrap.get();
         wrap->setViewedComponent(mEffectsContainer.get(), false);
