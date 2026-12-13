@@ -305,9 +305,8 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsInputLimiterButton->addListener(this);
 
     // TW268: Big rooms
-    mOptionsBigRoomButton = std::make_unique<ToggleButton>(TRANS("Big rooms: send compressed sound when more than 6 others are here"));
+    mOptionsBigRoomButton = std::make_unique<ToggleButton>(TRANS("Big rooms: compress sound (7+ others)"));   // TW272: shorter, same font as the lines around it
     mOptionsBigRoomButton->addListener(this);
-    mOptionsBigRoomButton->setLookAndFeel(&smallLNF);
     mOptionsBigRoomButton->setTooltip(TRANS("Every player gets their own copy of your sound. Uncompressed sound (PCM) uses a lot of internet data, and with many people playing it can be more than your connection can carry, so the room bogs down. When ticked and more than 6 others are here, what you send to each player switches to compressed sound (128 kbps/ch: about a tenth of the data, a few milliseconds more delay from when you play to when they hear you), and goes back to what it was when the room gets smaller. A quality you pick yourself for someone is left alone. Others need to tick it too for what they send you."));
 
     mOptionsChangeAllFormatButton = std::make_unique<ToggleButton>(TRANS("Change all connected"));
