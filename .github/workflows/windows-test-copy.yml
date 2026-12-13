@@ -41,7 +41,9 @@ jobs:
         run: |
           # TW273 test copy: ASIO. Steinberg's ASIO SDK is offered under GPLv3 (since Oct 2025),
           # the same license as SonoBus. CMakeLists turns ASIO on when ../asiosdk/common/asio.h exists.
-          curl -sSL -o asiosdk.zip https://www.steinberg.net/asiosdk
+          # Pinned to 2.3.4 (first GPLv3 release): 2.3.5 (Dec 2026) changed long -> ASIOInt32,
+          # which JUCE 7's ASIO code doesn't compile with.
+          curl -sSL -o asiosdk.zip https://download.steinberg.net/sdk_downloads/ASIO-SDK_2.3.4_2025-10-15.zip
           7z x asiosdk.zip -oasiosdk-unzipped > /dev/null
           H=$(find asiosdk-unzipped -path "*/common/asio.h" | head -n 1)
           if [ -z "$H" ] || [ ! -f "$(dirname "$H")/iasiodrv.h" ]; then echo "::error::ASIO kit layout not as expected"; find asiosdk-unzipped -maxdepth 3; exit 1; fi
