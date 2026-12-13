@@ -4,7 +4,7 @@
 # -> Run workflow. The finished files (installer + portable ZIP) appear at the bottom of that
 # run's page (under "Artifacts") and are deleted automatically after 1 day.
 # It builds the "tw<version>-trial" branch (that version plus the expiry code).
-# Built without ASIO (Windows Audio only) - ASIO needs Steinberg's SDK and its license.
+# Built WITH ASIO (Steinberg's ASIO SDK, GPLv3 option, downloaded during the build) plus Windows Audio.
 name: Windows test copy
 
 on:
@@ -35,6 +35,20 @@ jobs:
           curl -sSL -o wv2.zip https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2210.55/microsoft.web.webview2.1.0.2210.55.nupkg
           7z x wv2.zip -owebview2 > /dev/null
           echo "TW_WEBVIEW2_DIR=$(cygpath -m "$PWD/webview2")" >> "$GITHUB_ENV"
+
+      - name: Get Steinberg's ASIO kit (for low-delay audio interface drivers)
+        shell: bash
+        run: |
+          # TW273 test copy: ASIO. Steinberg's ASIO SDK is offered under GPLv3 (since Oct 2025),
+          # the same license as SonoBus. CMakeLists turns ASIO on when ../asiosdk/common/asio.h exists.
+          curl -sSL -o asiosdk.zip https://www.steinberg.net/asiosdk
+          7z x asiosdk.zip -oasiosdk-unzipped > /dev/null
+          H=$(find asiosdk-unzipped -path "*/common/asio.h" | head -n 1)
+          if [ -z "$H" ] || [ ! -f "$(dirname "$H")/iasiodrv.h" ]; then echo "::error::ASIO kit layout not as expected"; find asiosdk-unzipped -maxdepth 3; exit 1; fi
+          mv "$(dirname "$(dirname "$H")")" ../asiosdk
+          rm -rf asiosdk.zip asiosdk-unzipped
+          echo "ASIO kit ready:"; ls ../asiosdk ../asiosdk/common
+          ls ../asiosdk | grep -iE "licen|readme|changes" | head -n 3 | while read -r f; do echo "== $f"; head -n 15 "../asiosdk/$f" 2>/dev/null; done
 
       - name: Prepare the build
         shell: bash

@@ -44,8 +44,10 @@ INSTALLING
    program through Windows Firewall (it needs that for network audio).
    (Or use the ZIP: unzip it anywhere and double-click $APP.exe.)
 2. Use headphones.
-3. Choose your audio device in the app's Setup Audio. This test copy
-   has Windows Audio only (no ASIO).
+3. In the app's Setup Audio, set the device type to ASIO and pick
+   your audio interface's ASIO driver (lowest delay). No ASIO driver?
+   Use "Windows Audio (Exclusive Mode)" with a 128 or 256 buffer,
+   or install ASIO4ALL (asio4all.org).
 
 It connects with regular SonoBus and SonobusTW users as normal.
 Uninstall: Windows Settings > Apps > $APP.
