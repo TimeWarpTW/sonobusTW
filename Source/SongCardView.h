@@ -46,6 +46,18 @@ class SongBanner : public Component, public SettableTooltipClient
 public:
     std::function<void()> onClick;
     std::function<void()> onClose;   // TW154: the x - hides the card (it shows again when a song is called)
+    std::function<void()> onNext;    // TW270: Next (the top song of your set-list)
+    // TW270: the top song of your set-list ("" - no Next button)
+    void setNext (const String & title, int howMany)
+    {
+        nextButton.setVisible(title.isNotEmpty());
+        nextButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + TRANS("Next: ") + title);
+        nextButton.setTooltip(TRANS("Call \"") + title + TRANS("\" for everyone - the top song of your set-list")
+                              + (howMany > 1 ? " (" + String(howMany - 1) + TRANS(" more after it)") : String()));
+        resized();
+        repaint();
+    }
+    String nextText() const { return nextButton.isVisible() ? nextButton.getButtonText() : String(); }
     SonobusAudioProcessor * proc = nullptr;
 
     SongBanner()
@@ -66,6 +78,12 @@ public:
         callButton.setColour(TextButton::buttonColourId, Colour(0xff48f773).withAlpha(0.85f));   // green, like Jamulus Mode
         callButton.setColour(TextButton::textColourOffId, Colours::black);
         addAndMakeVisible(callButton);
+
+        // TW270: Next - calls the top song of your set-list for everyone
+        nextButton.setColour(TextButton::buttonColourId, Colour(0xff48f773).withAlpha(0.85f));
+        nextButton.setColour(TextButton::textColourOffId, Colours::black);
+        nextButton.onClick = [this] { if (onNext) onNext(); };
+        addChildComponent(nextButton);
 
         // Real Book key (your own): picking one opens the chart in that key
         for (int k = 0; k < 4; ++k) {
@@ -143,6 +161,10 @@ public:
         r.removeFromRight(6);
         callButton.setBounds(r.removeFromRight(84));
         r.removeFromRight(6);
+        if (nextButton.isVisible()) {   // TW270
+            nextButton.setBounds(r.removeFromRight(jlimit(90, 190, nextButton.getBestWidthForHeight(r.getHeight()))));
+            r.removeFromRight(6);
+        }
         linkButton.setBounds(r.removeFromRight(104));
         r.removeFromRight(6);
         for (int k = keyButtons.size(); --k >= 0;) {
@@ -161,6 +183,7 @@ public:
 
         auto area = getLocalBounds().reduced(12, 2);
         area.removeFromRight(callButton.getWidth() + 6 + closeButton.getWidth() + 6);
+        if (nextButton.isVisible()) area.removeFromRight(nextButton.getWidth() + 6);   // TW270
         if (linkButton.isVisible()) area.removeFromRight(linkButton.getWidth() + 8);
         if (keyButtons[0]->isVisible()) area.removeFromRight(4 * 38 + 22 + 6);
 
@@ -200,6 +223,7 @@ public:
 private:
     SonobusAudioProcessor::SongCard card;
     TextButton linkButton, callButton, closeButton;
+    TextButton nextButton;   // TW270
     OwnedArray<TextButton> keyButtons;
 };
 
@@ -624,8 +648,7 @@ public:
         }
         addAndMakeVisible(clearButton);
 
-        recentLabel.setText(recent.isEmpty() ? TRANS("Recent picks - songs called this session show up here.")
-                                             : TRANS("Recent picks (this session, most recent on top) - click one to fill it in:"), dontSendNotification);
+        showRecentLabel();
         recentLabel.setFont(Font(13.0f, Font::bold));
         addAndMakeVisible(recentLabel);
         // TW235: x at the top right of the songs list: removes all the songs listed
@@ -638,6 +661,28 @@ public:
         recentList.setRowHeight(24);
         recentList.setColour(ListBox::backgroundColourId, Colour(0x33000000));
         addAndMakeVisible(recentList);
+
+        // TW270: your set-list (songs lined up to call next), in a tab next to Recent picks
+        recentTab.setButtonText(TRANS("Recent picks"));
+        recentTab.setTooltip(TRANS("Songs called this session"));
+        recentTab.onClick = [this] { showSetTab(false); };
+        recentTab.setConnectedEdges(Button::ConnectedOnRight);
+        addAndMakeVisible(recentTab);
+        setTab.setTooltip(TRANS("Your set-list: songs you've lined up to call next (only you see it; kept between sessions). The Next button on the main window calls the top one."));
+        setTab.onClick = [this] { showSetTab(true); };
+        setTab.setConnectedEdges(Button::ConnectedOnLeft);
+        addAndMakeVisible(setTab);
+        setModel.owner = this;
+        setListView.setModel(&setModel);
+        setListView.setRowHeight(24);
+        setListView.setColour(ListBox::backgroundColourId, Colour(0x33000000));
+        addChildComponent(setListView);
+        addSetButton.setButtonText(TRANS("+ Set-list"));
+        addSetButton.setTooltip(TRANS("Put the song above at the end of your set-list (instead of playing it now)"));
+        addSetButton.onClick = [this] { addCurrentToSetList(); };
+        addAndMakeVisible(addSetButton);
+        refreshSetList();
+        showSetTab(setTabOn());
 
         logButton.setButtonText(TRANS("Song history"));
         logButton.setTooltip(TRANS("Every song called, with the date and time - kept on this computer."));
@@ -658,7 +703,7 @@ public:
         updateLeaderLine();
         startTimer(1000);   // TW252: keep the chart leader line current
 
-        setSize(480, 724);   // TW200: + Chart pages, TW216: + Not-secure sites
+        setSize(480, 748);   // TW200: + Chart pages, TW216: + Not-secure sites, TW270: + Recent / Set-list tabs
     }
 
     void resized() override
@@ -707,8 +752,10 @@ public:
             auto play = buttons.removeFromLeft(250);
             playArrow.setBounds(play.removeFromRight(28));
             findButton.setBounds(play);
-            buttons.removeFromLeft(10);
-            previewButton.setBounds(buttons.removeFromLeft(140).reduced(0, 2));
+            buttons.removeFromLeft(8);
+            previewButton.setBounds(buttons.removeFromLeft(112).reduced(0, 2));
+            buttons.removeFromLeft(6);
+            addSetButton.setBounds(buttons.reduced(0, 2));   // TW270
         }
         r.removeFromTop(10);
         // the bottom: Open chart that was called, Song history, and Stop showing song (away from Play)
@@ -744,12 +791,19 @@ public:
         requestsView.setBounds(r.removeFromTop(104).reduced(0, 2));
         r.removeFromTop(6);
         {
+            auto tabs = r.removeFromTop(22);   // TW270: Recent picks | Set-list
+            recentTab.setBounds(tabs.removeFromLeft(110));
+            setTab.setBounds(tabs.removeFromLeft(110));
+            r.removeFromTop(2);
+        }
+        {
             auto lrow = r.removeFromTop(18);
             clearListX.setBounds(lrow.removeFromRight(20).withSizeKeepingCentre(18, 18));   // TW235
             lrow.removeFromRight(4);
             recentLabel.setBounds(lrow);
         }
         recentList.setBounds(r.reduced(0, 2));
+        setListView.setBounds(r.reduced(0, 2));
     }
 
     // TW165: Browse this Songlist - opens the list chosen in "Get Charts From" (Lounge Songs and
@@ -1388,7 +1442,12 @@ private:
         }
         if (lead != lastLead) { lastLead = lead; updateJazzControls(); }
     }
-    void timerCallback() override { updateLeaderLine(); updateRequestsLabel(); if (++tabletTick % 2 == 0) updateTabletAddress(); }
+    void timerCallback() override
+    {
+        updateLeaderLine(); updateRequestsLabel(); if (++tabletTick % 2 == 0) updateTabletAddress();
+        if (proc.getSetListChangeCount() != setListSeen) refreshSetList();   // TW270 (e.g. Next on the main window)
+        if (setTabOn() && showingMatches) showSetTab(false);                  // songs found show in Recent picks
+    }
     int tabletTick = 0;
     // TW262: kept current (every 2 s), so a new network (e.g. a phone's hotspot) shows its address
     void updateTabletAddress()
@@ -1439,6 +1498,10 @@ private:
     }
     void showRecentLabel()
     {
+        if (setTabOn())   // TW270
+            recentLabel.setText(setList.isEmpty() ? TRANS("Type a song above and press + Set-list to line it up.")
+                                                  : TRANS("Next (main window) calls the top one. Click a song to fill it in."), dontSendNotification);
+        else
         recentLabel.setText(recent.isEmpty() ? TRANS("Recent picks - songs called this session show up here.")
                                              : TRANS("Recent picks (this session, most recent on top) - click one to fill it in:"), dontSendNotification);
         recentLabel.removeColour(Label::textColourId);
@@ -1950,6 +2013,122 @@ private:
         }
     } recentModel;
 
+    // TW270: the set-list rows: "1. Title    key, tempo   ^ v x"
+    struct SetListModel : public ListBoxModel {
+        SongPanel * owner = nullptr;
+        static constexpr int bW = 22;
+        int getNumRows() override { return owner->setList.size(); }
+        void paintListBoxItem (int row, Graphics & g, int w, int h, bool selected) override
+        {
+            if (!isPositiveAndBelow(row, owner->setList.size())) return;
+            const auto & s = owner->setList.getReference(row);
+            if (selected) g.fillAll(Colour(0x44e8a33d));
+            const int right = 3 * bW;
+            const String kt = s.keyTempoText();
+            g.setFont(Font(13.0f));
+            const int ktW = kt.isEmpty() ? 0 : jmin(w / 3, g.getCurrentFont().getStringWidth(kt) + 10);
+            g.setColour(TwTheme::fixText(Colour(0xffe8a33d)));
+            g.drawFittedText(kt, w - right - ktW - 4, 0, ktW, h, Justification::centredRight, 1);
+            g.setColour(TwTheme::fixText(Colours::white));
+            g.setFont(Font(14.0f, Font::bold));
+            g.drawFittedText(String(row + 1) + ".  " + s.title, 6, 0, w - right - ktW - 12, h, Justification::centredLeft, 1);
+            g.setColour(TwTheme::fixText(Colours::white).withAlpha(row > 0 ? 0.9f : 0.25f));
+            g.setFont(Font(12.0f));
+            g.drawText(String(CharPointer_UTF8("\xe2\x96\xb2")), w - 3 * bW, 0, bW, h, Justification::centred);
+            g.setColour(TwTheme::fixText(Colours::white).withAlpha(row < owner->setList.size() - 1 ? 0.9f : 0.25f));
+            g.drawText(String(CharPointer_UTF8("\xe2\x96\xbc")), w - 2 * bW, 0, bW, h, Justification::centred);
+            SmallX::paintX(g, juce::Rectangle<float>((float) (w - bW + 2), (h - 18) * 0.5f, 18.0f, 18.0f), TwTheme::fixText(Colours::white), false);
+        }
+        void listBoxItemClicked (int row, const MouseEvent & e) override
+        {
+            const int w = e.eventComponent != nullptr ? e.eventComponent->getWidth() : 0;
+            if (e.x >= w - bW) owner->setListRemove(row);
+            else if (e.x >= w - 2 * bW) owner->setListMove(row, 1);
+            else if (e.x >= w - 3 * bW) owner->setListMove(row, -1);
+            else owner->pickSet(row);
+        }
+    } setModel;
+    TextButton addSetButton, recentTab, setTab;   // TW270
+    ListBox setListView;
+    Array<SonobusAudioProcessor::SongCard> setList;
+    int setListSeen = -1;
+    static bool & setTabOn() { static bool b = false; return b; }   // (the tab you were on, while SonobusTW is open)
+    void refreshSetList()
+    {
+        setList = proc.getSetList();
+        setListSeen = proc.getSetListChangeCount();
+        setListView.updateContent();
+        setListView.repaint();
+        setTab.setButtonText(TRANS("Set-list") + (setList.isEmpty() ? String() : " (" + String(setList.size()) + ")"));
+        if (setTabOn()) showRecentLabel();
+    }
+    void showSetTab (bool on)
+    {
+        setTabOn() = on;
+        recentList.setVisible(!on);
+        setListView.setVisible(on);
+        const Colour active = Colour(0xffe8a33d).withAlpha(0.85f);
+        recentTab.setColour(TextButton::buttonColourId, on ? Colour(0x33000000) : active);
+        setTab.setColour(TextButton::buttonColourId, on ? active : Colour(0x33000000));
+        recentTab.setColour(TextButton::textColourOffId, on ? Colours::white : Colours::black);
+        setTab.setColour(TextButton::textColourOffId, on ? Colours::black : Colours::white);
+        updateClearListX();
+        showRecentLabel();
+    }
+    void setListRemove (int row) { proc.removeFromSetList(row); refreshSetList(); }
+    void setListMove (int row, int delta) { proc.moveInSetList(row, delta); refreshSetList(); setListView.selectRow(jlimit(0, setList.size() - 1, row + delta)); }
+    void pickSet (int row)
+    {
+        if (!isPositiveAndBelow(row, setList.size())) return;
+        const auto & s = setList.getReference(row);
+        titleEdit.setText(s.title, false);
+        keyEdit.setText(s.key, false);
+        tempoEdit.setText(s.tempo, false);
+        notesEdit.setText(s.notes, false);
+        linkEdit.setText(s.link, false);
+        prefillTitle = s.title; prefillLink = s.link;
+        titleEdit.grabKeyboardFocus();
+        titleEdit.moveCaretToEnd();
+    }
+public:
+    void addCurrentToSetList()
+    {
+        SonobusAudioProcessor::SongCard c;
+        c.title = titleEdit.getText().trim();
+        dropOtherSongsLink(c.title, "adding to the set-list");
+        c.link = linkEdit.getText().trim();
+        if (c.title.isEmpty() && c.link.isEmpty()) { setStatus(TRANS("Type a song first, then press + Set-list.")); titleEdit.grabKeyboardFocus(); return; }
+        if (c.link.isNotEmpty() && SonobusAudioProcessor::SongCard::cleanLink(c.link).isEmpty()) { linkNotComplete(); return; }
+        c.key = keyEdit.getText().trim();
+        c.tempo = tempoEdit.getText().trim();
+        c.notes = notesEdit.getText().trim();
+        c.jazz = selectedList() == SongSearch::realBook;
+        proc.addToSetList(c);
+        // ready for the next one
+        titleEdit.clear(); keyEdit.clear(); tempoEdit.clear(); notesEdit.clear(); linkEdit.clear();
+        prefillTitle.clear(); prefillLink.clear();
+        refreshSetList();
+        showSetTab(true);
+        setListView.scrollToEnsureRowIsOnscreen(setList.size() - 1);
+        titleEdit.grabKeyboardFocus();
+    }
+    // TW270: fill in a song and press Play for everyone (the Next button on the main window)
+    void fillAndCall (const SonobusAudioProcessor::SongCard & s)
+    {
+        titleEdit.setText(s.title, false);
+        keyEdit.setText(s.key, false);
+        tempoEdit.setText(s.tempo, false);
+        notesEdit.setText(s.notes, false);
+        linkEdit.setText(s.link, false);
+        prefillTitle = s.title; prefillLink = s.link;
+        callNow();
+    }
+    // test copies (TW270)
+    void twTestAddSet (const String & title, const String & key, const String & link) { titleEdit.setText(title, false); keyEdit.setText(key, false); linkEdit.setText(link, false); addCurrentToSetList(); }
+    void twTestSetList (const String & what) { if (what == "show") showSetTab(true); else if (what.startsWith("x")) setListRemove(what.substring(1).getIntValue()); else if (what.startsWith("up")) setListMove(what.substring(2).getIntValue(), -1); else if (what.startsWith("down")) setListMove(what.substring(4).getIntValue(), 1); }
+    String twTestSetNames() const { StringArray n; for (auto & c : setList) n.add(c.title); return n.joinIntoString(" | "); }
+private:
+
     SonobusAudioProcessor & proc;
     std::function<void()> onCalled;
     Array<SonobusAudioProcessor::SongCard> recent;
@@ -1991,7 +2170,7 @@ public:
         recentList.repaint();
         updateClearListX();
     }
-    void updateClearListX() { clearListX.setVisible(recentModel.getNumRows() > 0); }
+    void updateClearListX() { clearListX.setVisible(!setTabOn() && recentModel.getNumRows() > 0); }
     int twTestListedCount() { return recentModel.getNumRows(); }
     // test copies (TW235): the x buttons and choosing a new songlist, on a list of found songs, in one go
     void twTestXFlow (const File & pic)

@@ -144,7 +144,7 @@ void SonobusAudioProcessor::callSong (SongCard card)
             for (int i = 0; i < getNumberRemotePeers(); ++i)
                 if (getRemotePeerConnected(i)) mSongSentTo.insert(getRemotePeerUserName(i));
     }
-    if (!card.isEmpty()) { addSongToLogAndHistory(card); if (forAll) removeSongRequest(card.title, true); }
+    if (!card.isEmpty()) { addSongToLogAndHistory(card); if (forAll) removeSongRequest(card.title, true); crossOffSetList(card.title); }
     ++mSongChanges;
 }
 
@@ -680,4 +680,122 @@ void SonobusAudioProcessor::handleRequestHostChat (const String & from, const St
     }
     std::cout << "REQUESTS " << from << (on ? " is taking requests" : " stopped taking requests") << std::endl;
     ++mSongRequestChanges;   // (the windows show who it is)
+}
+
+
+// ---- TW270: your set-list ---------------------------------------------------------------------
+void SonobusAudioProcessor::loadSetList()
+{
+    {
+        const ScopedLock sl(mSongLock);
+        if (mSetListLoaded) return;
+        mSetListLoaded = true;
+    }
+    const var v = JSON::parse(getSupportDir().getChildFile("SonobusTW Set-list.json"));
+    Array<SongCard> list;
+    if (v.isArray())
+        for (int i = 0; i < v.size(); ++i) {
+            SongCard c;
+            c.title = v[i].getProperty("t", "").toString();
+            if (c.title.isEmpty()) continue;
+            c.key = v[i].getProperty("k", "").toString();
+            c.tempo = v[i].getProperty("b", "").toString();
+            c.notes = v[i].getProperty("n", "").toString();
+            c.link = v[i].getProperty("u", "").toString();
+            c.jazz = (bool) v[i].getProperty("jz", false);
+            list.add(c);
+        }
+    const ScopedLock sl(mSongLock);
+    list.addArray(mSetList);   // (anything added before loading finished)
+    mSetList = list;
+    std::cout << "SETLIST loaded " << mSetList.size() << " song(s)" << std::endl;
+}
+
+void SonobusAudioProcessor::saveSetList()
+{
+    Array<var> arr;
+    {
+        const ScopedLock sl(mSongLock);
+        for (auto & c : mSetList) {
+            auto * o = new DynamicObject();
+            o->setProperty("t", c.title);
+            if (c.key.isNotEmpty()) o->setProperty("k", c.key);
+            if (c.tempo.isNotEmpty()) o->setProperty("b", c.tempo);
+            if (c.notes.isNotEmpty()) o->setProperty("n", c.notes);
+            if (c.link.isNotEmpty()) o->setProperty("u", c.link);
+            if (c.jazz) o->setProperty("jz", true);
+            arr.add(var(o));
+        }
+    }
+    auto f = getSupportDir().getChildFile("SonobusTW Set-list.json");
+    f.getParentDirectory().createDirectory();
+    f.replaceWithText(JSON::toString(var(arr)));
+    ++mSetListChanges;
+}
+
+Array<SonobusAudioProcessor::SongCard> SonobusAudioProcessor::getSetList()
+{
+    loadSetList();
+    const ScopedLock sl(mSongLock);
+    return mSetList;
+}
+
+void SonobusAudioProcessor::addToSetList (const SongCard & card)
+{
+    SongCard c;
+    c.title = card.title.trim();
+    c.link = SongCard::cleanLink(card.link);
+    if (c.title.isEmpty() && c.link.isNotEmpty()) c.title = SongCard::titleFromLink(c.link);
+    if (c.title.isEmpty()) return;
+    c.key = card.key.trim(); c.tempo = card.tempo.trim(); c.notes = card.notes.trim(); c.jazz = card.jazz;
+    loadSetList();
+    {
+        const ScopedLock sl(mSongLock);
+        mSetList.add(c);
+    }
+    std::cout << "SETLIST added \"" << c.title << "\"" << (c.link.isNotEmpty() ? " (with its link)" : "") << std::endl;
+    saveSetList();
+}
+
+void SonobusAudioProcessor::removeFromSetList (int index)
+{
+    loadSetList();
+    String t;
+    {
+        const ScopedLock sl(mSongLock);
+        if (!isPositiveAndBelow(index, mSetList.size())) return;
+        t = mSetList.getReference(index).title;
+        mSetList.remove(index);
+    }
+    std::cout << "SETLIST removed \"" << t << "\"" << std::endl;
+    saveSetList();
+}
+
+void SonobusAudioProcessor::moveInSetList (int index, int delta)
+{
+    loadSetList();
+    {
+        const ScopedLock sl(mSongLock);
+        const int to = index + delta;
+        if (!isPositiveAndBelow(index, mSetList.size()) || !isPositiveAndBelow(to, mSetList.size())) return;
+        mSetList.swap(index, to);
+    }
+    saveSetList();
+}
+
+// a song you called: off the set-list (the first one with that title)
+bool SonobusAudioProcessor::crossOffSetList (const String & title)
+{
+    loadSetList();
+    const String key = title.trim().toLowerCase();
+    String t;
+    {
+        const ScopedLock sl(mSongLock);
+        for (int i = 0; i < mSetList.size(); ++i)
+            if (mSetList.getReference(i).title.trim().toLowerCase() == key) { t = mSetList.getReference(i).title; mSetList.remove(i); break; }
+    }
+    if (t.isEmpty()) return false;
+    std::cout << "SETLIST crossed off \"" << t << "\" (called)" << std::endl;
+    saveSetList();
+    return true;
 }

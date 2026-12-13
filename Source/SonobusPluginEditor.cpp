@@ -981,6 +981,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSongBanner = std::make_unique<SongBanner>();
     mSongBanner->proc = &processor;
     mSongBanner->onClick = [this]() { showSongPanel(); };
+    mSongBanner->onNext = [this]() { callNextFromSetList(); };   // TW270
     mSongBanner->onClose = [this]() {
         processor.setSongCardShown(false);
         mSongShownChange = -1;   // redo the card
@@ -3976,12 +3977,33 @@ void SonobusAudioProcessorEditor::showSongPanel()
     SongWindow::show(processor, std::make_unique<SongPanel>(processor, songCalledHere()));
 }
 
+// TW270: Next on the song card: the top song of your set-list, called for everyone (as if you'd typed it
+// in Call a song and pressed Play for everyone; it's crossed off the set-list once it's called)
+void SonobusAudioProcessorEditor::callNextFromSetList()
+{
+    const auto list = processor.getSetList();
+    if (list.isEmpty()) return;
+    const auto s = list.getFirst();
+    std::cout << "SETLIST Next: calling \"" << s.title << "\"" << std::endl;
+    SongPanel * p = nullptr;
+    if (SongWindow::isOpen() && SongWindow::window()->panel() != nullptr) { p = SongWindow::window()->panel(); SongWindow::front(); }
+    else {
+        auto panel = std::make_unique<SongPanel>(processor, songCalledHere());
+        p = panel.get();
+        SongWindow::show(processor, std::move(panel));
+    }
+    p->fillAndCall(s);
+}
+String SonobusAudioProcessorEditor::twTestNextText() const { return mSongBanner && mSongBanner->isVisible() ? mSongBanner->nextText() : String("(card hidden)"); }
+
 void SonobusAudioProcessorEditor::updateSongBanner()
 {
     if (!mSongBanner) return;
     const int ch = processor.getSongChangeCount();
     bool show = processor.getSongCardShown();
-    if (ch == mSongShownChange && show == mSongBannerShown) return;
+    const int slc = processor.getSetListChangeCount();   // TW270
+    if (ch == mSongShownChange && show == mSongCardShowSeen && slc == mSetListSeenBanner) return;
+    mSetListSeenBanner = slc;
     const auto c = processor.getNowPlaying();
     // TW154: a song called (by anyone) shows the card; no song (cleared, left the room) hides it
     if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty() && !show) {
@@ -4012,9 +4034,14 @@ void SonobusAudioProcessorEditor::updateSongBanner()
     mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Charts") + (mSongUnseen ? String(CharPointer_UTF8(" \xe2\x97\x8f")) : String()));
     if (mSongUnseen) mSongButton->setColour(TextButton::textColourOffId, Colour(0xffe8a33d));
     else mSongButton->removeColour(TextButton::textColourOffId);
-    if (show != mSongBannerShown) {
-        mSongBannerShown = show;
-        mSongBanner->setVisible(show);
+    // TW270: Next (your set-list's top song); with songs lined up and nothing called yet, the card shows for it
+    const auto setList = processor.getSetList();
+    mSongBanner->setNext(setList.isEmpty() ? String() : setList.getFirst().title, setList.size());
+    mSongCardShowSeen = show;
+    const bool bannerShow = show || (c.isEmpty() && !setList.isEmpty());
+    if (bannerShow != mSongBannerShown) {
+        mSongBannerShown = bannerShow;
+        mSongBanner->setVisible(bannerShow);
         updateLayout();
         resized();
     }

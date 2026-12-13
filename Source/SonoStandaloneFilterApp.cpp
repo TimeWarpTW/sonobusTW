@@ -1099,6 +1099,8 @@ public:
                                             Timer::callAfterDelay(500, [se] { if (se) std::cout << "REQUESTS panel after the chat's Request a song: " << (se->twTestRequestsShown() ? "open" : "closed") << std::endl; }); return; }   // TW253
                                         if (title.startsWith("whocheck:")) { ed->twTestWhoCheck(title.substring(9)); return; }   // TW258
                                         if (title.startsWith("comingsh:")) { ed->twTestComingsHeight(title.substring(9).getIntValue()); return; }   // TW254
+                                        if (title.startsWith("unhide:")) { ed->twTestUnhideChat(title.substring(7)); std::cout << "HIDECHAT test: clicked the x for " << title.substring(7) << " in Options" << std::endl; return; }   // TW270
+                                        if (title == "optionspic") { const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {}); if (dir.isNotEmpty()) ed->twTestOptionsPicture(File(dir).getChildFile("options-" + String(Time::getMillisecondCounter() / 1000) + ".png")); return; }   // TW270
                                         if (title == "settings") { ed->twTestShowSettings(); ed->twTestSettingsTab(1); std::cout << "SETTINGS opened at Options" << std::endl; return; }   // TW268
                                         if (title == "openchat" || title == "closechat") { ed->twTestShowChat(title == "openchat"); std::cout << "CHAT panel " << (title == "openchat" ? "opened" : "closed") << std::endl; return; }
                                         if (title == "mainpic") {
@@ -1133,6 +1135,11 @@ public:
                                         if (isPositiveAndBelow(row, reqs.size())) proc->dismissSongRequest(reqs.getReference(row).song.title);
                                         return;
                                     }
+                                    // TW270: the set-list - "setadd:Title|key|link", "setlist:show|x0|up1|down0", "setnames", "next", "nexttext"
+                                    if (*panel && title.startsWith("setadd:")) { const auto p3 = StringArray::fromTokens(title.substring(7), "|", ""); (*panel)->twTestAddSet(p3[0], p3[1], p3[2]); return; }
+                                    if (*panel && title.startsWith("setlist:")) { (*panel)->twTestSetList(title.substring(8)); return; }
+                                    if (title == "setnames") { StringArray n; for (auto & c : proc->getSetList()) n.add(c.title); std::cout << "SETLIST now (" << n.size() << "): " << n.joinIntoString(" | ") << std::endl; return; }
+                                    if (title == "next" || title == "nexttext") { if (auto * e = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) { std::cout << "SETLIST card's Next button: \"" << e->twTestNextText() << "\"" << std::endl; if (title == "next") e->twTestNext(); } return; }
                                     if (*panel && title.startsWith("panelpick:")) { (*panel)->twTestPickAndPlay(title.substring(10).getIntValue()); return; }   // TW196
                                     if (title.startsWith("request:")) { String e; if (!proc->addSongRequest(title.substring(8), e)) std::cout << "REQUEST not added: " << e << std::endl; return; }   // TW194
                                     if (*panel && title == "stop") (*panel)->twTestStop();   // TW172: Stop showing song / Show song again

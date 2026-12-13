@@ -411,6 +411,23 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsComponent->addAndMakeVisible(mOptionsDefaultLevelSliderLabel.get());
     mOptionsComponent->addAndMakeVisible(mOptionsChangeAllFormatButton.get());
     mOptionsComponent->addAndMakeVisible(mOptionsBigRoomButton.get());
+
+    // TW270: the players whose chat you've hidden
+    mHiddenChatLabel = std::make_unique<Label>("hiddenchat", TRANS("Hidden chat:"));
+    mHiddenChatLabel->setJustificationType(Justification::centredLeft);
+    mHiddenChatLabel->setFont(Font(14 * SonoLookAndFeel::getFontScale()));
+    mHiddenChatLabel->setTooltip(TRANS("Players whose chat messages you've hidden (tick Hide chat in a player's options). Click a name's x to show their chat again."));
+    mOptionsComponent->addAndMakeVisible(mHiddenChatLabel.get());
+    struct HiddenList : public Component {
+        OwnedArray<TextButton> * buttons = nullptr;
+        void resized() override {
+            if (buttons) for (int i = 0; i < buttons->size(); ++i) (*buttons)[i]->setBounds(0, i * 26, jmin(getWidth(), 260), 24);
+        }
+    };
+    auto hl = std::make_unique<HiddenList>();
+    hl->buttons = &mHiddenChatButtons;
+    mHiddenChatList = std::move(hl);
+    mOptionsComponent->addAndMakeVisible(mHiddenChatList.get());
     mOptionsComponent->addAndMakeVisible(mVersionLabel.get());
     if (JUCEApplicationBase::isStandaloneApp()) mOptionsComponent->addAndMakeVisible(mCopySonoBusSetupButton.get());
     mOptionsComponent->addAndMakeVisible(mOptionsLanguageChoice.get());
@@ -750,6 +767,7 @@ void OptionsView::updateState(bool ignorecheck)
 
     mOptionsChangeAllFormatButton->setToggleState(processor.getChangingDefaultAudioCodecSetsExisting(), dontSendNotification);
     mOptionsBigRoomButton->setToggleState(processor.getBigRoomCompress(), dontSendNotification);
+    twRefreshHiddenChat();
 
     mOptionsAutoDropThreshSlider->setValue(1 / jmax(0.001f, processor.getAutoresizeBufferDropRateThreshold()), dontSendNotification);
 
@@ -1054,6 +1072,18 @@ void OptionsView::updateLayout()
     }
     optionsBox.items.add(FlexItem(100, minpassheight, optionsDisableShortcutsBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(100, minpassheight, optionsDynResampleBox).withMargin(2).withFlex(0));
+
+    // TW270: Hidden chat - one line per hidden player (or "nobody")
+    {
+        const int rows = jmax(1, mHiddenChatButtons.size());
+        optionsHiddenChatBox.items.clear();
+        optionsHiddenChatBox.flexDirection = FlexBox::Direction::row;
+        optionsHiddenChatBox.items.add(FlexItem(10, 12).withFlex(0));
+        optionsHiddenChatBox.items.add(FlexItem(110, 24, *mHiddenChatLabel).withMargin(0).withFlex(0).withAlignSelf(FlexItem::AlignSelf::flexStart));
+        optionsHiddenChatBox.items.add(FlexItem(100, rows * 26, *mHiddenChatList).withMargin(0).withFlex(1));
+        optionsBox.items.add(FlexItem(4, 6));
+        optionsBox.items.add(FlexItem(100, rows * 26, optionsHiddenChatBox).withMargin(2).withFlex(0));
+    }
 
     if ( ! JUCEApplicationBase::isStandaloneApp()) {
         optionsBox.items.add(FlexItem(100, minitemheight, optionsPluginDefaultBox).withMargin(2).withFlex(0));
@@ -1643,3 +1673,41 @@ void OptionsView::paint(Graphics & g)
 */
 }
 
+
+
+// TW270: the Hidden chat list in Options: one button per hidden player ("Name  x"); clicking it shows their chat again
+void OptionsView::twRefreshHiddenChat()
+{
+    StringArray names = processor.getHiddenChatNames();
+    names.removeEmptyStrings();
+    if (names == mHiddenChatShown) return;
+    const bool rowsChanged = jmax(1, names.size()) != jmax(1, mHiddenChatButtons.size()) || mHiddenChatShown == StringArray { "-" };
+    mHiddenChatShown = names;
+    mHiddenChatButtons.clear();
+    if (names.isEmpty()) {
+        auto * b = mHiddenChatButtons.add(new TextButton(TRANS("nobody")));
+        b->setEnabled(false);
+        b->setTooltip(TRANS("To hide someone's chat, tick Hide chat in that player's options"));
+        b->setLookAndFeel(&smallLNF);
+        mHiddenChatList->addAndMakeVisible(b);
+    }
+    for (auto & n : names) {
+        auto * b = mHiddenChatButtons.add(new TextButton(n + String(CharPointer_UTF8("   \xc3\x97"))));
+        b->setTooltip(TRANS("Show chat from ") + n + TRANS(" again"));
+        b->setLookAndFeel(&smallLNF);
+        b->onClick = [this, n] { twTestUnhideChat(n); };
+        mHiddenChatList->addAndMakeVisible(b);
+    }
+    std::cout << "HIDECHAT Options list: " << (names.isEmpty() ? String("nobody") : names.joinIntoString(", ")) << std::endl;
+    if (rowsChanged) { updateLayout(); resized(); }
+    else mHiddenChatList->resized();
+}
+
+void OptionsView::twTestUnhideChat (const String & name)
+{
+    processor.setChatHidden(name, false);
+    if (saveSettingsIfNeeded) saveSettingsIfNeeded();
+    // (rebuilt after this click has finished - the button being clicked is one of those replaced)
+    Component::SafePointer<OptionsView> safeThis (this);
+    MessageManager::callAsync([safeThis] { if (safeThis) safeThis->twRefreshHiddenChat(); });
+}

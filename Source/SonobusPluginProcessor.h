@@ -549,6 +549,13 @@ public:
     // TW172: the song that was showing when someone pressed Stop showing song (empty if none)
     SongCard getLastStoppedSong() const { const ScopedLock sl(mSongLock); return mSongLastStopped; }
     void callSong (SongCard card);             // you call a song (an empty title clears the card)
+    // TW270: your set-list - songs you line up to call next, in order (only on your computer; kept between
+    // sessions in "SonobusTW Set-list.json"). A song you call is crossed off it.
+    Array<SongCard> getSetList();
+    void addToSetList (const SongCard & card);
+    void removeFromSetList (int index);
+    void moveInSetList (int index, int delta);   // -1 up, +1 down
+    int getSetListChangeCount() const { return mSetListChanges.load(); }
     Array<SongCard> getSongLog() const { const ScopedLock sl(mSongLock); return mSongLog; }   // songs called since the app opened
     Array<SongCard> getSongHistory();          // songs called before (any session), most-called first
     File getSongLogFile() const;
@@ -1363,6 +1370,12 @@ private:
     SongCard mSongNow, mSongLastStopped;
     Array<SongCard> mSongLog, mSongHistory;
     bool mSongHistoryLoaded = false, mSongHistoryDirty = false;
+    Array<SongCard> mSetList;              // TW270
+    bool mSetListLoaded = false;
+    std::atomic<int> mSetListChanges { 0 };
+    void loadSetList();
+    void saveSetList();
+    bool crossOffSetList (const String & title);
     StringArray mSongPendingLogLines;
     String mSongGroup;
     std::set<String> mSongSentTo;

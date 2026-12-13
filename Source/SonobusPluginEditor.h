@@ -194,6 +194,8 @@ public:
     void applyTheme();   // SonobusTW: Options > Theme
     void twTestShowSettings(bool show = true) { showSettings(show); }   // test copies (--test-theme-screens)
     void twTestSettingsTab(int tab) { if (mOptionsView) mOptionsView->twTestTab(tab); }   // TW268 test copies
+    void twTestUnhideChat(const String & n) { if (mOptionsView) mOptionsView->twTestUnhideChat(n); }   // TW270 test copies
+    void twTestOptionsPicture(const File & f) { if (mOptionsView) mOptionsView->twTestPicture(f); }   // TW270 test copies
     void twTestShowLeader() { showLeaderPanel(); }
     void twTestShowSongPanel() { showSongPanel(); }
     void twTestBoxRequest (const String & t);   // TW195: typed in the Requests box
@@ -384,6 +386,13 @@ private:
     int mSongShownChange = -1;
     int mSongWheelShown = -1;   // TW171: the last shared Song Wheel shown
     bool mSongBannerShown = false;
+    bool mSongCardShowSeen = false;   // TW270
+    int mSetListSeenBanner = -1;      // TW270
+    void callNextFromSetList();       // TW270
+public:
+    String twTestNextText() const;    // TW270 test copies
+    void twTestNext() { callNextFromSetList(); }
+private:
     bool mSongUnseen = false;        // a song was called while the card was hidden
     int64 mSongAutoOpenedAt = 0;     // the song whose chart we last opened automatically
     void showSongPanel();

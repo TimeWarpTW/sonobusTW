@@ -2449,7 +2449,7 @@ void PeersContainerView::twTestClickHideChat(int index, bool click)
     if (dir.isNotEmpty()) {
         Component::SafePointer<Component> c (pvf->sendOptionsContainer.get());
         Timer::callAfterDelay(600, [c, dir] {
-            if (c == nullptr) return;
+            if (c == nullptr || ! c->isShowing() || c->getLocalBounds().isEmpty()) return;   // (the pop-up closed meanwhile)
             FileOutputStream out (File(dir).getChildFile("hidechat-options-" + String(Time::getMillisecondCounter() / 1000) + ".png"));
             if (out.openedOk()) PNGImageFormat().writeImageToStream(c->createComponentSnapshot(c->getLocalBounds(), true, 2.0f), out);
         });

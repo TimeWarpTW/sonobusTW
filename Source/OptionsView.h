@@ -148,6 +148,16 @@ protected:
     void updateBgPictureControls();
     std::unique_ptr<ToggleButton> mOptionsChangeAllFormatButton;
     std::unique_ptr<ToggleButton> mOptionsBigRoomButton;   // TW268
+    // TW270: players whose chat you've hidden, each with an x to show their chat again
+    std::unique_ptr<Label> mHiddenChatLabel;
+    std::unique_ptr<Component> mHiddenChatList;
+    OwnedArray<TextButton> mHiddenChatButtons;
+    StringArray mHiddenChatShown { "-" };   // (what the list shows now)
+    void twRefreshHiddenChat();
+public:
+    void twTestUnhideChat (const String & name);   // TW270 test copies: as if you clicked that name's x
+    void twTestPicture (const File & png) { twRefreshHiddenChat(); if (mOptionsComponent->getLocalBounds().isEmpty()) return; if (FileOutputStream out (png); out.openedOk()) PNGImageFormat().writeImageToStream(mOptionsComponent->createComponentSnapshot(mOptionsComponent->getLocalBounds(), true, 1.0f), out); }
+private:
 
     std::unique_ptr<ToggleButton> mOptionsHearLatencyButton;
     std::unique_ptr<ToggleButton> mOptionsMetRecordedButton;
@@ -200,6 +210,7 @@ protected:
     FlexBox optionsCheckForUpdateBox;
     FlexBox optionsChangeAllQualBox;
     FlexBox optionsBigRoomBox;   // TW268
+    FlexBox optionsHiddenChatBox;   // TW270
     FlexBox optionsInputLimitBox;
     FlexBox optionsAutoReconnectBox;
     FlexBox optionsSnapToMouseBox;
