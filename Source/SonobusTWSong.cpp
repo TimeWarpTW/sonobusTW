@@ -72,6 +72,8 @@ String SonobusAudioProcessor::SongCard::titleFromLink (const String & url)
     StringArray parts = StringArray::fromTokens(path, "/", "");
     parts.removeEmptyStrings();
     if (parts.isEmpty()) return {};
+    // TW278: a Google Drive file (".../file/d/<id>/view"): its link has no name in it ("View" otherwise)
+    if (url.containsIgnoreCase("drive.google.com/") || url.containsIgnoreCase("docs.google.com/")) return "Google Drive chart";
     String slug = parts[parts.size() - 1];
     if (slug.contains(".")) slug = slug.upToLastOccurrenceOf(".", false, false);   // "song.html" -> "song"
 

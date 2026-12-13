@@ -420,13 +420,18 @@ public:
         setupEditor(notesEdit, TRANS("Note (e.g. capo 3, start at the bridge)"));
         // TW165: the song title box is bigger and tinted so it stands out
         titleEdit.setFont(Font(20.0f));
+        nameLine.setFont(Font(14.0f, Font::bold));
+        nameLine.setColour(Label::textColourId, Colour(0xffa9c8e8));
+        nameLine.setInterceptsMouseClicks(false, false);
+        nameLine.setMinimumHorizontalScale(0.7f);
+        addAndMakeVisible(nameLine);
         titleEdit.setIndents(8, 8);
         titleEdit.setColour(TextEditor::backgroundColourId, Colour(0xff23354f));
         titleEdit.setColour(TextEditor::outlineColourId, Colour(0xffe8a33d).withAlpha(0.7f));
         titleEdit.setColour(TextEditor::focusedOutlineColourId, Colour(0xffe8a33d));
         tempoEdit.setInputRestrictions(12);
         keyEdit.setInputRestrictions(20);
-        titleEdit.setInputRestrictions(120);
+        titleEdit.setInputRestrictions(500);   // TW278: a pasted link stays in the box (long links too)
         notesEdit.setInputRestrictions(200);
         setupEditor(linkEdit, String(CharPointer_UTF8("\xe2\x80\xa6")) + TRANS("or paste a chart, webpage with charts or a Google folder link"));   // TW221
         linkEdit.setInputRestrictions(300);
@@ -749,6 +754,7 @@ public:
         r.removeFromTop(4);
         titleEdit.setBounds(r.removeFromTop(40));
         titleClear.place();   // TW221
+        nameLine.setBounds(r.removeFromTop(20).withTrimmedLeft(4));   // TW278: "Song name: ..." for a pasted link
         // TW274: no link box (a link goes in the title box) and no Key / Tempo / Note boxes
         linkEdit.setBounds(0, 0, 300, 26);
         r.removeFromTop(8);
@@ -1262,7 +1268,19 @@ public:
         (link ? linkClear : titleClear).click();
         std::cout << "SONGSEARCH after " << (link ? "link" : "title") << " x: title \"" << titleEdit.getText() << "\", link \"" << linkEdit.getText() << "\"" << std::endl;
     }
-    void twTestPaste (const String & text) { titleEdit.setText(text, true); }   // test copies: as if pasted in the title box
+    void twTestPaste (const String & text) { titleEdit.setText(text, true); }
+    // TW278 test copies: paste in the title box, then (3 s later) show the box and the name line and call it for everyone
+    void twTestPasteCall (const String & text)
+    {
+        titleEdit.setText(text, true);
+        Component::SafePointer<SongPanel> safeThis(this);
+        Timer::callAfterDelay(3000, [safeThis] {
+            if (!safeThis) return;
+            std::cout << "SONGSEARCH box: \"" << safeThis->titleEdit.getText() << "\" / " << safeThis->nameLine.getText() << std::endl;
+            safeThis->callNow();
+            Timer::callAfterDelay(500, [safeThis] { if (safeThis) std::cout << "SONGSEARCH called: \"" << safeThis->proc.getNowPlaying().title << "\" " << safeThis->proc.getNowPlaying().link << std::endl; });
+        });
+    }   // test copies: as if pasted in the title box
     void twTestChooseList (int list) { listChoice.setSelectedId(idForList(list), sendNotification); }   // test copies
     void twTestBrowse (int list) { listChoice.setSelectedId(idForList(list), sendNotification); browseButton.triggerClick(); }   // test copies
 
@@ -1337,7 +1355,7 @@ private:
     // TW165: Play for everyone (and Enter) calls it for everyone; Just show me shows it just to you
     void go (bool everyone)
     {
-        const String t = titleEdit.getText().trim();
+        const String t = typedTitle();   // TW278
         const int list = selectedList();
         const bool link = linkEdit.getText().trim().isNotEmpty() && !linkIsAnotherSongs(t);   // TW262
         // TW170: Random pick - whatever is typed, a random song from the list is called for everyone
@@ -1358,7 +1376,7 @@ private:
             const String clean = SonobusAudioProcessor::SongCard::cleanLink(linkEdit.getText().trim());
             if (clean.isEmpty()) { linkNotComplete(); return; }   // TW228: never hand an unreadable link on
             // TW228: a title + a songlist page: the song is looked up there and shown just to you
-            if (t.isNotEmpty() && looksLikeSongPage(clean)) {
+            if (t.isNotEmpty() && !nameFromLink() && looksLikeSongPage(clean)) {   // (TW278: not a name found from the link)
                 SonobusAudioProcessor::SongCard c;
                 c.title = t;
                 onlyFinding = true;
@@ -1371,12 +1389,81 @@ private:
         }
         findOnly(list, t);
     }
+    // TW278: the song's name: what's typed in the title box, or - when a link is in it - what's typed
+    // before the link, else the name found from the link
+    String typedTitle() const
+    {
+        const String tt = titleEdit.getText();
+        const auto at = linkStarts(tt);
+        if (at.isEmpty()) return tt.trim();
+        const String rest = tt.substring(0, at.getFirst()).trim();
+        return rest.isNotEmpty() ? rest : foundName;
+    }
+    // TW278: a link in the title box with nothing typed before it (its name, if any, came from the link)
+    bool nameFromLink() const
+    {
+        const String tt = titleEdit.getText();
+        const auto at = linkStarts(tt);
+        return !at.isEmpty() && tt.substring(0, at.getFirst()).trim().isEmpty();
+    }
+    void updateNameLine()
+    {
+        if (!lastTitleHadLink) { nameLine.setText({}, dontSendNotification); return; }
+        const String n = typedTitle();
+        String line = TRANS("Song name:") + " " + (n.isNotEmpty() ? n : TRANS("(type it before the link)"));
+        if (n == TRANS("Google Drive chart") && nameFromLink())   // Google didn't give its name (yet)
+            line << "  " << TRANS("(type the real name before the link)");
+        nameLine.setText(line, dontSendNotification);
+    }
+    static String driveFileId (const String & l)
+    {
+        if (l.containsIgnoreCase("drive.google.com/file/d/") || l.containsIgnoreCase("docs.google.com/file/d/"))
+            return l.fromFirstOccurrenceOf("/file/d/", false, true).upToFirstOccurrenceOf("/", false, false).upToFirstOccurrenceOf("?", false, false);
+        if (l.containsIgnoreCase("drive.google.com/open?id=") || l.containsIgnoreCase("drive.google.com/uc?"))
+            return l.fromFirstOccurrenceOf("id=", false, true).upToFirstOccurrenceOf("&", false, false);
+        return {};
+    }
+    // TW278: the name for a pasted link. A Google Drive file's name comes from Google (its page's title), in the background
+    void lookUpName (const String & link)
+    {
+        foundNameLink = link;
+        const String id = driveFileId(link);
+        if (id.isEmpty()) { foundName = nameForLink(link); return; }
+        foundName = TRANS("Google Drive chart");
+        Component::SafePointer<SongPanel> safeThis(this);
+        Thread::launch([safeThis, id, link] {
+            String page;
+            if (auto in = URL("https://drive.google.com/file/d/" + id + "/view")
+                              .createInputStream(URL::InputStreamOptions(URL::ParameterHandling::inAddress)
+                                                     .withConnectionTimeoutMs(6000)
+                                                     .withExtraHeaders("User-Agent: Mozilla/5.0 (Macintosh)")))
+                page = in->readString();
+            String n = page.fromFirstOccurrenceOf("<title>", false, true).upToFirstOccurrenceOf("</title>", false, true);
+            n = n.containsIgnoreCase(" - Google Drive") ? n.upToLastOccurrenceOf(" - Google Drive", false, true) : String();
+            n = n.replace("&#39;", "'").replace("&#x27;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").trim();
+            for (auto ext : { ".pdf", ".png", ".jpg", ".jpeg", ".txt", ".docx", ".doc" })
+                if (n.endsWithIgnoreCase(ext)) n = n.dropLastCharacters((int) strlen(ext));
+            while (n.contains("  ")) n = n.replace("  ", " ");
+            n = n.trim().substring(0, 120);
+            MessageManager::callAsync([safeThis, link, n] {
+                if (safeThis == nullptr || safeThis->foundNameLink != link) return;
+                std::cout << "SONGSEARCH Google Drive file name: \"" << n << "\"" << (n.isEmpty() ? " (not shared to anyone with the link, or no answer)" : "") << std::endl;
+                if (n.isNotEmpty()) safeThis->foundName = n;
+                safeThis->updateNameLine();
+            });
+        });
+    }
     // TW274: a song's name from its link, for the title box ("" if it has none, or the link is a page of
     // charts or a Google Drive folder - those are looked up, not one song)
     String nameForLink (const String & link) const
     {
         const String clean = SonobusAudioProcessor::SongCard::cleanLink(link);
-        if (clean.isEmpty() || SongSearch::driveFolderId(clean).isNotEmpty() || looksLikeSongPage(clean)) return {};
+        if (clean.isEmpty() || SongSearch::driveFolderId(clean).isNotEmpty()) return {};
+        // TW278: one song's page on a chord site: its name is in the link ("brandy-chords-4577009" -> "Brandy")
+        for (auto site : { "ultimate-guitar.com/tab/", "ultimate-guitar.com/chords/", "chordify.net/chords/", "songsterr.com/a/wsa/",
+                           "e-chords.com/chords/", "azchords.com/", "chordu.com/chords-tabs-", "guitaretab.com/" })
+            if (clean.containsIgnoreCase(site)) return SonobusAudioProcessor::SongCard::titleFromLink(URL::removeEscapeChars(clean));
+        if (!clean.containsIgnoreCase("305keepers.com/pdf.php") && looksLikeSongPage(clean)) return {};
         if (clean.containsIgnoreCase("305keepers.com/pdf.php")) {   // 305Keepers: its file= is the song's name
             const URL u(clean);
             const auto names = u.getParameterNames();
@@ -1427,7 +1514,7 @@ private:
         // TW274: a title typed: the hidden key / tempo / note of the song that was in the box don't go with it
         if (&e == &titleEdit) { keyEdit.clear(); tempoEdit.clear(); notesEdit.clear(); }
         // a different song typed over the one showing: its link isn't this song's (TW140)
-        if (&e == &titleEdit) dropOtherSongsLink(titleEdit.getText(), "new title typed");   // TW262: any song's link, not just the one showing
+        if (&e == &titleEdit) dropOtherSongsLink(typedTitle(), "new title typed");   // TW262: any song's link, not just the one showing
         if (&e == &titleEdit && (showingMatches || pendingNoChart.isNotEmpty())) {
             showingMatches = false;
             pendingNoChart.clear();
@@ -1435,28 +1522,35 @@ private:
             recentList.updateContent(); updateClearListX();
             recentList.repaint();
         }
-        // a link pasted into the title box goes to the link box (TW229: also when pasted after a title -
-        // the title stays, unless it was just the song that was showing)
+        // a link pasted into the title box: it's the song's link (TW229: also when pasted after a title -
+        // the title stays, unless it was just the song that was showing). TW278: the link stays in the box,
+        // and the song's name (typed before it, or found from the link) shows on the line under it
         if (&e == &titleEdit) {
             const String tt = titleEdit.getText();
             const auto at = linkStarts(tt);
             if (!at.isEmpty()) {
                 const String link = tt.substring(at.getLast()).trim().upToFirstOccurrenceOf(" ", false, false);
                 String rest = tt.substring(0, at.getFirst()).trim();
-                if (rest == prefillTitle.trim()) rest.clear();
-                // TW274: no title with it: the song's name from the link (a chart file's name), if it has one
-                if (rest.isEmpty()) rest = nameForLink(link);
-                std::cout << "SONGSEARCH link pasted in the title box: link " << link << ", title \"" << rest << "\"" << std::endl;
+                if (rest.isNotEmpty() && rest == prefillTitle.trim()) {   // the song that was showing: not this one's name
+                    titleEdit.setText(tt.substring(at.getFirst()).trim(), false);
+                    rest.clear();
+                }
+                const bool fresh = !lastTitleHadLink || link != linkEdit.getText().trim();
+                lastTitleHadLink = true;
                 linkEdit.setText(link, false);
                 lastLinkText = link;
-                titleEdit.setText(rest, false);
+                if (fresh) lookUpName(link);
+                std::cout << "SONGSEARCH link pasted in the title box: link " << link << ", name \"" << typedTitle() << "\"" << std::endl;
                 titleEdit.setColour(TextEditor::outlineColourId, Colour(0xffe8a33d).withAlpha(0.7f));
-                setStatus(TRANS("Link ready") + (rest.isNotEmpty() ? String() : ": " + link.substring(0, 60))
-                          + TRANS(" - press Just show me or View/Send Chart to Everyone."));
+                if (fresh) setStatus(TRANS("Link ready - press Just show me or View/Send Chart to Everyone."));
                 titleClear.repaint();
-                titleEdit.grabKeyboardFocus();
-                titleEdit.moveCaretToEnd();
             }
+            else if (lastTitleHadLink) {   // the link was deleted from the box
+                lastTitleHadLink = false;
+                linkEdit.clear(); lastLinkText.clear();
+                foundName.clear(); foundNameLink.clear();
+            }
+            updateNameLine();
         }
         // TW182: a Google Drive folder link: its songs become a song list
         if (&e == &titleEdit || &e == &linkEdit) {
@@ -1618,7 +1712,7 @@ private:
     void callNow()
     {
         SonobusAudioProcessor::SongCard c;
-        c.title = titleEdit.getText().trim();
+        c.title = typedTitle();   // TW278
         // a different song typed over the one showing: its link isn't this song's (TW140)
         dropOtherSongsLink(c.title, "calling");   // TW262
         c.link = linkEdit.getText().trim();
@@ -1633,7 +1727,7 @@ private:
         const int list = selectedList();
 
         // TW227: a song title + a songlist page in the link box: the song is looked up on that page
-        if (c.link.isNotEmpty() && c.title.isNotEmpty() && !pageLookupSkip && looksLikeSongPage(c.link)
+        if (c.link.isNotEmpty() && c.title.isNotEmpty() && !pageLookupSkip && !nameFromLink() && looksLikeSongPage(c.link)
             && !(prefillLink.isNotEmpty() && c.link == prefillLink.trim() && c.title == prefillTitle.trim())) {
             onlyFinding = false;
             lookUpOnPage(c, SonobusAudioProcessor::SongCard::cleanLink(c.link));
@@ -1933,6 +2027,7 @@ public:
     void dropOtherSongsLink (const String & title, const char * why)
     {
         if (!linkIsAnotherSongs(title)) return;
+        if (!linkStarts(titleEdit.getText()).isEmpty()) return;   // TW278: the link is in the title box: it's the one you pasted
         std::cout << "SONGSEARCH link box cleared (" << why << "): " << linkEdit.getText().trim() << " belongs to another song than \"" << title.trim() << "\"" << std::endl;
         linkEdit.clear();
         lastLinkText.clear();
@@ -2013,6 +2108,9 @@ public:
         titleEdit.setText(r.title, false); keyEdit.setText(r.key, false); tempoEdit.setText(r.tempo, false);
         notesEdit.setText(r.notes, false); linkEdit.setText(r.link, false);
         prefillTitle.clear(); prefillLink.clear();
+        lastTitleHadLink = !linkStarts(r.title).isEmpty();   // TW278: a pasted link: its name again
+        if (lastTitleHadLink) lookUpName(r.link);
+        updateNameLine();
         if (r.showingMatches) {
             matches = r.matches; matchList = r.matchList; matchCard = r.matchCard; onlyFinding = r.onlyFinding;
             showingMatches = true;
@@ -2159,7 +2257,7 @@ public:
     void addCurrentToSetList()
     {
         SonobusAudioProcessor::SongCard c;
-        c.title = titleEdit.getText().trim();
+        c.title = typedTitle();   // TW278
         dropOtherSongsLink(c.title, "adding to the set-list");
         c.link = linkEdit.getText().trim();
         if (c.title.isEmpty() && c.link.isEmpty()) { setStatus(TRANS("Type a song first, then press + Set-list.")); titleEdit.grabKeyboardFocus(); return; }
@@ -2265,6 +2363,9 @@ public:
 private:
 
     Label title, help, recentLabel;
+    Label nameLine;                       // TW278: the song name found for the link in the title box
+    String foundName, foundNameLink;      // TW278: that name, and the link it's for
+    bool lastTitleHadLink = false;        // TW278: the title box had a link in it (deleting it drops the link)
     TextEditor titleEdit, keyEdit, tempoEdit, notesEdit, linkEdit;
     ClearX titleClear { titleEdit }, linkClear { linkEdit };   // TW221: the x that empties each box
     ListBox recentList;
@@ -2277,7 +2378,7 @@ private:
     Label leaderLabel;               // TW274: "Chart leader:" (in More options)
     TextButton moreButton;           // TW274: More options (opens / closes the settings at the bottom)
     static bool & moreOpen() { static bool b = false; return b; }   // TW274: (as you left it, while SonobusTW is open)
-    static constexpr int closedHeight = 566, moreHeight = 186;      // TW274: the window's height, and what More options adds
+    static constexpr int closedHeight = 586, moreHeight = 186;      // TW274: the window's height, and what More options adds
     ComboBox chartScreen;            // TW254: 2nd screen / This screen
     bool lastLead = true;
     Label requestsLabel;                                  // TW196

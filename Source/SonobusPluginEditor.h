@@ -200,6 +200,7 @@ public:
     void twTestShowSettings(bool show = true) { showSettings(show); }   // test copies (--test-theme-screens)
     void twTestSettingsTab(int tab) { if (mOptionsView) mOptionsView->twTestTab(tab); }   // TW268 test copies
     void twTestUnhideChat(const String & n) { if (mOptionsView) mOptionsView->twTestUnhideChat(n); }   // TW270 test copies
+    Component * twTestSettingsBox() { return settingsCalloutBox.get(); }   // TW278 test copies: the whole Settings pop-up
     void twTestOptionsPicture(const File & f) { if (mOptionsView) mOptionsView->twTestPicture(f); }   // TW270 test copies
     void twTestShowLeader() { showLeaderPanel(); }
     void twTestShowSongPanel() { showSongPanel(); }

@@ -1106,6 +1106,15 @@ public:
                                         if (title == "optionspic") { const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {}); if (dir.isNotEmpty()) ed->twTestOptionsPicture(File(dir).getChildFile("options-" + String(Time::getMillisecondCounter() / 1000) + ".png")); return; }   // TW270
                                         if (title == "settings") { ed->twTestShowSettings(); ed->twTestSettingsTab(1); std::cout << "SETTINGS opened at Options" << std::endl; return; }   // TW268
                                         if (title == "openchat" || title == "closechat") { ed->twTestShowChat(title == "openchat"); std::cout << "CHAT panel " << (title == "openchat" ? "opened" : "closed") << std::endl; return; }
+                                        if (title == "settingspic") {   // TW278: the whole Settings pop-up, as you see it
+                                            const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+                                            auto * box = ed->twTestSettingsBox();
+                                            if (dir.isEmpty() || box == nullptr || box->getLocalBounds().isEmpty()) { std::cout << "SETTINGS picture: not open" << std::endl; return; }
+                                            File png = File(dir).getChildFile("settings-" + String(Time::getMillisecondCounter() / 1000) + ".png");
+                                            if (FileOutputStream out(png); out.openedOk()) PNGImageFormat().writeImageToStream(box->createComponentSnapshot(box->getLocalBounds(), true, 1.0f), out);
+                                            std::cout << "SETTINGS picture " << png.getFullPathName() << std::endl;
+                                            return;
+                                        }
                                         if (title == "mainpic") {
                                             const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
                                             if (dir.isEmpty()) return;
@@ -1177,6 +1186,7 @@ public:
                                     else if (*panel && title.startsWith("titlelink:")) (*panel)->twTestTitleLink(title.substring(10).upToFirstOccurrenceOf("|", false, false), title.fromFirstOccurrenceOf("|", false, false));   // TW227
                                     else if (*panel && title.startsWith("linkclosed:")) (*panel)->twTestLinkClosed(title.substring(11));   // TW220
                                     else if (*panel && title.startsWith("link:")) (*panel)->twTestLink(title.substring(5));   // TW184
+                                    else if (*panel && title.startsWith("pastecall:")) (*panel)->twTestPasteCall(title.substring(10));   // TW278
                                     else if (*panel && title.startsWith("paste:")) (*panel)->twTestPaste(title.substring(6));   // TW182: e.g. a Google Drive folder link
                                     else if (*panel && title.startsWith("find:")) (*panel)->twTestFind(list, title.substring(5));
                                     else if (*panel) (*panel)->twTestSearch(list, title);
