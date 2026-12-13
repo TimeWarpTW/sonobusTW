@@ -1050,14 +1050,15 @@ void OptionsView::updateLayout()
     optionsBox.items.add(FlexItem(4, 4));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsSendQualBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(100, minitemheight - 10, optionsChangeAllQualBox).withMargin(1).withFlex(0));
-    optionsBox.items.add(FlexItem(100, minitemheight - 10, optionsBigRoomBox).withMargin(1).withFlex(0));   // TW268
     optionsBox.items.add(FlexItem(4, 4));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsNetbufBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(4, 3));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsAutoDropThreshBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(4, 10));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsDefaultLevelBox).withMargin(2).withFlex(0));
-    optionsBox.items.add(FlexItem(4, 6));
+    optionsBox.items.add(FlexItem(4, 4));
+    optionsBox.items.add(FlexItem(100, minpassheight, optionsBigRoomBox).withMargin(2).withFlex(0));   // TW268 (TW271: under Default User Level)
+    optionsBox.items.add(FlexItem(4, 2));
     optionsBox.items.add(FlexItem(100, minpassheight, optionsInputLimitBox).withMargin(2).withFlex(0));
     //optionsBox.items.add(FlexItem(100, minpassheight, optionsHearlatBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(100, minpassheight, optionsSnapToMouseBox).withMargin(2).withFlex(0));
@@ -1686,8 +1687,8 @@ void OptionsView::twRefreshHiddenChat()
     mHiddenChatButtons.clear();
     if (names.isEmpty()) {
         auto * b = mHiddenChatButtons.add(new TextButton(TRANS("nobody")));
-        b->setEnabled(false);
-        b->setTooltip(TRANS("To hide someone's chat, tick Hide chat in that player's options"));
+        b->setAlpha(0.6f);                            // (just words - a disabled button didn't show at all)
+        b->setInterceptsMouseClicks(false, false);
         b->setLookAndFeel(&smallLNF);
         mHiddenChatList->addAndMakeVisible(b);
     }
@@ -1700,7 +1701,7 @@ void OptionsView::twRefreshHiddenChat()
     }
     std::cout << "HIDECHAT Options list: " << (names.isEmpty() ? String("nobody") : names.joinIntoString(", ")) << std::endl;
     if (rowsChanged) { updateLayout(); resized(); }
-    else mHiddenChatList->resized();
+    mHiddenChatList->resized();   // (places the new buttons even when the list's size didn't change)
 }
 
 void OptionsView::twTestUnhideChat (const String & name)
