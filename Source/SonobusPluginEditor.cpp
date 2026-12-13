@@ -967,7 +967,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     processor.setSongCardShown(false);
 
     mSongButton = std::make_unique<TextButton>("song");
-    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Charts"));
+    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Call Song"));
     mSongButton->setTitle(TRANS("Now Playing"));
     mSongButton->setLookAndFeel(&smallLNF);
     mSongButton->setTooltip(TRANS("Charts: call a song - look it up in a song list (Ultimate Guitar, Lounge Songs, 305Keepers...), everyone in the room sees it and its chart pops up for everyone."));
@@ -4031,7 +4031,7 @@ void SonobusAudioProcessorEditor::updateSongBanner()
     mSongShownChange = ch;
     mSongBanner->setCard(c);
     mSongButton->setToggleState(false, dontSendNotification);   // TW154: a plain button now
-    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Charts") + (mSongUnseen ? String(CharPointer_UTF8(" \xe2\x97\x8f")) : String()));
+    mSongButton->setButtonText(String(CharPointer_UTF8("\xe2\x99\xab ")) + TRANS("Call Song") + (mSongUnseen ? String(CharPointer_UTF8(" \xe2\x97\x8f")) : String()));
     if (mSongUnseen) mSongButton->setColour(TextButton::textColourOffId, Colour(0xffe8a33d));
     else mSongButton->removeColour(TextButton::textColourOffId);
     // TW270: Next (your set-list's top song); with songs lined up and nothing called yet, the card shows for it

@@ -117,7 +117,7 @@ private:
         String getTooltipForRow (int row) override
         {
             if (owner->requests.isEmpty()) return {};
-            if (owner->amLeader) return TRANS("Click to put it in Call a song, then press Play for everyone. x takes it off everyone's list.");
+            if (owner->amLeader) return TRANS("Click to put it in Call a song, then press View/Send Chart to Everyone. x takes it off everyone's list.");
             return owner->leader.isNotEmpty() ? owner->leader + TRANS(" (the leader) picks from these.") : String();
         }
     } model;

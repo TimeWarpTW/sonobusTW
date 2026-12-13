@@ -336,11 +336,13 @@ public:
         editor.setBorder(BorderSize<int>(1, 1, 1, 26));   // (the text stops short of the x)
     }
     std::function<void()> onClear;
+    std::function<bool()> hasText;   // TW274: (default: the box isn't empty)
+    bool showing() const { return hasText ? hasText() : !editor.isEmpty(); }
     void place() { const int sz = jmin(22, editor.getHeight() - 4); setBounds(editor.getWidth() - sz - 4, (editor.getHeight() - sz) / 2, sz, sz); }
-    bool hitTest (int, int) override { return !editor.isEmpty(); }
+    bool hitTest (int, int) override { return showing(); }
     void paint (Graphics & g) override
     {
-        if (editor.isEmpty()) return;
+        if (!showing()) return;
         const auto txt = editor.findColour(TextEditor::textColourId);
         auto b = getLocalBounds().toFloat().reduced(1.0f);
         if (over) { g.setColour(txt.withAlpha(0.18f)); g.fillEllipse(b); }
@@ -355,7 +357,7 @@ public:
     void mouseUp (const MouseEvent & e) override { if (contains(e.getPosition())) click(); }
     void click()
     {
-        if (editor.isEmpty()) return;
+        if (!showing()) return;
         editor.setText({}, true);   // (as if you deleted it yourself)
         editor.grabKeyboardFocus();
         over = false;
@@ -412,7 +414,7 @@ public:
         help.setJustificationType(Justification::topLeft);
         addAndMakeVisible(help);
 
-        setupEditor(titleEdit, TRANS("Song title (or just paste a link below)"));
+        setupEditor(titleEdit, TRANS("Song title or paste a link"));   // TW274: links go here too (the link box is hidden)
         setupEditor(keyEdit, TRANS("Key (e.g. Cm)"));
         setupEditor(tempoEdit, TRANS("Tempo"));
         setupEditor(notesEdit, TRANS("Note (e.g. capo 3, start at the bridge)"));
@@ -428,10 +430,15 @@ public:
         notesEdit.setInputRestrictions(200);
         setupEditor(linkEdit, String(CharPointer_UTF8("\xe2\x80\xa6")) + TRANS("or paste a chart, webpage with charts or a Google folder link"));   // TW221
         linkEdit.setInputRestrictions(300);
+        // TW274: simpler window: no Key / Tempo / Note boxes, and no link box (a link pasted in the title box
+        // is kept here, out of sight). The title box's x clears both.
+        for (auto * e : { &keyEdit, &tempoEdit, &notesEdit, &linkEdit }) e->setVisible(false);
+        titleClear.hasText = [this] { return !titleEdit.isEmpty() || linkEdit.getText().trim().isNotEmpty(); };
+        titleClear.onClear = [this] { linkEdit.clear(); lastLinkText.clear(); prefillLink.clear(); setStatus({}); };
         // TW165: two buttons instead of Find + a "Show everyone" tick box:
         // "Play for everyone" calls the song for the room (its chart pops up for everyone),
         // "Just show me" only opens the chart for you.
-        findButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + TRANS("Play for everyone"));
+        findButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + TRANS("View/Send Chart to Everyone"));
         findButton.onClick = [this] { go(true); };
         findButton.setColour(TextButton::buttonColourId, Colour(0xff48f773).withAlpha(0.85f));   // green, like Jamulus Mode
         findButton.setColour(TextButton::textColourOffId, Colours::black);
@@ -460,10 +467,13 @@ public:
         };
         // TW252: the chart leader replaces Take requests (the toggle stays hidden)
         takeRequestsToggle.setVisible(false);
-        leaderButton.setButtonText(TRANS("Chart leader") + String(CharPointer_UTF8(" \xe2\x96\xbe")));
+        leaderButton.setButtonText(TRANS("Vote for leader") + String(CharPointer_UTF8(" \xe2\x96\xbe")));   // TW274: next to "Chart leader:"
         leaderButton.setTooltip(TRANS("Vote for who the chart leader is: the one whose songs everyone sees (chat, the top of the window, charts opening for everyone, requests). Someone else becomes leader once at least 2 people pick them; otherwise it's whoever started the room."));
         leaderButton.onClick = [this] { showLeaderMenu(); };
         addAndMakeVisible(leaderButton);
+        leaderLabel.setText(TRANS("Chart leader:"), dontSendNotification);   // TW274
+        leaderLabel.setFont(Font(13.0f));
+        addAndMakeVisible(leaderLabel);
         browseButton.setButtonText(TRANS("Browse this Songlist"));
         browseButton.onClick = [this] { browseList(); };
         addAndMakeVisible(browseButton);
@@ -471,8 +481,12 @@ public:
         // TW140: "Get Charts From" (was "Search in") - the song list a title is looked up in.
         // It stays on your choice while SonobusTW is open (Ultimate Guitar each time it starts).
         // Real Book (jazz): charts from realbook.site, everyone opens it in their own key.
-        listLabel.setText(TRANS("Get Charts From:"), dontSendNotification);
-        listLabel.setFont(Font(13.0f));
+        // TW274: "Songlist Source", bigger, and its menu stands out more
+        listLabel.setText(TRANS("Songlist Source") + String(CharPointer_UTF8(" \xe2\x80\x93 ")) + TRANS("Get Charts From:"), dontSendNotification);
+        listLabel.setFont(Font(16.0f, Font::bold));
+        listLabel.setColour(Label::textColourId, Colour(0xffe8a33d));
+        listChoice.setColour(ComboBox::outlineColourId, Colour(0xffe8a33d));
+        listChoice.setColour(ComboBox::backgroundColourId, Colour(0xff23354f));
         addAndMakeVisible(listLabel);
         {   // TW182: the Google Drive folder you used last
             const String f = proc.getSongDriveFolder();
@@ -703,7 +717,23 @@ public:
         updateLeaderLine();
         startTimer(1000);   // TW252: keep the chart leader line current
 
-        setSize(480, 748);   // TW200: + Chart pages, TW216: + Not-secure sites, TW270: + Recent / Set-list tabs
+        // TW274: More options - the settings at the bottom fold away (closed at first)
+        moreButton.setTooltip(TRANS("Chart leader, Not-secure sites, Tablet, Chart pages, Show charts in, Open chart that was called, Song history and Stop showing song"));
+        moreButton.onClick = [this] { setMoreOpen(!moreOpen()); };
+        addAndMakeVisible(moreButton);
+        setMoreOpen(moreOpen());
+    }
+    // TW274: open or close More options (the window grows or shrinks to fit)
+    void setMoreOpen (bool open)
+    {
+        moreOpen() = open;
+        moreButton.setButtonText((open ? String(CharPointer_UTF8("\xe2\x96\xbe  ")) : String(CharPointer_UTF8("\xe2\x96\xb8  "))) + TRANS("More options"));
+        for (Component * c : std::initializer_list<Component*> { &leaderLabel, &leaderButton, &sitesLabel, &forgetSitesButton, &tabletLabel, &tabletToggle, &tabletAddress,
+                                                                 &pagesLabel, &pagesChoice, &chartWhereLabel, &chartWhere, &chartScreen, &autoToggle, &logButton, &clearButton })
+            c->setVisible(open);
+        std::cout << "SONGSEARCH More options " << (open ? "opened" : "closed") << std::endl;
+        if (getHeight() != (open ? closedHeight + moreHeight : closedHeight)) setSize(480, open ? closedHeight + moreHeight : closedHeight);
+        else resized();
     }
 
     void resized() override
@@ -713,35 +743,25 @@ public:
         auto r = getLocalBounds().reduced(10);
         {
             auto trow = r.removeFromTop(22);
-            leaderButton.setBounds(trow.removeFromRight(130));   // TW252
-            title.setBounds(trow);
+            title.setBounds(trow);   // (TW274: Chart leader moved to More options)
         }
         help.setBounds(r.removeFromTop(20));
         r.removeFromTop(4);
         titleEdit.setBounds(r.removeFromTop(40));
         titleClear.place();   // TW221
-        r.removeFromTop(4);
-        linkEdit.setBounds(r.removeFromTop(26));
-        linkClear.place();
-        r.removeFromTop(6);
-        auto row = r.removeFromTop(28);
-        keyEdit.setBounds(row.removeFromLeft(110));
-        row.removeFromLeft(6);
-        tempoEdit.setBounds(row.removeFromLeft(70));
-        row.removeFromLeft(6);
-        notesEdit.setBounds(row);
+        // TW274: no link box (a link goes in the title box) and no Key / Tempo / Note boxes
+        linkEdit.setBounds(0, 0, 300, 26);
         r.removeFromTop(8);
         {
-            auto lrow = r.removeFromTop(28);
-            listLabel.setBounds(lrow.removeFromLeft(108));
-            listChoice.setBounds(lrow.removeFromLeft(180).reduced(0, 2));
+            listLabel.setBounds(r.removeFromTop(24));   // TW274: on its own line, bigger
+            auto lrow = r.removeFromTop(34);
+            listChoice.setBounds(lrow.removeFromLeft(270).reduced(0, 1));
             lrow.removeFromLeft(8);
-            browseButton.setBounds(lrow.reduced(0, 2));
+            browseButton.setBounds(lrow.reduced(0, 3));
         }
         {
-            // Real Book only: your key
-            auto krow = r.removeFromTop(26);
-            krow.removeFromLeft(108);
+            // Real Book only: your key (TW274: no gap when it's not Real Book)
+            auto krow = r.removeFromTop(keyLabel.isVisible() ? 26 : 0);
             keyLabel.setBounds(krow.removeFromLeft(62));
             for (int k = 0; k < keyButtons.size(); ++k)
                 keyButtons[k]->setBounds(krow.removeFromLeft(k == 3 ? 56 : 38).reduced(0, 2));
@@ -758,34 +778,48 @@ public:
             addSetButton.setBounds(buttons.reduced(0, 2));   // TW270
         }
         r.removeFromTop(10);
-        // the bottom: Open chart that was called, Song history, and Stop showing song (away from Play)
-        auto bottom = r.removeFromBottom(28);
-        {
+        // TW274: the bottom: More options, and (when it's open) the settings under it, Chart leader first
+        if (moreOpen()) {
+            auto opts = r.removeFromBottom(moreHeight - 6);
+            auto row = [&opts] { auto x = opts.removeFromTop(28); opts.removeFromTop(2); return x; };
+            {
+                auto lrow = row();
+                leaderLabel.setBounds(lrow.removeFromLeft(108));
+                leaderButton.setBounds(lrow.removeFromLeft(150).reduced(0, 2));
+            }
+            {
+                auto srow = row();   // TW216
+                sitesLabel.setBounds(srow.removeFromLeft(108));
+                forgetSitesButton.setBounds(srow.removeFromLeft(220).reduced(0, 2));
+            }
+            {
+                auto trow = row();   // TW261
+                tabletLabel.setBounds(trow.removeFromLeft(108));
+                tabletToggle.setBounds(trow.removeFromLeft(190));
+                tabletAddress.setBounds(trow);
+            }
+            {
+                auto prow = row();   // TW200
+                pagesLabel.setBounds(prow.removeFromLeft(108));
+                pagesChoice.setBounds(prow.removeFromLeft(300).reduced(0, 2));
+            }
+            {
+                auto crow = row();
+                chartWhereLabel.setBounds(crow.removeFromLeft(108));
+                chartWhere.setBounds(crow.removeFromLeft(220).reduced(0, 2));
+                crow.removeFromLeft(12);
+                chartScreen.setBounds(crow.reduced(0, 2));   // TW254
+            }
+            {
+                auto bottom = row();   // Open chart that was called, Song history, Stop showing song
+                autoToggle.setBounds(bottom.removeFromLeft(210));
+                clearButton.setBounds(bottom.removeFromRight(130).reduced(0, 2));
+                bottom.removeFromRight(6);
+                logButton.setBounds(bottom.removeFromRight(110).reduced(0, 2));
+            }
             r.removeFromBottom(4);
-            auto crow = r.removeFromBottom(28);
-            chartWhereLabel.setBounds(crow.removeFromLeft(108));
-            chartWhere.setBounds(crow.removeFromLeft(220).reduced(0, 2));
-            crow.removeFromLeft(10);
-            crow.removeFromLeft(2);
-            chartScreen.setBounds(crow.reduced(0, 2));   // TW254
-            r.removeFromBottom(2);
-            auto prow = r.removeFromBottom(28);   // TW200
-            pagesLabel.setBounds(prow.removeFromLeft(108));
-            pagesChoice.setBounds(prow.removeFromLeft(300).reduced(0, 2));
-            r.removeFromBottom(2);
-            auto trow = r.removeFromBottom(28);   // TW261
-            tabletLabel.setBounds(trow.removeFromLeft(108));
-            tabletToggle.setBounds(trow.removeFromLeft(190));
-            tabletAddress.setBounds(trow);
-            r.removeFromBottom(2);
-            auto srow = r.removeFromBottom(28);   // TW216
-            sitesLabel.setBounds(srow.removeFromLeft(108));
-            forgetSitesButton.setBounds(srow.removeFromLeft(220).reduced(0, 2));
         }
-        autoToggle.setBounds(bottom.removeFromLeft(210));
-        clearButton.setBounds(bottom.removeFromRight(130).reduced(0, 2));
-        bottom.removeFromRight(6);
-        logButton.setBounds(bottom.removeFromRight(110).reduced(0, 2));
+        moreButton.setBounds(r.removeFromBottom(28).removeFromLeft(160).reduced(0, 2));
         r.removeFromBottom(8);
         requestsLabel.setBounds(r.removeFromTop(18));   // TW196
         requestsView.setBounds(r.removeFromTop(104).reduced(0, 2));
@@ -1337,6 +1371,29 @@ private:
         }
         findOnly(list, t);
     }
+    // TW274: a song's name from its link, for the title box ("" if it has none, or the link is a page of
+    // charts or a Google Drive folder - those are looked up, not one song)
+    String nameForLink (const String & link) const
+    {
+        const String clean = SonobusAudioProcessor::SongCard::cleanLink(link);
+        if (clean.isEmpty() || SongSearch::driveFolderId(clean).isNotEmpty() || looksLikeSongPage(clean)) return {};
+        if (clean.containsIgnoreCase("305keepers.com/pdf.php")) {   // 305Keepers: its file= is the song's name
+            const URL u(clean);
+            const auto names = u.getParameterNames();
+            const auto values = u.getParameterValues();
+            for (int i = 0; i < names.size(); ++i)
+                if (names[i] == "file") return LoungeSongs::keepersSongName(values[i]);
+            return {};
+        }
+        const String pdf = LoungeSongs::chartFile(clean);   // a Lounge chart or any .pdf: its file's name
+        if (pdf.isNotEmpty()) {
+            String n = URL::removeEscapeChars(URL::removeEscapeChars(pdf.fromLastOccurrenceOf("/", false, false)));
+            if (n.endsWithIgnoreCase(".pdf")) n = n.dropLastCharacters(4);
+            while (n.contains("  ")) n = n.replace("  ", " ");
+            return n.trim().substring(0, 120);
+        }
+        return SonobusAudioProcessor::SongCard::titleFromLink(URL::removeEscapeChars(clean));
+    }
     // TW229: where each link (http:// or https://) starts in a text
     static Array<int> linkStarts (const String & t)
     {
@@ -1367,6 +1424,8 @@ private:
                 linkEdit.moveCaretToEnd();
             }
         }
+        // TW274: a title typed: the hidden key / tempo / note of the song that was in the box don't go with it
+        if (&e == &titleEdit) { keyEdit.clear(); tempoEdit.clear(); notesEdit.clear(); }
         // a different song typed over the one showing: its link isn't this song's (TW140)
         if (&e == &titleEdit) dropOtherSongsLink(titleEdit.getText(), "new title typed");   // TW262: any song's link, not just the one showing
         if (&e == &titleEdit && (showingMatches || pendingNoChart.isNotEmpty())) {
@@ -1385,10 +1444,16 @@ private:
                 const String link = tt.substring(at.getLast()).trim().upToFirstOccurrenceOf(" ", false, false);
                 String rest = tt.substring(0, at.getFirst()).trim();
                 if (rest == prefillTitle.trim()) rest.clear();
+                // TW274: no title with it: the song's name from the link (a chart file's name), if it has one
+                if (rest.isEmpty()) rest = nameForLink(link);
                 std::cout << "SONGSEARCH link pasted in the title box: link " << link << ", title \"" << rest << "\"" << std::endl;
                 linkEdit.setText(link, false);
                 lastLinkText = link;
                 titleEdit.setText(rest, false);
+                titleEdit.setColour(TextEditor::outlineColourId, Colour(0xffe8a33d).withAlpha(0.7f));
+                setStatus(TRANS("Link ready") + (rest.isNotEmpty() ? String() : ": " + link.substring(0, 60))
+                          + TRANS(" - press Just show me or View/Send Chart to Everyone."));
+                titleClear.repaint();
                 titleEdit.grabKeyboardFocus();
                 titleEdit.moveCaretToEnd();
             }
@@ -1515,14 +1580,14 @@ private:
             keyButtons[k]->setVisible(jazz);
             keyButtons[k]->setToggleState(k == key, dontSendNotification);
         }
-        keyLabel.setVisible(jazz);
+        if (keyLabel.isVisible() != jazz) { keyLabel.setVisible(jazz); resized(); }   // TW274: (its row only takes room with Real Book)
         const int list = selectedList();
         // TW170: Random pick (only with a list that can be downloaded whole)
         const bool random = randomPick() && SongSearch::canPickRandom(list);
         // TW252: not the chart leader: the song is only for you (TW263: no leader yet: for everyone)
         const bool lead = proc.mySongsGoToAll();
         findButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + (random ? (lead ? TRANS("Random song for everyone") : TRANS("Random song (just me)"))
-                                                                                     : (lead ? TRANS("Play for everyone") : TRANS("Play (just me)"))));
+                                                                                     : (lead ? TRANS("View/Send Chart to Everyone") : TRANS("View Chart (just me)"))));
         playArrow.setTooltip(randomPick() && !random ? TRANS("Random pick is on, but only works with Sonobus Lounge Songs, 305Keepers and Google Drive")
                                                      : TRANS("More: Random pick"));
         browseButton.setTooltip(TRANS("Open the whole ") + SongSearch::listName(list) + TRANS(" list to look through it."));
@@ -1640,9 +1705,9 @@ private:
     void linkNotComplete()
     {
         std::cout << "SONGSEARCH link not usable: \"" << linkEdit.getText() << "\"" << std::endl;
-        linkEdit.setColour(TextEditor::outlineColourId, Colours::red);
-        linkEdit.repaint();
-        linkEdit.grabKeyboardFocus();
+        titleEdit.setColour(TextEditor::outlineColourId, Colours::red);   // TW274: (the link box is hidden)
+        titleEdit.repaint();
+        titleEdit.grabKeyboardFocus();
         setStatus(TRANS("That link isn't complete - check it starts with https:// and has no spaces."));
     }
     // TW227: the songs on the page in the link box were read: find the title there
@@ -1695,7 +1760,7 @@ private:
         if (r.matches.isEmpty()) {
             pendingNoChart = c.title + "|" + String(list);
             setStatus((r.failed ? TRANS("Couldn't reach ") + listTitle : TRANS("Not found in ") + listTitle)
-                      + TRANS(". Pick another list, or press Play for everyone again to call it without a chart."));
+                      + TRANS(". Pick another list, or press View/Send Chart to Everyone again to call it without a chart."));
             return;
         }
         if (r.clear()) { pickMatch(list, c, r.matches.getReference(0)); return; }
@@ -1778,7 +1843,7 @@ private:
             titleEdit.setText(m.title, false);
             prefillTitle = m.title; prefillLink = m.url;   // TW262
             showingMatches = false;
-            setStatus(TRANS("Showing \"") + m.title + TRANS("\" - press Play for everyone to call it."));
+            setStatus(TRANS("Showing \"") + m.title + TRANS("\" - press View/Send Chart to Everyone to call it."));
             recentList.updateContent(); updateClearListX();
             return;
         }
@@ -1894,7 +1959,7 @@ public:
         pendingNoChart.clear();
         showingMatches = false;
         recentList.updateContent(); updateClearListX();
-        setStatus(TRANS("Requested by ") + r.from.joinIntoString(", ") + TRANS(" - press Play for everyone to call it."));
+        setStatus(TRANS("Requested by ") + r.from.joinIntoString(", ") + TRANS(" - press View/Send Chart to Everyone to call it."));
         titleEdit.grabKeyboardFocus();
         titleEdit.selectAll();
     }
@@ -2112,7 +2177,7 @@ public:
         setListView.scrollToEnsureRowIsOnscreen(setList.size() - 1);
         titleEdit.grabKeyboardFocus();
     }
-    // TW270: fill in a song and press Play for everyone (the Next button on the main window)
+    // TW270: fill in a song and press View/Send Chart to Everyone (the Next button on the main window)
     void fillAndCall (const SonobusAudioProcessor::SongCard & s)
     {
         titleEdit.setText(s.title, false);
@@ -2209,6 +2274,10 @@ private:
     TextButton browseButton;     // TW165: Browse a list... (was the small arrow next to Find)
     ToggleButton takeRequestsToggle; // TW193: Take requests (TW252: hidden - the chart leader takes requests)
     TextButton leaderButton;         // TW252: Chart leader vote
+    Label leaderLabel;               // TW274: "Chart leader:" (in More options)
+    TextButton moreButton;           // TW274: More options (opens / closes the settings at the bottom)
+    static bool & moreOpen() { static bool b = false; return b; }   // TW274: (as you left it, while SonobusTW is open)
+    static constexpr int closedHeight = 566, moreHeight = 186;      // TW274: the window's height, and what More options adds
     ComboBox chartScreen;            // TW254: 2nd screen / This screen
     bool lastLead = true;
     Label requestsLabel;                                  // TW196

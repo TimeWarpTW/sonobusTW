@@ -226,6 +226,81 @@ namespace ChartView
 })();)JS";
     }
 
+    // TW274: 305Keepers and NJAMP charts show as pictures (each page drawn by SonobusTW), never as the PDF
+    // itself, so there's no PDF viewer with its download / save button. The PDF is read from a small page on
+    // the same website (a JSON file - no scripts of its own), then drawn there. Mac (the Chart window).
+    inline String picturesPdf (const String & url)   // the PDF to draw as pictures ("" = not one of those)
+    {
+       #if JUCE_MAC
+        const String host = URL(url).getDomain().fromLastOccurrenceOf("www.", false, false).toLowerCase();
+        const String path = url.upToFirstOccurrenceOf("?", false, false).upToFirstOccurrenceOf("#", false, false);
+        if (host == "305keepers.com" && path.endsWithIgnoreCase("/pdf.php")) return url;
+        if (host == "njamp.us" && path.endsWithIgnoreCase(".pdf")) return url;
+       #else
+        ignoreUnused(url);
+       #endif
+        return {};
+    }
+    inline String picturesHostPage (const String & pdf)   // the small same-website page they're drawn on
+    {
+        return URL(pdf).getDomain().containsIgnoreCase("305keepers") ? "https://305keepers.com/rooms/A.json" : "https://njamp.us/search/sonobustw-chart";
+    }
+    inline String picturesSiteHome (const String & pdf)   // "Open in web browser": the website, not the PDF
+    {
+        return URL(pdf).getDomain().containsIgnoreCase("305keepers") ? "https://305keepers.com/" : "https://njamp.us/";
+    }
+    inline String picturesJs (const String & pdf)
+    {
+        return "(async function () {\n  const src = " + JSON::toString(var(pdf)) + ";\n" + R"JS(
+  if (window.__twPictures) return;
+  window.__twPictures = true;
+  const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/';
+  document.open();
+  document.write('<!doctype html><html><head><meta charset="utf-8"><title>chart</title><style>html,body{margin:0;padding:0;background:#17093a;overflow:auto}' +
+    '#twv{display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0 12px}#twv canvas{background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.6)}' +
+    '#twvmsg{color:#fff;font:14px system-ui,sans-serif;padding:20px;text-align:center}</style></head><body oncontextmenu="return false"><div id="twv"><div id="twvmsg">Loading song...</div></div></body></html>');
+  document.close();
+  const box = document.getElementById('twv');
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const step = ['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key) ? -1 : 0;
+    if (!step) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    scrollBy({ top: step * (innerHeight - 30), behavior: 'smooth' });
+  }, true);
+  try {
+    const lib = await import(LIB + 'pdf.min.mjs');
+    lib.GlobalWorkerOptions.workerSrc = LIB + 'pdf.worker.min.mjs';
+    const pdf = await lib.getDocument(src).promise;
+    let round = 0;
+    async function draw() {
+      const mine = ++round;
+      const sharp = Math.min(devicePixelRatio || 1, 3);
+      for (let n = 1; n <= pdf.numPages; n++) {
+        const page = await pdf.getPage(n);
+        const one = page.getViewport({ scale: 1 });
+        const s = Math.max(0.1, Math.min((innerHeight - 20) / one.height, (innerWidth - 24) / one.width));
+        const vp = page.getViewport({ scale: s * sharp });
+        const c = document.createElement('canvas');
+        c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        c.style.width = Math.floor(one.width * s) + 'px'; c.style.height = Math.floor(one.height * s) + 'px';
+        c.setAttribute('aria-label', 'Page ' + n);
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        if (mine !== round) return;
+        if (n === 1) { box.replaceChildren(c); scrollTo(0, 0); } else box.appendChild(c);
+      }
+      document.title = 'twpictures ' + pdf.numPages;
+    }
+    await draw();
+    let wait;
+    addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(draw, 200); });
+  } catch (err) {
+    document.getElementById('twvmsg').textContent = 'This chart could not be shown (' + (err && err.message ? err.message : err) + ').';
+    document.title = 'twpictures failed';
+  }
+})();)JS";
+    }
+
     // the last chart shown in the Chart window: where it is now (after any clicks) and its song
     struct Last { String url, title; };
     inline Last & last() { static Last l; return l; }
@@ -306,11 +381,21 @@ namespace ChartView
         {
             startedAt = shownAt;
             vertical = drawsVertical(url);   // TW202
+            pictures = picturesPdf(url);     // TW274: 305Keepers / NJAMP: drawn as pictures on a small page of that website
+            if (pictures.isNotEmpty()) { std::cout << "CHART pictures: " << url << std::endl; show(picturesHostPage(pictures)); return; }
             show(url);
         }
         void pageFinishedLoading (const String & url) override
         {
+            if (url.startsWithIgnoreCase("http") && pictures.isNotEmpty() && url.startsWith(picturesHostPage(pictures))) {   // TW274
+                const bool ok = runJavascript(picturesJs(pictures));
+                std::cout << "CHART pictures " << (ok ? "drawn by SonobusTW" : "could NOT be drawn") << " after " << String((Time::getMillisecondCounterHiRes() - startedAt) / 1000.0, 1) << " s" << std::endl;
+                last().url = picturesSiteHome(pictures);   // (Open in web browser: the website, not the PDF)
+                if (noBrowser() && SystemStats::getEnvironmentVariable("TW_NOPROBE", {}).isEmpty()) probe(0);
+                return;
+            }
             if (url.startsWithIgnoreCase("http")) {
+                pictures.clear();   // TW274: (another page now)
                 last().url = url;   // "Open in web browser" opens what you're looking at
                 // TW202: Vertical: draw this Lounge chart's pages one under another, whole pages (Mac)
                 if (vertical && url.containsIgnoreCase("pdfview.html")) {
@@ -402,6 +487,7 @@ namespace ChartView
         }
         double startedAt = 0.0;
         bool vertical = false;   // TW202: draw a Lounge chart's pages one under another once it has loaded
+        String pictures;         // TW274: the 305Keepers / NJAMP PDF being drawn as pictures
         // TW214: websites you said to open even though they're http:// (this session)
         static StringArray & insecureOk() { static StringArray a; return a; }
         static bool matches (const String & site, const String & ok)   // that website or one of its sub-addresses (xyz.site.com)

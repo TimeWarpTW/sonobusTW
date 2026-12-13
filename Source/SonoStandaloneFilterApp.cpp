@@ -1143,7 +1143,8 @@ public:
                                     if (title == "next" || title == "nexttext") { if (auto * e = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) { std::cout << "SETLIST card's Next button: \"" << e->twTestNextText() << "\"" << std::endl; if (title == "next") e->twTestNext(); } return; }
                                     if (*panel && title.startsWith("panelpick:")) { (*panel)->twTestPickAndPlay(title.substring(10).getIntValue()); return; }   // TW196
                                     if (title.startsWith("request:")) { String e; if (!proc->addSongRequest(title.substring(8), e)) std::cout << "REQUEST not added: " << e << std::endl; return; }   // TW194
-                                    if (*panel && title == "stop") (*panel)->twTestStop();   // TW172: Stop showing song / Show song again
+                                    if (*panel && title.startsWith("more:")) (*panel)->setMoreOpen(title.endsWith("1"));   // TW274: More options open / closed
+                                    else if (*panel && title == "stop") (*panel)->twTestStop();   // TW172: Stop showing song / Show song again
                                     else if (*panel && title == "random") {
                                         (*panel)->twTestRandom(list);   // TW170: Random pick
                                         // TW171: the Song Wheel: press its Open song once it has landed
