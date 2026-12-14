@@ -780,8 +780,6 @@ public:
             findButton.setBounds(play);
             buttons.removeFromLeft(8);
             previewButton.setBounds(buttons.removeFromLeft(112).reduced(0, 2));
-            buttons.removeFromLeft(6);
-            addSetButton.setBounds(buttons.reduced(0, 2));   // TW270
         }
         r.removeFromTop(10);
         // TW274: the bottom: More options, and (when it's open) the settings under it, Chart leader first
@@ -834,6 +832,8 @@ public:
             auto tabs = r.removeFromTop(22);   // TW270: Recent picks | Set-list
             recentTab.setBounds(tabs.removeFromLeft(110));
             setTab.setBounds(tabs.removeFromLeft(110));
+            tabs.removeFromLeft(10);
+            addSetButton.setBounds(tabs.removeFromLeft(100));   // TW282: next to the Set-list tab (was by Just Show Me)
             r.removeFromTop(2);
         }
         {
