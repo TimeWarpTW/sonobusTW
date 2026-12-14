@@ -134,6 +134,7 @@ namespace TabletChart
  #frame{position:absolute;top:44px;left:0;right:0;bottom:0;width:100%;height:calc(100% - 44px);border:0;background:#fff}
  #wait{position:absolute;top:44px;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
  #wait a.btn{font-size:26px;padding:20px 36px;margin-top:24px}
+ #wait a.web{background:#5b9be6;font-size:20px;padding:14px 28px}
  #msg{font-size:22px;color:#bbb}
  #lost{color:#e66;font-size:14px}
  #pages{position:absolute;top:44px;left:0;right:0;bottom:0;overflow:auto;-webkit-overflow-scrolling:touch;background:#333;display:none}
@@ -146,7 +147,7 @@ namespace TabletChart
  .sz{background:#444;color:#eee;border:0;border-radius:6px;font-size:16px;padding:6px 10px;display:none}
 </style></head><body>
 <div id="bar"><span id="title">SonobusTW Charts</span><span id="info"></span><span id="lost"></span><button class="sz" id="smaller" onclick="size(-1)">A&minus;</button><button class="sz" id="bigger" onclick="size(1)">A+</button><a class="btn" id="newtab" href="#" target="_blank" style="display:none">Open in new tab</a></div>
-<div id="wait"><div id="msg">Waiting for a chart&hellip;<br><br>When a chart opens in SonobusTW, it shows here.</div><a class="btn" id="open" href="#" target="_blank" style="display:none">Open chart</a></div>
+<div id="wait"><div id="msg">Waiting for a chart&hellip;<br><br>When a chart opens in SonobusTW, it shows here.</div><a class="btn" id="open" href="#" target="_blank" style="display:none">Open chart</a><a class="btn web" id="openweb" href="#" style="display:none" onclick="openInChrome();return false;">Open in Chrome</a></div>
 <iframe id="frame" style="display:none" allowfullscreen></iframe>
 <div id="pages"></div>
 <div id="text"><pre id="textpre"></pre></div>
@@ -168,6 +169,13 @@ function ugAppLink(u){
   var m=u.match(/-official-(\d+)/),data=m?'www.ultimate-guitar.com/pro/?tab_id='+m[1]+'&official_tabs=1&app_utm_source=SonobusTW':u.replace(/^https?:\/\//,'');
   return 'intent://'+data+'#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;launchFlags=0x10008000;S.browser_fallback_url='+encodeURIComponent(u)+';end';
 }
+// TW293: Android: the same chart in a Chrome tab instead of the Ultimate Guitar app (an open app kept showing the last
+// song); sign in to Ultimate Guitar in Chrome once for Pro charts
+function openInChrome(){
+  var u=document.getElementById('open').href;
+  if(!u||u==='#')return;
+  location.href='intent://'+u.replace(/^https?:\/\//,'')+'#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='+encodeURIComponent(u)+';end';
+}
 function openExt(u){
   if(android&&/ultimate-guitar\.com\//i.test(u)){location.href=ugAppLink(u);return;}
   if(ext&&!ext.closed){try{ext.close();}catch(e){}}
@@ -175,7 +183,7 @@ function openExt(u){
 }
 document.addEventListener('click',function(e){
   var a=e.target.closest?e.target.closest('a.btn'):null;
-  if(!a||!a.href||a.getAttribute('href')==='#')return;
+  if(!a||!a.href||a.getAttribute('href')==='#'||a.id==='openweb')return;
   e.preventDefault();openExt(a.href);
 });
 function show(n){
@@ -189,12 +197,14 @@ function show(n){
   var tx=document.getElementById('text');tx.style.display='none';showSize(false);
   if(!n.url){return;}
   t.href=n.url;o.href=n.url;
-  o.textContent=n.title?'Open chart: '+n.title:'Open chart';   // TW290: which song it opens
+  var ugAndroid=android&&/ultimate-guitar\.com\//i.test(n.url||'');   // TW293: two ways on Android
+  o.textContent=(ugAndroid?'Open in app':'Open chart')+(n.title?': '+n.title:'');   // TW290: which song it opens
+  var ow=document.getElementById('openweb');ow.style.display='none';
   if(n.pdf){f.src='about:blank';f.style.display='none';w.style.display='none';t.style.display='inline-block';pg.style.display='block';drawPdf(n.seq);return;}
   if(n.text){f.src='about:blank';f.style.display='none';w.style.display='none';t.style.display='inline-block';o.style.display='none';
        tx.style.display='block';document.getElementById('textpre').textContent='Loading chart\u2026';showSize(true);readText(n.seq);return;}
   if(n.inside){f.src=n.url;f.style.display='block';w.style.display='none';t.style.display='inline-block';}
-  else{f.src='about:blank';f.style.display='none';w.style.display='flex';o.style.display='inline-block';t.style.display='none';
+  else{f.src='about:blank';f.style.display='none';w.style.display='flex';o.style.display='inline-block';t.style.display='none';if(ugAndroid)ow.style.display='inline-block';
        m.innerHTML='';m.textContent='This site can\'t be shown inside this page.';}
 }
 var LIB='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/',lib=null,round=0,cur=null;
