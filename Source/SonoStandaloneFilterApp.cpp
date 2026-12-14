@@ -1116,6 +1116,7 @@ public:
                                             std::cout << "SETTINGS picture " << png.getFullPathName() << std::endl;
                                             return;
                                         }
+                                        if (title == "cardx") { std::cout << "CARDX " << ed->twTestClickCardX() << std::endl; Timer::callAfterDelay(1500, [ed] { std::cout << "CARDX after 1.5 s: card " << (ed->twTestCardShown() ? "SHOWN" : "hidden") << std::endl; }); return; }
                                         if (title == "mainpic") {
                                             const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
                                             if (dir.isEmpty()) return;

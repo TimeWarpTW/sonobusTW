@@ -985,6 +985,10 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSongBanner->onNext = [this]() { callNextFromSetList(); };   // TW270
     mSongBanner->onClose = [this]() {
         processor.setSongCardShown(false);
+        // TW297: the "Next" card (no song called, songs in your set-list) hides too - until a song is called or the set-list changes
+        mNextHiddenAtSong = processor.getSongChangeCount();
+        mNextHiddenAtSetList = processor.getSetListChangeCount();
+        std::cout << "CHART card x pressed" << std::endl;
         mSongShownChange = -1;   // redo the card
         updateSongBanner();
     };
@@ -3907,6 +3911,16 @@ bool SonobusAudioProcessorEditor::twTestCallBoxOpen()
     return false;
 }
 bool SonobusAudioProcessorEditor::twTestCardShown() const { return mSongBanner && mSongBanner->isVisible(); }
+String SonobusAudioProcessorEditor::twTestClickCardX()
+{
+    if (!mSongBanner || !mSongBanner->isVisible()) return "card not shown";
+    auto & x = mSongBanner->twTestXButton();
+    const auto at = getLocalPoint(&x, x.getLocalBounds().getCentre());
+    auto * under = getComponentAt(at);
+    String what = under == &x ? String("the x itself") : under == nullptr ? String("nothing") : String(typeid(*under).name()) + " \"" + under->getName() + "\" " + under->getBounds().toString();
+    x.triggerClick();
+    return "under the x (" + at.toString() + ", x " + String(x.getWidth()) + "x" + String(x.getHeight()) + " showing " + String(x.isShowing() ? "yes" : "no") + "): " + what;
+}
 void SonobusAudioProcessorEditor::twTestCloseCard() { if (mSongBanner && mSongBanner->onClose) mSongBanner->onClose(); }
 void SonobusAudioProcessorEditor::twTestChartButton()
 {
@@ -4050,7 +4064,8 @@ void SonobusAudioProcessorEditor::updateSongBanner()
     const auto setList = processor.getSetList();
     mSongBanner->setNext(setList.isEmpty() ? String() : setList.getFirst().title, setList.size());
     mSongCardShowSeen = show;
-    const bool bannerShow = show || (c.isEmpty() && !setList.isEmpty());
+    const bool nextHidden = mNextHiddenAtSong == ch && mNextHiddenAtSetList == slc;   // TW297: its x was pressed
+    const bool bannerShow = show || (c.isEmpty() && !setList.isEmpty() && !nextHidden);
     if (bannerShow != mSongBannerShown) {
         mSongBannerShown = bannerShow;
         mSongBanner->setVisible(bannerShow);

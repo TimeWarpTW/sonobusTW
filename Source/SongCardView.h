@@ -58,6 +58,7 @@ public:
         repaint();
     }
     String nextText() const { return nextButton.isVisible() ? nextButton.getButtonText() : String(); }
+    Button & twTestXButton() { return closeButton; }   // test copies: the x
     SonobusAudioProcessor * proc = nullptr;
 
     SongBanner()

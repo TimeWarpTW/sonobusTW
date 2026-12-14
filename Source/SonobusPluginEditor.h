@@ -229,6 +229,7 @@ public:
     void twTestPressCharts();
     bool twTestCallBoxOpen();
     bool twTestCardShown() const;
+    String twTestClickCardX();   // test copies: what's under the card's x, then click it
     void twTestCloseCard();
     void twTestChartButton();   // TW174: press the song card's orange chart button
     class PeersContainerView * twTestPeers() { return mPeerContainer.get(); }
@@ -395,6 +396,7 @@ private:
     bool mSongBannerShown = false;
     bool mSongCardShowSeen = false;   // TW270
     int mSetListSeenBanner = -1;      // TW270
+    int mNextHiddenAtSong = -1, mNextHiddenAtSetList = -1;   // TW297: the Next card's x
     void callNextFromSetList();       // TW270
 public:
     String twTestNextText() const;    // TW270 test copies
