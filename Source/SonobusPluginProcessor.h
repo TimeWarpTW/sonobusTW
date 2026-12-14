@@ -690,6 +690,9 @@ public:
     bool getTabletCloseUg() const { return (bool) mState.state.getProperty("twTabletCloseUg", false); }
     void setTabletAdbAddress (const String & a) { mState.state.setProperty("twTabletAdbAddr", a, nullptr); }
     String getTabletAdbAddress() const { return mState.state.getProperty("twTabletAdbAddr", "").toString(); }
+    // TW296: Lounge / 305Keepers / NJAMP songs open on Ultimate Guitar (for you)
+    void setUgSonglists (bool yes) { mState.state.setProperty("twUgSonglists", yes, nullptr); }
+    bool getUgSonglists() const { return (bool) mState.state.getProperty("twUgSonglists", false); }
     void setUgPro (bool yes) { mState.state.setProperty("twUgPro", yes, nullptr); }
     bool getUgPro() const { return (bool) mState.state.getProperty("twUgPro", false); }
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)

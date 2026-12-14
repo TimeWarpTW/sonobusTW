@@ -511,6 +511,7 @@ namespace SongSearch
     // TW286: Ultimate Guitar Pro - your own charts open as the song's "Official" version (a chart with a track
     // for each instrument; only subscribers can see it). The link called for everyone stays the free one.
     inline std::atomic<bool> & ugPro() { static std::atomic<bool> b { false }; return b; }
+    inline std::atomic<bool> & ugSonglists() { static std::atomic<bool> b { false }; return b; }   // TW296: its own tick box
     inline CriticalSection & officialLock() { static CriticalSection c; return c; }
     inline std::map<String, String> & officialFor() { static std::map<String, String> m; return m; }   // ".../tab/u2/bad-" -> its Official link ("" = has none)
     // the part of a chart link naming the artist and song: https://tabs.ultimate-guitar.com/tab/u2/bad-chords-57142 -> "u2/bad-"
@@ -605,10 +606,73 @@ namespace SongSearch
         return r;
     }
 
+    // TW296: a chart from the Sonobus Lounge Songs, 305Keepers or NJAMP songlists (by its link)
+    inline bool fromSonglistSite (const String & url)
+    {
+        const String u = url.trim().toLowerCase();
+        return u.contains("ricksepulveda.com/") || u.contains("305keepers.com/") || u.contains("njamp.us/");
+    }
+    // TW296: with "Open ... on Ultimate Guitar" ticked, a Lounge / 305Keepers / NJAMP song opens (for you) on Ultimate Guitar:
+    // with Pro ticked its Official version; otherwise (or none) its most popular Chords chart (the higher rating on a tie); if Ultimate
+    // Guitar doesn't have the song, the songlist's own chart. Looked up once per song while SonobusTW is open.
+    inline std::map<String, String> & ugForTitleSeen() { static std::map<String, String> m; return m; }   // "song|artist|pro" -> UG link ("" = none)
+    inline void ugForTitle (const String & url, const String & name, std::function<void(const String &)> done)
+    {
+        String n = name.trim();
+        if (n.upToFirstOccurrenceOf(" - ", false, false).trim().containsOnly("0123456789") && n.contains(" - ")) n = n.fromFirstOccurrenceOf(" - ", false, false);   // a set-list number first
+        const String song = titlePartOf(n), artist = n.contains(" - ") ? n.fromFirstOccurrenceOf(" - ", false, false).trim() : String();
+        if (song.isEmpty()) { done(url); return; }
+        const String key = norm(song) + "|" + simplify(artist) + (ugPro() ? "|pro" : "");
+        {
+            const ScopedLock sl(officialLock());
+            auto it = ugForTitleSeen().find(key);
+            if (it != ugForTitleSeen().end()) {
+                std::cout << "UGPRO \"" << song << "\": " << (it->second.isNotEmpty() ? "on Ultimate Guitar " + it->second : String("not on Ultimate Guitar - the songlist's chart")) << std::endl;
+                done(it->second.isNotEmpty() ? it->second : url); return;
+            }
+        }
+        Thread::launch([url, song, artist, key, done] {
+            auto lookFor = [&] (const String & words) -> String {
+                const String page = fetchText(URL("https://www.ultimate-guitar.com/search.php").withParameter("search_type", "title")
+                                                                                                 .withParameter("value", words).toString(true));
+                const int start = page.indexOf("class=\"js-store\" data-content=\"");
+                if (start < 0) return {};
+                const int from = start + (int) strlen("class=\"js-store\" data-content=\"");
+                const var results = JSON::parse(unescapeHtml(page.substring(from, page.indexOf(from, "\""))))["store"]["page"]["data"]["results"];
+                if (! results.isArray()) return {};
+                rememberOfficial(results);
+                String official, chords; int oVotes = -1, cVotes = -1; double cRating = 0.0;
+                for (auto & t : *results.getArray()) {
+                    const String u = t["tab_url"].toString(), type = t["type"].toString();
+                    if (! u.startsWith("https://tabs.ultimate-guitar.com/")) continue;
+                    const String s = t["song_name"].toString(), a = t["artist_name"].toString();
+                    if (norm(s) != norm(song) && likeness(norm(song), norm(s)) < closeEnough) continue;   // another song
+                    if (artist.isNotEmpty() && simplify(a) != simplify(artist) && ! simplify(a).contains(simplify(artist)) && ! simplify(artist).contains(simplify(a))
+                        && likeness(simplify(artist), simplify(a)) < closeEnough) continue;   // another artist
+                    const int v = (int) t["votes"];
+                    if (type == "Official") { if (ugPro() && v > oVotes) { oVotes = v; official = u; } }
+                    else if (type == "Chords") {
+                        const double r = (double) t["rating"];
+                        if (v > cVotes || (v == cVotes && r > cRating)) { cVotes = v; cRating = r; chords = u; }
+                    }
+                }
+                return official.isNotEmpty() ? official : chords;
+            };
+            String use = lookFor(artist.isNotEmpty() ? song + " " + artist : song);
+            if (use.isEmpty() && artist.isNotEmpty()) use = lookFor(song);   // (the title alone finds more)
+            { const ScopedLock sl(officialLock()); ugForTitleSeen()[key] = use; }
+            std::cout << "UGPRO looked up \"" << song << "\"" << (artist.isNotEmpty() ? " by " + artist : String()) << " on Ultimate Guitar: "
+                      << (use.isEmpty() ? String("not there - the songlist's chart ") + url : (use.contains("-official-") ? "the Official version " : "no Official version - the Chords chart ") + use) << std::endl;
+            const String chosen = use.isNotEmpty() ? use : url;
+            MessageManager::callAsync([chosen, done] { done(chosen); });
+        });
+    }
+
     // TW286: your own link for a chart: with Ultimate Guitar Pro ticked, the song's Official version (looked
     // up once on Ultimate Guitar if this song's search wasn't seen); otherwise the link as it is
-    inline void personalLink (const String & url, std::function<void(const String &)> done)
+    inline void personalLink (const String & url, const String & title, std::function<void(const String &)> done)
     {
+        if (ugSonglists() && fromSonglistSite(url)) { ugForTitle(url, title, done); return; }   // TW296
         const String part = ugPro() ? ugSongPart(url) : String();
         if (part.isEmpty() || url.contains("-official-")) { done(url); return; }
         {

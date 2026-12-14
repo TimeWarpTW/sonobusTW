@@ -655,6 +655,17 @@ public:
             std::cout << "UGPRO setting: " << (on ? "on" : "off") << std::endl;
         };
         addAndMakeVisible(ugProToggle);
+        // TW296: Lounge / 305Keepers / NJAMP songs on Ultimate Guitar (its own tick box)
+        ugListsToggle.setButtonText(TRANS("Open Lounge, 305Keepers & NJAMP songs on Ultimate Guitar"));
+        ugListsToggle.setTooltip(TRANS("Songs from Sonobus Lounge Songs, 305Keepers and NJAMP open (for you) on Ultimate Guitar instead: the Official version if \"I have Ultimate Guitar Pro\" is ticked, otherwise (or if there's none) the most popular Chords chart. If Ultimate Guitar doesn't have the song, the songlist's own chart opens. Real Book, Google Drive and your own songlists don't change, and everyone else in the room still gets the usual chart."));
+        ugListsToggle.setToggleState(proc.getUgSonglists(), dontSendNotification);
+        ugListsToggle.onClick = [this] {
+            const bool on = ugListsToggle.getToggleState();
+            proc.setUgSonglists(on);
+            SongSearch::ugSonglists() = on;
+            std::cout << "UGPRO songlists setting: " << (on ? "on" : "off") << std::endl;
+        };
+        addAndMakeVisible(ugListsToggle);
         updateTabletAddress();
         updateJazzControls();
 
@@ -765,7 +776,7 @@ public:
     {
         moreOpen() = open;
         moreButton.setButtonText((open ? String(CharPointer_UTF8("\xe2\x96\xbe  ")) : String(CharPointer_UTF8("\xe2\x96\xb8  "))) + TRANS("More options"));
-        for (Component * c : std::initializer_list<Component*> { &leaderLabel, &leaderButton, &sitesLabel, &forgetSitesButton, &ugProLabel, &ugProToggle,
+        for (Component * c : std::initializer_list<Component*> { &leaderLabel, &leaderButton, &sitesLabel, &forgetSitesButton, &ugProLabel, &ugProToggle, &ugListsToggle,
                                                                  &pagesLabel, &pagesChoice, &chartWhereLabel, &chartWhere, &chartScreen, &autoToggle, &logButton, &clearButton })
             c->setVisible(open);
         tabletAddress.setVisible(open && proc.getChartTablet());   // TW288
@@ -836,6 +847,7 @@ public:
                 auto urow = row();   // TW286
                 ugProLabel.setBounds(urow.removeFromLeft(108));
                 ugProToggle.setBounds(urow);
+                ugListsToggle.setBounds(row().withTrimmedLeft(108));   // TW296
             }
             {
                 auto prow = row();   // TW200
@@ -2459,7 +2471,7 @@ private:
     Label leaderLabel;               // TW274: "Chart leader:" (in More options)
     TextButton moreButton;           // TW274: More options (opens / closes the settings at the bottom)
     static bool & moreOpen() { static bool b = false; return b; }   // TW274: (as you left it, while SonobusTW is open)
-    static constexpr int closedHeight = 586, moreHeight = 216;
+    static constexpr int closedHeight = 586, moreHeight = 246;
     int moreH() const { return moreHeight - (proc.getChartTablet() ? 0 : 30) + (proc.getChartTablet() ? 30 + (proc.getTabletCloseUg() ? 30 : 0) : 0); }   // TW294: + the Android tablet lines   // TW288: the tablet address line only with Tablet      // TW274: the window's height, and what More options adds
     ComboBox chartScreen;            // TW254: 2nd screen / This screen
     bool lastLead = true;
@@ -2502,6 +2514,7 @@ private:
     }
     Label ugProLabel;           // TW286
     ToggleButton ugProToggle;
+    ToggleButton ugListsToggle; // TW296
     Label listLabel;
     ListChoiceBox listChoice;   // TW217: saved songlists have an x to remove them
     bool searching = false;

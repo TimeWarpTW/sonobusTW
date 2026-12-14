@@ -1151,6 +1151,7 @@ public:
                                     // TW270: the set-list - "setadd:Title|key|link", "setlist:show|x0|up1|down0", "setnames", "next", "nexttext"
                                     if (*panel && title.startsWith("setadd:")) { const auto p3 = StringArray::fromTokens(title.substring(7), "|", ""); (*panel)->twTestAddSet(p3[0], p3[1], p3[2]); return; }
                                     if (title == "tabletadb:on" || title == "tabletadb:off") { proc->setTabletCloseUg(title.endsWith("on")); TabletAdb::enabled() = title.endsWith("on"); std::cout << "TABLETADB setting: " << (title.endsWith("on") ? "on" : "off") << std::endl; return; }   // TW294
+                                    if (title == "ugsonglists:on" || title == "ugsonglists:off") { proc->setUgSonglists(title.endsWith("on")); SongSearch::ugSonglists() = title.endsWith("on"); std::cout << "UGPRO songlists setting: " << (title.endsWith("on") ? "on" : "off") << std::endl; return; }   // TW296
                                     if (title == "ugpro:on" || title == "ugpro:off") { proc->setUgPro(title.endsWith("on")); SongSearch::ugPro() = title.endsWith("on"); std::cout << "UGPRO setting: " << (title.endsWith("on") ? "on" : "off") << std::endl; return; }   // TW286
                                     if (*panel && title == "settabstays") { (*panel)->twTestSetTabStays(); return; }   // TW281
                                     if (*panel && title.startsWith("setlist:")) { (*panel)->twTestSetList(title.substring(8)); return; }
