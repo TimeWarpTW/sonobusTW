@@ -696,7 +696,7 @@ public:
         setListView.setRowHeight(24);
         setListView.setColour(ListBox::backgroundColourId, Colour(0x33000000));
         addChildComponent(setListView);
-        addSetButton.setButtonText(TRANS("Add Song to Setlist"));
+        addSetButton.setButtonText(TRANS("Add Song to Set-list"));
         addSetButton.setTooltip(TRANS("Put the song above at the end of your set-list (instead of playing it now)"));
         addSetButton.onClick = [this] { addCurrentToSetList(); };
         addAndMakeVisible(addSetButton);
@@ -833,7 +833,7 @@ public:
             recentTab.setBounds(tabs.removeFromLeft(110));
             setTab.setBounds(tabs.removeFromLeft(110));
             tabs.removeFromLeft(10);
-            addSetButton.setBounds(tabs.removeFromLeft(150));   // TW282: next to the Set-list tab (was by Just Show Me); TW283: "Add Song to Setlist"
+            addSetButton.setBounds(tabs.removeFromLeft(150));   // TW282: next to the Set-list tab (was by Just Show Me); TW283: "Add Song to Set-list"
             r.removeFromTop(2);
         }
         {
@@ -1659,7 +1659,7 @@ private:
     void showRecentLabel()
     {
         if (setTabOn())   // TW270
-            recentLabel.setText(setList.isEmpty() ? TRANS("Type a song above and press Add Song to Setlist to line it up.")
+            recentLabel.setText(setList.isEmpty() ? TRANS("Type a song above and press Add Song to Set-list to line it up.")
                                                   : TRANS("Next (main window) calls the top one. Click a song to fill it in."), dontSendNotification);
         else
         recentLabel.setText(recent.isEmpty() ? TRANS("Recent picks - songs called this session show up here.")
@@ -2265,7 +2265,7 @@ public:
         c.title = typedTitle();   // TW278
         dropOtherSongsLink(c.title, "adding to the set-list");
         c.link = linkEdit.getText().trim();
-        if (c.title.isEmpty() && c.link.isEmpty()) { setStatus(TRANS("Type a song first, then press Add Song to Setlist.")); titleEdit.grabKeyboardFocus(); return; }
+        if (c.title.isEmpty() && c.link.isEmpty()) { setStatus(TRANS("Type a song first, then press Add Song to Set-list.")); titleEdit.grabKeyboardFocus(); return; }
         if (c.link.isNotEmpty() && SonobusAudioProcessor::SongCard::cleanLink(c.link).isEmpty()) { linkNotComplete(); return; }
         c.key = keyEdit.getText().trim();
         c.tempo = tempoEdit.getText().trim();
