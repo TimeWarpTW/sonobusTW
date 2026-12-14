@@ -685,6 +685,11 @@ public:
     void setChartTablet (bool yes) { mState.state.setProperty("twChartTablet", yes, nullptr); }
     bool getChartTablet() const { return (bool) mState.state.getProperty("twChartTablet", false); }   // TW179: the Chart window unless you chose your browser
     // TW286: you pay for Ultimate Guitar Pro: your own Ultimate Guitar charts open as the song's "Official" version
+    // TW294: close and reopen the Ultimate Guitar app on an Android tablet for each new chart (adb over Wireless debugging)
+    void setTabletCloseUg (bool yes) { mState.state.setProperty("twTabletCloseUg", yes, nullptr); }
+    bool getTabletCloseUg() const { return (bool) mState.state.getProperty("twTabletCloseUg", false); }
+    void setTabletAdbAddress (const String & a) { mState.state.setProperty("twTabletAdbAddr", a, nullptr); }
+    String getTabletAdbAddress() const { return mState.state.getProperty("twTabletAdbAddr", "").toString(); }
     void setUgPro (bool yes) { mState.state.setProperty("twUgPro", yes, nullptr); }
     bool getUgPro() const { return (bool) mState.state.getProperty("twUgPro", false); }
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)

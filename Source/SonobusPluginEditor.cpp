@@ -995,6 +995,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     ChartView::otherScreen() = processor.getChartOtherScreen();   // TW254
     if (processor.getChartTablet()) TabletChart::server().start();   // TW261
     SongSearch::ugPro() = processor.getUgPro();   // TW286
+    TabletAdb::enabled() = processor.getTabletCloseUg() && processor.getChartTablet();   // TW294
+    { const ScopedLock sl(TabletAdb::lock()); TabletAdb::savedAddress() = processor.getTabletAdbAddress(); }
     ChartView::personalLink() = [] (const String & url, std::function<void(const String &)> done) { SongSearch::personalLink(url, done); };
     ChartView::mainWindowArea() = [this]() { return getScreenBounds(); };
     ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };

@@ -8,6 +8,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "TabletAdb.h"
 
 namespace TabletChart
 {
@@ -103,6 +104,7 @@ namespace TabletChart
         n.pdf = pdf.isNotEmpty() ? pdf : (looksLikePdf(url) ? url.trim() : String());
         ++n.seq;
         std::cout << "TABLET chart " << n.seq << ": \"" << title << "\" " << n.url << (n.pdf.isNotEmpty() ? " (PDF drawn on the page)" : isUgChart(n.url) ? " (chords read as text)" : canShowInside(n.url) ? "" : " (Open chart button)") << std::endl;
+        TabletAdb::newChart(n.url);   // TW294: an Android tablet's Ultimate Guitar app moves to this chart (if that's on)
     }
 
     inline String jsonNow()

@@ -579,6 +579,7 @@ public:
             if (tablet != proc.getChartTablet()) {
                 proc.setChartTablet(tablet);
                 if (tablet) TabletChart::server().start(); else TabletChart::server().stop();
+                TabletAdb::enabled() = tablet && proc.getTabletCloseUg();   // TW294
                 std::cout << "CHART tablet setting: " << (tablet ? "on" : "off") << std::endl;
                 updateTabletAddress();
                 if (moreOpen()) setMoreOpen(true);   // the address line comes or goes
@@ -614,6 +615,26 @@ public:
         forgetSitesButton.onClick = [this] { ChartView::forgetRememberedSites(); updateForgetSites(); sitesLabel.setText(TRANS("Forgotten."), dontSendNotification); };
         addAndMakeVisible(forgetSitesButton);
         updateForgetSites();
+        // TW294: an Android tablet's Ultimate Guitar app: closed and reopened on each new chart (adb, Wireless debugging)
+        adbToggle.setButtonText(TRANS("Android tablet: close & reopen the Ultimate Guitar app for each song"));
+        adbToggle.setTooltip(TRANS("The Ultimate Guitar app on an Android tablet ignores a new chart while it's open. With this on, this computer closes the app on the tablet and starts it on the new song's chart (using the tablet's Wireless debugging: turn it on in Developer options, and press Pair tablet once)."));
+        adbToggle.setToggleState(proc.getTabletCloseUg(), dontSendNotification);
+        adbToggle.onClick = [this] {
+            const bool on = adbToggle.getToggleState();
+            proc.setTabletCloseUg(on);
+            TabletAdb::enabled() = on && proc.getChartTablet();
+            std::cout << "TABLETADB setting: " << (on ? "on" : "off") << std::endl;
+            if (on) TabletAdb::refreshStatus();
+            if (moreOpen()) setMoreOpen(true);   // the status line comes or goes
+        };
+        addAndMakeVisible(adbToggle);
+        pairButton.setButtonText(TRANS("Pair tablet..."));
+        pairButton.setTooltip(TRANS("Once: on the tablet, Developer options > Wireless debugging > Pair device with pairing code - then type its code and address here."));
+        pairButton.onClick = [this] { pairTablet(); };
+        addAndMakeVisible(pairButton);
+        adbStatus.setFont(Font(13.0f));
+        adbStatus.setColour(Label::textColourId, Colour(0xffe8a33d));
+        addAndMakeVisible(adbStatus);
         // TW261: charts on a tablet (a small web page on your Wi-Fi) - TW288: chosen in "Show charts in" (Tablet);
         // its address on its own line under that, bigger
         tabletAddress.setFont(Font(19.0f, Font::bold));
@@ -748,6 +769,9 @@ public:
                                                                  &pagesLabel, &pagesChoice, &chartWhereLabel, &chartWhere, &chartScreen, &autoToggle, &logButton, &clearButton })
             c->setVisible(open);
         tabletAddress.setVisible(open && proc.getChartTablet());   // TW288
+        adbToggle.setVisible(open && proc.getChartTablet());        // TW294
+        pairButton.setVisible(open && proc.getChartTablet());
+        adbStatus.setVisible(open && proc.getChartTablet() && proc.getTabletCloseUg());
         std::cout << "SONGSEARCH More options " << (open ? "opened" : "closed") << std::endl;
         if (getHeight() != (open ? closedHeight + moreH() : closedHeight)) setSize(480, open ? closedHeight + moreH() : closedHeight);
         else resized();
@@ -825,7 +849,13 @@ public:
                 crow.removeFromLeft(12);
                 chartScreen.setBounds(crow.reduced(0, 2));   // TW254
             }
-            if (proc.getChartTablet()) tabletAddress.setBounds(row().withTrimmedLeft(108));   // TW288: under "Show charts in"
+            if (proc.getChartTablet()) {
+                tabletAddress.setBounds(row().withTrimmedLeft(108));   // TW288: under "Show charts in"
+                auto arow = row();   // TW294
+                pairButton.setBounds(arow.removeFromRight(110).reduced(0, 2));
+                adbToggle.setBounds(arow);
+                if (proc.getTabletCloseUg()) adbStatus.setBounds(row().withTrimmedLeft(24));
+            }
             {
                 auto bottom = row();   // Open chart that was called, Song history, Stop showing song
                 autoToggle.setBounds(bottom.removeFromLeft(210));
@@ -1622,8 +1652,14 @@ private:
     }
     int tabletTick = 0;
     // TW262: kept current (every 2 s), so a new network (e.g. a phone's hotspot) shows its address
+    int adbTick = 0;
     void updateTabletAddress()
     {
+        if (adbStatus.isVisible()) {   // TW294: the Android tablet's connection, checked every 10 s while it shows
+            if (adbTick++ % 5 == 0) TabletAdb::refreshStatus();
+            const String st = TabletAdb::status();
+            if (st.isNotEmpty() && st != adbStatus.getText()) adbStatus.setText(st, dontSendNotification);
+        }
         const auto & sv = TabletChart::server();
         const String t = sv.running() ? TRANS("On the tablet, open: ") + sv.address() : String();
         if (t == tabletAddress.getText()) return;
@@ -2424,7 +2460,7 @@ private:
     TextButton moreButton;           // TW274: More options (opens / closes the settings at the bottom)
     static bool & moreOpen() { static bool b = false; return b; }   // TW274: (as you left it, while SonobusTW is open)
     static constexpr int closedHeight = 586, moreHeight = 216;
-    int moreH() const { return moreHeight - (proc.getChartTablet() ? 0 : 30); }   // TW288: the tablet address line only with Tablet      // TW274: the window's height, and what More options adds
+    int moreH() const { return moreHeight - (proc.getChartTablet() ? 0 : 30) + (proc.getChartTablet() ? 30 + (proc.getTabletCloseUg() ? 30 : 0) : 0); }   // TW294: + the Android tablet lines   // TW288: the tablet address line only with Tablet      // TW274: the window's height, and what More options adds
     ComboBox chartScreen;            // TW254: 2nd screen / This screen
     bool lastLead = true;
     Label requestsLabel;                                  // TW196
@@ -2439,6 +2475,31 @@ private:
     Label sitesLabel;      // TW216
     TextButton forgetSitesButton;
     Label tabletAddress;
+    ToggleButton adbToggle;     // TW294
+    TextButton pairButton;
+    Label adbStatus;
+    // TW294: one-time pairing with the tablet's Wireless debugging
+    void pairTablet()
+    {
+        auto * w = new AlertWindow(TRANS("Pair the Android tablet"),
+                                   TRANS("On the tablet: Settings > Developer options > Wireless debugging (on) > Pair device with pairing code.\nType the code and the address it shows (like 192.168.1.40:37123). The last box is the \"IP address & Port\" on the Wireless debugging page (optional)."),
+                                   MessageBoxIconType::NoIcon);
+        w->addTextEditor("code", {}, TRANS("Pairing code:"));
+        w->addTextEditor("pair", {}, TRANS("Pairing address (IP:port):"));
+        w->addTextEditor("conn", proc.getTabletAdbAddress(), TRANS("IP address & Port (optional):"));
+        w->addButton(TRANS("Pair"), 1, KeyPress(KeyPress::returnKey));
+        w->addButton(TRANS("Cancel"), 0, KeyPress(KeyPress::escapeKey));
+        SafePointer<SongPanel> safeThis(this);
+        w->enterModalState(true, ModalCallbackFunction::create([safeThis, w] (int r) {
+            if (r != 1 || safeThis == nullptr) return;
+            const String code = w->getTextEditorContents("code").trim(), pairAddr = w->getTextEditorContents("pair").trim(), conn = w->getTextEditorContents("conn").trim();
+            if (conn.isNotEmpty()) { safeThis->proc.setTabletAdbAddress(conn); const ScopedLock sl(TabletAdb::lock()); TabletAdb::savedAddress() = conn; }
+            safeThis->adbStatus.setText(TRANS("Pairing..."), dontSendNotification);
+            TabletAdb::pair(pairAddr, code, conn, [] (const String & msg) {
+                AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, TRANS("Pair the Android tablet"), msg);
+            });
+        }), true);
+    }
     Label ugProLabel;           // TW286
     ToggleButton ugProToggle;
     Label listLabel;
