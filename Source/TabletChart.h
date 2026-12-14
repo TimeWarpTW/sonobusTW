@@ -157,7 +157,15 @@ var seq=-1;
 var ext=null;
 // TW290: a tap always opens the current chart in a fresh tab (the old chart tab is closed first): tablets stop letting
 // this page change a tab Ultimate Guitar has been in for a while, and a reused tab kept showing the previous song
+// TW291: on Android, Ultimate Guitar links open its app - and an app that's already open just comes to the front with
+// the chart it was showing. So the app is asked to start fresh on this chart (like closing and reopening it); if it
+// can't be (no app), the chart opens in the browser
+var android=/Android/i.test(navigator.userAgent);
+function ugAppLink(u){
+  return 'intent://'+u.replace(/^https?:\/\//,'')+'#Intent;scheme=https;package=com.ultimateguitar.tabs;launchFlags=0x10008000;S.browser_fallback_url='+encodeURIComponent(u)+';end';
+}
 function openExt(u){
+  if(android&&/ultimate-guitar\.com\//i.test(u)){location.href=ugAppLink(u);return;}
   if(ext&&!ext.closed){try{ext.close();}catch(e){}}
   ext=window.open(u,'_blank');
 }
@@ -168,7 +176,7 @@ document.addEventListener('click',function(e){
 });
 function show(n){
   seq=n.seq;
-  if(ext&&!ext.closed&&n.url){try{ext.location.href=n.url;}catch(e){}}
+  if(ext&&!ext.closed&&n.url&&!android){try{ext.location.href=n.url;}catch(e){}}
   document.getElementById('title').textContent=n.title||'SonobusTW Charts';
   document.getElementById('info').textContent=n.info||'';
   document.title=(n.title?n.title+' - ':'')+'SonobusTW Charts';
