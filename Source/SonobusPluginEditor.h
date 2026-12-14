@@ -208,6 +208,7 @@ public:
     void twTestBoxPick (int row);               // TW195: clicked in the Requests box
     bool twTestChatButtonLit() const;
     void twTestShowChat (bool show) { showChatPanel(show); resized(); }
+    void twTestInputMixer (bool show) { mInMixerButton->setToggleState(show, sendNotificationSync); mInputChannelsContainer->setVisible(show); mInputChannelsContainer->rebuildChannelViews(); resized(); }   // TW280 test copies
     void twTestChat (const String & text);   // TW239 test copies: send a chat message
     void twTestChatFill (int n);             // TW249 test copies: n chat messages at once
     StringArray mTwComingsShown;             // TW250: people listed as "came in" (only they get a "left" line)

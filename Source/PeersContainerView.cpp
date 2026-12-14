@@ -454,7 +454,11 @@ void PeersContainerView::paint(Graphics & g)
         if (auto * vp = findParentComponentOfClass<Viewport>()) {
             if (auto * viewed = vp->getViewedComponent()) {
                 const auto seen = getLocalArea(viewed, vp->getViewArea());
-                artArea = juce::Rectangle<int>(bounds.getX(), jmax(bounds.getY(), seen.getY()), bounds.getWidth(), jmax(1, vp->getMaximumVisibleHeight()));
+                // TW280: lined up with the bottom of what you see - with the Input Mixer open above the people, the
+                // picture used to start under it and run off the bottom (the Jazz Label badge went out of sight)
+                const int artH = jmax(1, vp->getMaximumVisibleHeight());
+                const int artBottom = jmin(bounds.getBottom(), seen.getBottom());
+                artArea = juce::Rectangle<int>(bounds.getX(), artBottom - artH, bounds.getWidth(), artH);
             }
         }
         TwTheme::drawArt(g, artArea.toFloat());

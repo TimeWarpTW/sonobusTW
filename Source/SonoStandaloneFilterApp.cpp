@@ -1105,6 +1105,7 @@ public:
                                         if (title.startsWith("unhide:")) { ed->twTestUnhideChat(title.substring(7)); std::cout << "HIDECHAT test: clicked the x for " << title.substring(7) << " in Options" << std::endl; return; }   // TW270
                                         if (title == "optionspic") { const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {}); if (dir.isNotEmpty()) ed->twTestOptionsPicture(File(dir).getChildFile("options-" + String(Time::getMillisecondCounter() / 1000) + ".png")); return; }   // TW270
                                         if (title == "settings") { ed->twTestShowSettings(); ed->twTestSettingsTab(1); std::cout << "SETTINGS opened at Options" << std::endl; return; }   // TW268
+                                        if (title == "inmixer:on" || title == "inmixer:off") { ed->twTestInputMixer(title.endsWith("on")); std::cout << "INPUT MIXER " << (title.endsWith("on") ? "shown" : "hidden") << std::endl; return; }   // TW280
                                         if (title == "openchat" || title == "closechat") { ed->twTestShowChat(title == "openchat"); std::cout << "CHAT panel " << (title == "openchat" ? "opened" : "closed") << std::endl; return; }
                                         if (title == "settingspic") {   // TW278: the whole Settings pop-up, as you see it
                                             const String dir = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
