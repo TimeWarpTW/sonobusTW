@@ -21,13 +21,13 @@ inline URL songSearchUrl (const String & title)
 
 // Opens the chart for a song: its pasted link; for a jazz card the Real Book page in your key;
 // otherwise a search on Ultimate Guitar.
-inline void openSongChart (const SonobusAudioProcessor::SongCard & card, int key)
+inline void openSongChart (const SonobusAudioProcessor::SongCard & card, int key, bool onComputer = false)
 {
-    // TW174: in your web browser or the SonobusTW Chart window (the setting)
+    // TW174: in your web browser or the SonobusTW Chart window (the setting); TW285: onComputer - even with the tablet on
     const String t = card.title;
-    if (card.link.isNotEmpty()) ChartView::open(card.link, t);
-    else if (card.jazz) RealBook::resolve(card.title, key, [t] (const String & url) { ChartView::open(url, t); });
-    else if (card.title.isNotEmpty()) ChartView::open(songSearchUrl(card.title).toString(true), t);
+    if (card.link.isNotEmpty()) ChartView::open(card.link, t, onComputer);
+    else if (card.jazz) RealBook::resolve(card.title, key, [t, onComputer] (const String & url) { ChartView::open(url, t, onComputer); });
+    else if (card.title.isNotEmpty()) ChartView::open(songSearchUrl(card.title).toString(true), t, onComputer);
 }
 
 // TW261: a called song's chart goes to the tablet page, even when it doesn't open on this computer
@@ -101,7 +101,7 @@ public:
         }
     }
 
-    void openChart() { openSongChart(card, proc ? proc->getSongJazzKey() : 0); }
+    void openChart() { openSongChart(card, proc ? proc->getSongJazzKey() : 0, true); }   // TW285: you asked: on this computer too
 
     // TW174: the orange button - with the SonobusTW Chart window open: Close Chart; after closing
     // it: Open Chart (the same page again); otherwise open/find the chart
@@ -609,7 +609,7 @@ public:
         tabletLabel.setFont(Font(13.0f));
         addAndMakeVisible(tabletLabel);
         tabletToggle.setButtonText(TRANS("Show charts on a tablet"));
-        tabletToggle.setTooltip(TRANS("Charts also show on a tablet (iPad or Android) on the same Wi-Fi: open the address shown here once in the tablet's web browser, and it follows each chart SonobusTW opens."));
+        tabletToggle.setTooltip(TRANS("Charts show on a tablet (iPad or Android) on the same Wi-Fi instead of on this computer: open the address shown here once in the tablet's web browser, and it follows each chart SonobusTW opens. The song card's Open Chart button still opens it here."));
         tabletToggle.setToggleState(proc.getChartTablet(), dontSendNotification);
         tabletToggle.onClick = [this] {
             const bool on = tabletToggle.getToggleState();

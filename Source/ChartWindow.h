@@ -772,9 +772,12 @@ namespace ChartView
     }
 
     // opens a song's chart: in the Chart window or your web browser (the setting)
-    inline void open (const String & url, const String & songTitle)
+    // TW285: with "Show charts on a tablet" on, only on the tablet (it took up the computer's screen) -
+    // unless you asked for it here (the song card's Open Chart button: onComputer)
+    inline void open (const String & url, const String & songTitle, bool onComputer = false)
     {
         toTablet(url, songTitle);   // TW261: the tablet page shows it too
+        if (TabletChart::server().running() && ! onComputer) { std::cout << "CHART \"" << songTitle << "\" on the tablet only" << std::endl; return; }
         if (inApp()) {
             if (lastBrowserChart().isNotEmpty()) replaceBrowserChart({});   // TW238: the last chart you opened in the browser closes
             showInWindow(url, songTitle);

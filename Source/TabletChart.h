@@ -33,6 +33,56 @@ namespace TabletChart
         return u;
     }
 
+    // TW285: an Ultimate Guitar chart page (not a search): this computer reads its chords and words, and the
+    // tablet page shows them as text - no "Open chart" button and new tab (where later songs went unseen)
+    inline bool isUgChart (const String & url)
+    {
+        const String u = url.toLowerCase();
+        return u.contains("ultimate-guitar.com/tab/");
+    }
+
+    // the chords and words from an Ultimate Guitar chart page ([ch]Am[/ch] marks a chord, [tab]..[/tab] a
+    // chords-over-words pair); empty if the page couldn't be read (e.g. a "Pro" or "Official" chart)
+    inline String readUgChart (const String & url, String & key)
+    {
+        int status = 0;
+        String page;
+        if (auto in = URL(url).createInputStream(URL::InputStreamOptions(URL::ParameterHandling::inAddress)
+                                                    .withConnectionTimeoutMs(15000).withNumRedirectsToFollow(5).withStatusCode(&status)
+                                                    .withExtraHeaders("User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15\r\nAccept-Language: en-US,en;q=0.9")))
+            page = in->readEntireStreamAsString();
+        const String marker = "class=\"js-store\" data-content=\"";
+        const int at = page.indexOf(marker);
+        if (at < 0) { std::cout << "TABLET text: no chart data on the page (status " << status << ", " << page.length() << " chars)" << std::endl; return {}; }
+        String data = page.substring(at + marker.length()).upToFirstOccurrenceOf("\"", false, false);
+        // the page's escapes back to plain characters (&amp; last)
+        String plain;
+        plain.preallocateBytes((size_t) data.getNumBytesAsUTF8());
+        for (auto p = data.getCharPointer(); ! p.isEmpty();) {
+            const juce_wchar c = p.getAndAdvance();
+            if (c != '&') { plain += c; continue; }
+            String ent;
+            auto q = p;
+            while (! q.isEmpty() && *q != ';' && ent.length() < 10) ent += q.getAndAdvance();
+            if (q.isEmpty() || *q != ';') { plain += c; continue; }
+            juce_wchar r = 0;
+            if (ent == "quot") r = '"'; else if (ent == "amp") r = '&'; else if (ent == "lt") r = '<'; else if (ent == "gt") r = '>';
+            else if (ent == "apos") r = '\'';
+            else if (ent.startsWith("#x")) r = (juce_wchar) ent.substring(2).getHexValue32();
+            else if (ent.startsWith("#")) r = (juce_wchar) ent.substring(1).getIntValue();
+            if (r == 0) { plain += c; continue; }
+            plain += r;
+            p = q; ++p;
+        }
+        const var store = JSON::parse(plain);
+        const var data2 = store["store"]["page"]["data"];
+        const var wiki = data2["tab_view"]["wiki_tab"]["content"];
+        key = data2["tab"]["tonality_name"].toString();
+        const String text = wiki.toString();
+        std::cout << "TABLET text read: " << text.length() << " characters (status " << status << ")" << std::endl;
+        return text;
+    }
+
     // a link that is a PDF file (ends in .pdf, or 305Keepers' pdf.php)
     inline bool looksLikePdf (const String & url)
     {
@@ -52,7 +102,7 @@ namespace TabletChart
         n.info = info;
         n.pdf = pdf.isNotEmpty() ? pdf : (looksLikePdf(url) ? url.trim() : String());
         ++n.seq;
-        std::cout << "TABLET chart " << n.seq << ": \"" << title << "\" " << n.url << (n.pdf.isNotEmpty() ? " (PDF drawn on the page)" : canShowInside(n.url) ? "" : " (Open chart button)") << std::endl;
+        std::cout << "TABLET chart " << n.seq << ": \"" << title << "\" " << n.url << (n.pdf.isNotEmpty() ? " (PDF drawn on the page)" : isUgChart(n.url) ? " (chords read as text)" : canShowInside(n.url) ? "" : " (Open chart button)") << std::endl;
     }
 
     inline String jsonNow()
@@ -66,6 +116,7 @@ namespace TabletChart
         o->setProperty("url", n.url);
         o->setProperty("inside", canShowInside(n.url));
         o->setProperty("pdf", n.pdf.isNotEmpty());
+        o->setProperty("text", n.pdf.isEmpty() && isUgChart(n.url));   // TW285
         return JSON::toString(var(o.get()), true);
     }
 
@@ -88,11 +139,17 @@ namespace TabletChart
  #pages{position:absolute;top:44px;left:0;right:0;bottom:0;overflow:auto;-webkit-overflow-scrolling:touch;background:#333;display:none}
  #pages canvas{display:block;margin:0 auto 8px;background:#fff}
  #pmsg{color:#ddd;font-size:20px;text-align:center;padding:30px}
+ #text{position:absolute;top:44px;left:0;right:0;bottom:0;overflow:auto;-webkit-overflow-scrolling:touch;background:#fff;color:#111;display:none;padding:14px 16px 60px;box-sizing:border-box}
+ #text pre{margin:0;font-family:Menlo,Consolas,"Courier New",monospace;white-space:pre;line-height:1.35}
+ #text b.ch{color:#0b5fd1}
+ #text .sec{color:#c0501a;font-weight:bold}
+ .sz{background:#444;color:#eee;border:0;border-radius:6px;font-size:16px;padding:6px 10px;display:none}
 </style></head><body>
-<div id="bar"><span id="title">SonobusTW Charts</span><span id="info"></span><span id="lost"></span><a class="btn" id="newtab" href="#" target="_blank" style="display:none">Open in new tab</a></div>
+<div id="bar"><span id="title">SonobusTW Charts</span><span id="info"></span><span id="lost"></span><button class="sz" id="smaller" onclick="size(-1)">A&minus;</button><button class="sz" id="bigger" onclick="size(1)">A+</button><a class="btn" id="newtab" href="#" target="_blank" style="display:none">Open in new tab</a></div>
 <div id="wait"><div id="msg">Waiting for a chart&hellip;<br><br>When a chart opens in SonobusTW, it shows here.</div><a class="btn" id="open" href="#" target="_blank" style="display:none">Open chart</a></div>
 <iframe id="frame" style="display:none" allowfullscreen></iframe>
 <div id="pages"></div>
+<div id="text"><pre id="textpre"></pre></div>
 <script>
 var seq=-1;
 function show(n){
@@ -102,9 +159,12 @@ function show(n){
   document.title=(n.title?n.title+' - ':'')+'SonobusTW Charts';
   var f=document.getElementById('frame'),w=document.getElementById('wait'),o=document.getElementById('open'),t=document.getElementById('newtab'),m=document.getElementById('msg');
   var pg=document.getElementById('pages');pg.style.display='none';pg.innerHTML='';
+  var tx=document.getElementById('text');tx.style.display='none';showSize(false);
   if(!n.url){return;}
   t.href=n.url;o.href=n.url;
   if(n.pdf){f.src='about:blank';f.style.display='none';w.style.display='none';t.style.display='inline-block';pg.style.display='block';drawPdf(n.seq);return;}
+  if(n.text){f.src='about:blank';f.style.display='none';w.style.display='none';t.style.display='inline-block';o.style.display='none';
+       tx.style.display='block';document.getElementById('textpre').textContent='Loading chart\u2026';showSize(true);readText(n.seq);return;}
   if(n.inside){f.src=n.url;f.style.display='block';w.style.display='none';t.style.display='inline-block';}
   else{f.src='about:blank';f.style.display='none';w.style.display='flex';o.style.display='inline-block';t.style.display='none';
        m.innerHTML='';m.textContent='This site can\'t be shown inside this page.';}
@@ -133,6 +193,25 @@ async function paint(pdf,mine){
     if(first){pg.replaceChildren(c);pg.scrollTop=0;first=false;}else pg.appendChild(c);
   }
   document.title=document.title.replace(/ \(\d+ pages?\)$/,'');
+}
+// TW285: an Ultimate Guitar chart as text: chords in blue over the words, [Verse] etc. in orange
+var fs=parseInt(localStorage.getItem('sbtwTextSize')||'18');
+function showSize(on){document.getElementById('smaller').style.display=on?'inline-block':'none';document.getElementById('bigger').style.display=on?'inline-block':'none';document.getElementById('textpre').style.fontSize=fs+'px';}
+function size(d){fs=Math.max(10,Math.min(40,fs+d*2));localStorage.setItem('sbtwTextSize',fs);document.getElementById('textpre').style.fontSize=fs+'px';}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function readText(s){
+  fetch('/text?seq='+s,{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+    if(s!==seq)return;
+    if(!d.text)throw 0;
+    var h=esc(d.text).replace(/\[\/?tab\]/g,'').replace(/\[ch\]([\s\S]*?)\[\/ch\]/g,'<b class="ch">$1</b>')
+                    .replace(/^(\[[^\]\n]{1,40}\])\s*$/gm,'<span class="sec">$1</span>');
+    if(d.key)document.getElementById('info').textContent=(document.getElementById('info').textContent?document.getElementById('info').textContent+'  \u00b7  ':'')+'Key '+d.key;
+    var p=document.getElementById('textpre');p.innerHTML=h;document.getElementById('text').scrollTop=0;
+  }).catch(function(){
+    if(s!==seq)return;
+    var p=document.getElementById('textpre');
+    p.innerHTML='This chart could not be read here.\n\n<a class="btn" href="'+esc(document.getElementById('newtab').href)+'" target="_blank" style="font-family:sans-serif">Open chart</a>';
+  });
 }
 var redo;window.addEventListener('resize',function(){if(!cur)return;clearTimeout(redo);redo=setTimeout(function(){if(document.getElementById('pages').style.display==='block')paint(cur,++round);},300);});
 function poll(){
@@ -253,6 +332,25 @@ poll();setInterval(poll,1500);
             if (!writeAll(c, cached.getData(), cached.getSize())) std::cout << "TABLET PDF not fully sent (the tablet stopped listening)" << std::endl;
         }
 
+        // TW285: the current Ultimate Guitar chart's chords and words, read by this computer; kept for the next ask
+        int textSeq = -1;
+        String textCached, textKey;
+        void sendText (StreamingSocket & c)
+        {
+            Now n;
+            { const ScopedLock sl(lock()); n = now(); }
+            if (! isUgChart(n.url)) { send(c, "text/plain", "No text", "404 Not Found"); return; }
+            if (textSeq != n.seq) {
+                textCached = readUgChart(n.url, textKey);
+                textSeq = textCached.isEmpty() ? -1 : n.seq;   // (not read: try again on the next ask)
+            }
+            DynamicObject::Ptr o = new DynamicObject();
+            o->setProperty("seq", n.seq);
+            o->setProperty("text", textCached);
+            o->setProperty("key", textKey);
+            send(c, "application/json; charset=utf-8", JSON::toString(var(o.get()), true), textCached.isEmpty() ? "502 Bad Gateway" : "200 OK");
+        }
+
         void answer (StreamingSocket & c)
         {
             // read the request's first line (the tablet only ever asks for "/" and "/now")
@@ -272,6 +370,7 @@ poll();setInterval(poll,1500);
             else if (path == "/" || path == "/index.html") send(c, "text/html; charset=utf-8", pageHtml());
             else if (path == "/now") send(c, "application/json; charset=utf-8", jsonNow());
             else if (path == "/pdf") sendPdf(c);
+            else if (path == "/text") sendText(c);   // TW285
             else send(c, "text/plain", "Not found", "404 Not Found");
         }
     };
