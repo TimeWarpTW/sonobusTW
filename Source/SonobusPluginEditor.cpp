@@ -994,6 +994,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     ChartView::supportDir() = processor.getSupportDir();   // TW216: where remembered not-secure websites are kept
     ChartView::otherScreen() = processor.getChartOtherScreen();   // TW254
     if (processor.getChartTablet()) TabletChart::server().start();   // TW261
+    SongSearch::ugPro() = processor.getUgPro();   // TW286
+    ChartView::personalLink() = [] (const String & url, std::function<void(const String &)> done) { SongSearch::personalLink(url, done); };
     ChartView::mainWindowArea() = [this]() { return getScreenBounds(); };
     ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };
     // TW219: a chart clicked on a web page in the Chart window: called for everyone, with its name in Now Playing

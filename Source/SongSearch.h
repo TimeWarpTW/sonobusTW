@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
 // SonobusTW (TW140): look a song title up in a song list (Song window > "Search in"), so the
 // song can be called with its chart, and the chart pops up for everyone.
-//   Ultimate Guitar       - its search page; the "Chords" version with the most votes (no Pro)
+//   Ultimate Guitar       - its search page; the "Chords" version with the most votes, then the best rating (TW286: with
+//                           "I have Ultimate Guitar Pro" ticked, your own chart opens as the song's Official version if it has one)
 //   Sonobus Lounge Songs  - the chart PDFs in the Lounge page's Songs folder
 //   305Keepers            - 305Keepers' song list
 //   NJAMP                 - NJAMP's song search
@@ -507,6 +508,37 @@ namespace SongSearch
     {
         return s.replace("&quot;", "\"").replace("&#039;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
     }
+    // TW286: Ultimate Guitar Pro - your own charts open as the song's "Official" version (a chart with a track
+    // for each instrument; only subscribers can see it). The link called for everyone stays the free one.
+    inline std::atomic<bool> & ugPro() { static std::atomic<bool> b { false }; return b; }
+    inline CriticalSection & officialLock() { static CriticalSection c; return c; }
+    inline std::map<String, String> & officialFor() { static std::map<String, String> m; return m; }   // ".../tab/u2/bad-" -> its Official link ("" = has none)
+    // the part of a chart link naming the artist and song: https://tabs.ultimate-guitar.com/tab/u2/bad-chords-57142 -> "u2/bad-"
+    inline String ugSongPart (const String & url)
+    {
+        const String u = url.trim();
+        if (! u.startsWithIgnoreCase("https://tabs.ultimate-guitar.com/tab/")) return {};
+        const String path = u.fromFirstOccurrenceOf("/tab/", false, true).upToFirstOccurrenceOf("?", false, false);
+        if (! path.containsChar('/')) return {};
+        for (auto kind : { "-chords-", "-tabs-", "-bass-", "-ukulele-", "-power-", "-drums-", "-official-", "-guitar-pro-" })
+            if (path.contains(kind)) return path.upToLastOccurrenceOf(kind, false, false).toLowerCase() + "-";
+        return {};
+    }
+    inline void rememberOfficial (const var & results)
+    {
+        if (! results.isArray()) return;
+        const ScopedLock sl(officialLock());
+        std::map<String, int> votes;
+        for (auto & t : *results.getArray()) {
+            const String url = t["tab_url"].toString(), part = ugSongPart(url);
+            if (part.isEmpty()) continue;
+            if (t["type"].toString() == "Official") {
+                const int v = (int) t["votes"];
+                if (! votes.count(part) || v > votes[part]) { votes[part] = v; officialFor()[part] = url; }
+            }
+            else if (! officialFor().count(part)) officialFor()[part] = {};   // looked at: none (yet)
+        }
+    }
     inline Result searchUltimateGuitarOnce (const String & title);
     inline Result searchUltimateGuitar (const String & title)
     {
@@ -527,9 +559,10 @@ namespace SongSearch
         const var store = JSON::parse(unescapeHtml(page.substring(from, end)));
         const var results = store["store"]["page"]["data"]["results"];
         if (!results.isArray()) { r.failed = true; return r; }
+        rememberOfficial(results);   // TW286
 
         // the most-voted "Chords" version of each song / artist
-        struct Best { Match m; int votes = -1; String song; };
+        struct Best { Match m; int votes = -1; double rating = 0.0; String song; };
         std::map<String, Best> best;
         StringArray order;
         for (auto & t : *results.getArray()) {
@@ -539,9 +572,11 @@ namespace SongSearch
             const String song = t["song_name"].toString().trim(), artist = t["artist_name"].toString().trim();
             const String key = simplify(song) + "|" + simplify(artist);
             const int votes = (int) t["votes"];
+            const double rating = (double) t["rating"];
             auto & b = best[key];
             if (b.votes < 0) order.add(key);
-            if (votes > b.votes) { b.votes = votes; b.m = { song + " - " + artist, url }; b.song = song; }
+            // the most votes; TW286: the same votes - the higher star rating
+            if (votes > b.votes || (votes == b.votes && rating > b.rating)) { b.votes = votes; b.rating = rating; b.m = { song + " - " + artist, url }; b.song = song; }
         }
         const String q = norm(title);
         Array<Best> exact, other;
@@ -568,6 +603,43 @@ namespace SongSearch
         r.exact = exact.size();
         if (r.matches.size() > 12) r.matches.removeRange(12, r.matches.size() - 12);
         return r;
+    }
+
+    // TW286: your own link for a chart: with Ultimate Guitar Pro ticked, the song's Official version (looked
+    // up once on Ultimate Guitar if this song's search wasn't seen); otherwise the link as it is
+    inline void personalLink (const String & url, std::function<void(const String &)> done)
+    {
+        const String part = ugPro() ? ugSongPart(url) : String();
+        if (part.isEmpty() || url.contains("-official-")) { done(url); return; }
+        {
+            const ScopedLock sl(officialLock());
+            auto it = officialFor().find(part);
+            if (it != officialFor().end()) {   // seen in a search (its Official version, or it has none)
+                std::cout << "UGPRO your chart: " << (it->second.isNotEmpty() ? "the Official version " + it->second : String("no Official version - as it is")) << std::endl;
+                done(it->second.isNotEmpty() ? it->second : url); return;
+            }
+        }
+        // not seen yet: search Ultimate Guitar for "song artist" (from the link) and look for its Official version
+        const String song = part.fromFirstOccurrenceOf("/", false, false).replaceCharacter('-', ' ').trim();
+        const String artist = part.upToFirstOccurrenceOf("/", false, false).replaceCharacter('-', ' ').trim();
+        Thread::launch([url, part, song, artist, done] {
+            const String page = fetchText(URL("https://www.ultimate-guitar.com/search.php").withParameter("search_type", "title")
+                                                                                             .withParameter("value", song + " " + artist).toString(true));
+            const int start = page.indexOf("class=\"js-store\" data-content=\"");
+            if (start >= 0) {
+                const int from = start + (int) strlen("class=\"js-store\" data-content=\"");
+                rememberOfficial(JSON::parse(unescapeHtml(page.substring(from, page.indexOf(from, "\""))))["store"]["page"]["data"]["results"]);
+            }
+            String use = url;
+            {
+                const ScopedLock sl(officialLock());
+                auto it = officialFor().find(part);
+                if (it != officialFor().end() && it->second.isNotEmpty()) use = it->second;
+                else officialFor()[part] = {};   // none: don't look again this session
+            }
+            std::cout << "UGPRO looked up \"" << song << "\" by " << artist << ": " << (use != url ? "the Official version " + use : String("no Official version - the chart as it is")) << std::endl;
+            MessageManager::callAsync([use, done] { done(use); });
+        });
     }
 
     // TW173: a better spelling of a title, from your song history and the Lounge Songs / 305Keepers

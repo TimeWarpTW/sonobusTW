@@ -766,17 +766,35 @@ namespace ChartView
     constexpr int manyTabs = 10;
 
     // TW261: a chart for the tablet page (a Lounge viewer link: its PDF, so the page draws it)
-    inline void toTablet (const String & url, const String & songTitle, const String & info = {})
+    inline void toTabletNow (const String & url, const String & songTitle, const String & info = {})
     {
         if (TabletChart::server().running()) TabletChart::publish(url, songTitle, info, loungePdfUrl(url));
+    }
+    inline std::function<void(const String &, std::function<void(const String &)>)> & personalLink();
+    inline void toTablet (const String & url, const String & songTitle, const String & info = {})
+    {
+        if (! TabletChart::server().running()) return;
+        if (auto & f = personalLink()) { f(url, [songTitle, info] (const String & u) { toTabletNow(u, songTitle, info); }); return; }   // TW286
+        toTabletNow(url, songTitle, info);
     }
 
     // opens a song's chart: in the Chart window or your web browser (the setting)
     // TW285: with "Show charts on a tablet" on, only on the tablet (it took up the computer's screen) -
     // unless you asked for it here (the song card's Open Chart button: onComputer)
+    // TW286: swaps a chart's link for your own version (Ultimate Guitar Pro: the "Official" one) before it opens;
+    // calls back with the link to open (maybe later, after a look-up)
+    inline std::function<void(const String &, std::function<void(const String &)>)> & personalLink()
+    { static std::function<void(const String &, std::function<void(const String &)>)> f; return f; }
+
+    inline void openNow (const String & url, const String & songTitle, bool onComputer);
     inline void open (const String & url, const String & songTitle, bool onComputer = false)
     {
-        toTablet(url, songTitle);   // TW261: the tablet page shows it too
+        if (auto & f = personalLink()) { f(url, [songTitle, onComputer] (const String & u) { openNow(u, songTitle, onComputer); }); return; }
+        openNow(url, songTitle, onComputer);
+    }
+    inline void openNow (const String & url, const String & songTitle, bool onComputer)
+    {
+        toTabletNow(url, songTitle);   // TW261: the tablet page shows it too (TW286: url is already your own version)
         if (TabletChart::server().running() && ! onComputer) { std::cout << "CHART \"" << songTitle << "\" on the tablet only" << std::endl; return; }
         if (inApp()) {
             if (lastBrowserChart().isNotEmpty()) replaceBrowserChart({});   // TW238: the last chart you opened in the browser closes

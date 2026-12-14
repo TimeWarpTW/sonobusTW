@@ -38,7 +38,7 @@ namespace TabletChart
     inline bool isUgChart (const String & url)
     {
         const String u = url.toLowerCase();
-        return u.contains("ultimate-guitar.com/tab/");
+        return u.contains("ultimate-guitar.com/tab/") && ! u.contains("-official-") && ! u.contains("-guitar-pro-");   // (TW286: Pro ones need your login)
     }
 
     // the chords and words from an Ultimate Guitar chart page ([ch]Am[/ch] marks a chord, [tab]..[/tab] a

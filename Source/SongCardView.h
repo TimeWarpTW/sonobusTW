@@ -623,6 +623,20 @@ public:
         tabletAddress.setColour(Label::textColourId, Colour(0xffe8a33d));
         tabletAddress.setTooltip(TRANS("Type this address into the tablet's web browser (the tablet must be on the same Wi-Fi as this computer)."));
         addAndMakeVisible(tabletAddress);
+        // TW286: Ultimate Guitar Pro subscribers: your own charts as the "Official" version
+        ugProLabel.setText(TRANS("Ultimate Guitar:"), dontSendNotification);
+        ugProLabel.setFont(Font(13.0f));
+        addAndMakeVisible(ugProLabel);
+        ugProToggle.setButtonText(TRANS("I have Ultimate Guitar Pro (open the Official version for me)"));
+        ugProToggle.setTooltip(TRANS("Tick this if you pay for Ultimate Guitar Pro: your Ultimate Guitar charts open as the song's Official version, with a track for each instrument (pick yours on the page). Everyone else in the room still gets the free chart. Songs with no Official version open as usual."));
+        ugProToggle.setToggleState(proc.getUgPro(), dontSendNotification);
+        ugProToggle.onClick = [this] {
+            const bool on = ugProToggle.getToggleState();
+            proc.setUgPro(on);
+            SongSearch::ugPro() = on;
+            std::cout << "UGPRO setting: " << (on ? "on" : "off") << std::endl;
+        };
+        addAndMakeVisible(ugProToggle);
         updateTabletAddress();
         updateJazzControls();
 
@@ -733,7 +747,7 @@ public:
     {
         moreOpen() = open;
         moreButton.setButtonText((open ? String(CharPointer_UTF8("\xe2\x96\xbe  ")) : String(CharPointer_UTF8("\xe2\x96\xb8  "))) + TRANS("More options"));
-        for (Component * c : std::initializer_list<Component*> { &leaderLabel, &leaderButton, &sitesLabel, &forgetSitesButton, &tabletLabel, &tabletToggle, &tabletAddress,
+        for (Component * c : std::initializer_list<Component*> { &leaderLabel, &leaderButton, &sitesLabel, &forgetSitesButton, &tabletLabel, &tabletToggle, &tabletAddress, &ugProLabel, &ugProToggle,
                                                                  &pagesLabel, &pagesChoice, &chartWhereLabel, &chartWhere, &chartScreen, &autoToggle, &logButton, &clearButton })
             c->setVisible(open);
         std::cout << "SONGSEARCH More options " << (open ? "opened" : "closed") << std::endl;
@@ -801,6 +815,11 @@ public:
                 tabletLabel.setBounds(trow.removeFromLeft(108));
                 tabletToggle.setBounds(trow.removeFromLeft(190));
                 tabletAddress.setBounds(trow);
+            }
+            {
+                auto urow = row();   // TW286
+                ugProLabel.setBounds(urow.removeFromLeft(108));
+                ugProToggle.setBounds(urow);
             }
             {
                 auto prow = row();   // TW200
@@ -2411,7 +2430,7 @@ private:
     Label leaderLabel;               // TW274: "Chart leader:" (in More options)
     TextButton moreButton;           // TW274: More options (opens / closes the settings at the bottom)
     static bool & moreOpen() { static bool b = false; return b; }   // TW274: (as you left it, while SonobusTW is open)
-    static constexpr int closedHeight = 586, moreHeight = 186;      // TW274: the window's height, and what More options adds
+    static constexpr int closedHeight = 586, moreHeight = 216;      // TW274: the window's height, and what More options adds
     ComboBox chartScreen;            // TW254: 2nd screen / This screen
     bool lastLead = true;
     Label requestsLabel;                                  // TW196
@@ -2428,6 +2447,8 @@ private:
     Label tabletLabel;          // TW261: charts on a tablet
     ToggleButton tabletToggle;
     Label tabletAddress;
+    Label ugProLabel;           // TW286
+    ToggleButton ugProToggle;
     Label listLabel;
     ListChoiceBox listChoice;   // TW217: saved songlists have an x to remove them
     bool searching = false;
