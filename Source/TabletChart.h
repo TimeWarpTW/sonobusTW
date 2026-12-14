@@ -161,8 +161,12 @@ var ext=null;
 // the chart it was showing. So the app is asked to start fresh on this chart (like closing and reopening it); if it
 // can't be (no app), the chart opens in the browser
 var android=/Android/i.test(navigator.userAgent);
+// TW292: an Official (Pro) chart goes to the app as Ultimate Guitar's own app link (the chart's number), which the app
+// treats as "show this chart" even when it's open; no app is named, so the Ultimate Guitar app you have (the regular
+// one or UG Pro) takes it
 function ugAppLink(u){
-  return 'intent://'+u.replace(/^https?:\/\//,'')+'#Intent;scheme=https;package=com.ultimateguitar.tabs;launchFlags=0x10008000;S.browser_fallback_url='+encodeURIComponent(u)+';end';
+  var m=u.match(/-official-(\d+)/),data=m?'www.ultimate-guitar.com/pro/?tab_id='+m[1]+'&official_tabs=1&app_utm_source=SonobusTW':u.replace(/^https?:\/\//,'');
+  return 'intent://'+data+'#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;launchFlags=0x10008000;S.browser_fallback_url='+encodeURIComponent(u)+';end';
 }
 function openExt(u){
   if(android&&/ultimate-guitar\.com\//i.test(u)){location.href=ugAppLink(u);return;}
