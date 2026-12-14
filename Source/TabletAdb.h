@@ -107,9 +107,17 @@ namespace TabletAdb
     }
 
     // a new chart on the tablet: close the Ultimate Guitar app, then (an Ultimate Guitar chart) start it on this chart
-    inline void newChart (const String & url)
+    // again: the same chart called again (TW295) - reopened too, unless it's the same call arriving twice (within 5 s)
+    inline void newChart (const String & url, bool again = false)
     {
         if (! enabled()) return;
+        {
+            static String lastUrl; static uint32 lastMs = 0;
+            const uint32 nowMs = Time::getMillisecondCounter();
+            const ScopedLock sl(lock());
+            if (again && url == lastUrl && nowMs - lastMs < 5000) { std::cout << "TABLETADB same chart again within 5 s - left as it is" << std::endl; return; }
+            lastUrl = url; lastMs = nowMs;
+        }
         Thread::launch([url] {
             static CriticalSection one;   // one at a time, in order
             const ScopedLock sl(one);

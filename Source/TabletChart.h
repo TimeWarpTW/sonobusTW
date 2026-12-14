@@ -97,7 +97,7 @@ namespace TabletChart
         if (url.trim().isEmpty()) return;
         const ScopedLock sl(lock());
         auto & n = now();
-        if (n.url == tabletUrl(url) && n.title == title) { if (info.isNotEmpty()) n.info = info; return; }   // the same chart again
+        if (n.url == tabletUrl(url) && n.title == title) { if (info.isNotEmpty()) n.info = info; TabletAdb::newChart(n.url, true); return; }   // the same chart again (TW295: the tablet's app still reopens on it)
         n.url = tabletUrl(url);
         n.title = title;
         n.info = info;
