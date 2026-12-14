@@ -1150,6 +1150,7 @@ public:
                                     }
                                     // TW270: the set-list - "setadd:Title|key|link", "setlist:show|x0|up1|down0", "setnames", "next", "nexttext"
                                     if (*panel && title.startsWith("setadd:")) { const auto p3 = StringArray::fromTokens(title.substring(7), "|", ""); (*panel)->twTestAddSet(p3[0], p3[1], p3[2]); return; }
+                                    if (*panel && title == "settabstays") { (*panel)->twTestSetTabStays(); return; }   // TW281
                                     if (*panel && title.startsWith("setlist:")) { (*panel)->twTestSetList(title.substring(8)); return; }
                                     if (title.startsWith("winsize:")) { if (auto * e = proc->getActiveEditor()) if (auto * t = e->getTopLevelComponent()) { t->setSize(title.substring(8).upToFirstOccurrenceOf("|", false, false).getIntValue(), title.fromFirstOccurrenceOf("|", false, false).getIntValue()); std::cout << "TEST window now " << t->getWidth() << "x" << t->getHeight() << std::endl; } return; }   // TW273
                                     if (title == "setnames") { StringArray n; for (auto & c : proc->getSetList()) n.add(c.title); std::cout << "SETLIST now (" << n.size() << "): " << n.joinIntoString(" | ") << std::endl; return; }

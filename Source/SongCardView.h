@@ -949,6 +949,7 @@ public:
         matchCard.notes = notesEdit.getText().trim();
         onlyFinding = false;
         showingMatches = true;
+        showFoundSongs();
         setStatus(TRANS("Google Drive: ") + SongSearch::driveFolder().name + " - " + String(d.files.size()) + TRANS(" songs. Click one to call it for everyone:"));
         recentList.updateContent(); updateClearListX();
         recentList.repaint();
@@ -1179,6 +1180,7 @@ public:
         matchCard.notes = notesEdit.getText().trim();
         onlyFinding = false;
         showingMatches = true;
+        showFoundSongs();
         setStatus(SongSearch::listName(SongSearch::webPage) + " - " + String(l.files.size()) + TRANS(" songs. Click one to call it for everyone:"));
         recentList.updateContent(); updateClearListX();
         recentList.repaint();
@@ -1605,7 +1607,6 @@ private:
     {
         updateLeaderLine(); updateRequestsLabel(); if (++tabletTick % 2 == 0) updateTabletAddress();
         if (proc.getSetListChangeCount() != setListSeen) refreshSetList();   // TW270 (e.g. Next on the main window)
-        if (setTabOn() && showingMatches) showSetTab(false);                  // songs found show in Recent picks
     }
     int tabletTick = 0;
     // TW262: kept current (every 2 s), so a new network (e.g. a phone's hotspot) shows its address
@@ -1863,6 +1864,7 @@ private:
         matchCard = c;
         matches = r.matches;
         showingMatches = true;
+        showFoundSongs();
         setStatus((r.exact > 1 ? TRANS("Several songs called that in ") : TRANS("Songs like that in ")) + listTitle
                   + (onlyFinding ? TRANS(" - pick the one to see:") : TRANS(" - pick the one to call:")));
         recentList.updateContent(); updateClearListX();
@@ -2225,6 +2227,9 @@ private:
         setTab.setButtonText(TRANS("Set-list") + (setList.isEmpty() ? String() : " (" + String(setList.size()) + ")"));
         if (setTabOn()) showRecentLabel();
     }
+    // songs a search found show in Recent picks (TW281: only when a search lists them - before, a check every
+    // second moved you off the Set-list whenever found songs were listed, e.g. right after + Set-list)
+    void showFoundSongs() { if (setTabOn()) showSetTab(false); }
     void showSetTab (bool on)
     {
         setTabOn() = on;
@@ -2358,6 +2363,34 @@ public:
         fill();
         twTestChooseList(SongSearch::loungeSongs);   // (a different songlist from the one chosen)
         std::cout << "XTEST after choosing another songlist: " << twTestListedCount() << " songs listed, showing " << (showingMatches ? "found songs" : "recent picks") << std::endl;
+    }
+    // test copies (TW281): songs found are listed, then a song goes on the set-list - which tab shows 2 s later?
+    void twTestSetTabStays()
+    {
+        matches.clear();
+        for (auto t : { "29 North (C)", "502 Blues (C)", "Acrobat, The (C)" }) matches.add({ t, "https://example.com/" + String(t).replaceCharacter(' ', '-') });
+        matchList = SongSearch::webPage; showingMatches = true;
+        recentList.updateContent(); updateClearListX(); recentList.repaint();
+        titleEdit.setText("Blue Bossa", false);
+        addCurrentToSetList();
+        std::cout << "SETTAB right after + Set-list: " << (setTabOn() ? "Set-list" : "Recent picks") << std::endl;
+        SafePointer<SongPanel> sp(this);
+        Timer::callAfterDelay(2000, [sp] {
+            if (!sp) return;
+            std::cout << "SETTAB 2 s later: " << (sp->setTabOn() ? "Set-list" : "Recent picks") << std::endl;
+            // a new search coming up should still show its songs in Recent picks
+            sp->matches.add({ "Autumn Leaves (C)", "https://example.com/Autumn-Leaves" });
+            sp->showingMatches = true; sp->showFoundSongs(); sp->recentList.updateContent();
+            Timer::callAfterDelay(1500, [sp] {
+                if (!sp) return;
+                std::cout << "SETTAB after a new search: " << (sp->setTabOn() ? "Set-list" : "Recent picks") << std::endl;
+                // tidy up: nothing is left to be called, and the test song leaves the set-list
+                sp->matches.clear(); sp->showingMatches = false; sp->recentList.updateContent();
+                const auto l = sp->proc.getSetList();
+                for (int i = l.size(); --i >= 0;) if (l.getReference(i).title == "Blue Bossa") sp->proc.removeFromSetList(i);
+                sp->refreshSetList(); sp->showSetTab(false);
+            });
+        });
     }
     String twTestListedNames() { StringArray n; if (showingMatches) for (auto & m : matches) n.add(m.title); else for (auto & c : recent) n.add(c.title); return n.joinIntoString(" | "); }
 private:
