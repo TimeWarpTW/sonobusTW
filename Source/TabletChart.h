@@ -155,9 +155,11 @@ var seq=-1;
 // TW289: "Open chart" opens one chart tab (e.g. an Ultimate Guitar Pro chart, which needs your login) and this page
 // keeps hold of it: each new song is sent to that same tab, so you can stay on it
 var ext=null;
+// TW290: a tap always opens the current chart in a fresh tab (the old chart tab is closed first): tablets stop letting
+// this page change a tab Ultimate Guitar has been in for a while, and a reused tab kept showing the previous song
 function openExt(u){
-  if(ext&&!ext.closed){try{ext.location.href=u;ext.focus();return;}catch(e){}}
-  ext=window.open(u,'sbtwchart');
+  if(ext&&!ext.closed){try{ext.close();}catch(e){}}
+  ext=window.open(u,'_blank');
 }
 document.addEventListener('click',function(e){
   var a=e.target.closest?e.target.closest('a.btn'):null;
@@ -175,6 +177,7 @@ function show(n){
   var tx=document.getElementById('text');tx.style.display='none';showSize(false);
   if(!n.url){return;}
   t.href=n.url;o.href=n.url;
+  o.textContent=n.title?'Open chart: '+n.title:'Open chart';   // TW290: which song it opens
   if(n.pdf){f.src='about:blank';f.style.display='none';w.style.display='none';t.style.display='inline-block';pg.style.display='block';drawPdf(n.seq);return;}
   if(n.text){f.src='about:blank';f.style.display='none';w.style.display='none';t.style.display='inline-block';o.style.display='none';
        tx.style.display='block';document.getElementById('textpre').textContent='Loading chart\u2026';showSize(true);readText(n.seq);return;}
