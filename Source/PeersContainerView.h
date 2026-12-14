@@ -202,6 +202,7 @@ public MultiTimer
 {
 public:
     PeersContainerView(SonobusAudioProcessor&);
+    class ChannelGroupsView * twTestGroups (int i);   // TW279 test copies
 
     class Listener {
     public:

@@ -1292,6 +1292,18 @@ public:
                                             std::cout << "POPUP at " << t << " s: " << pc->twTestSendOptionsWho() << ", people " << proc->getNumberRemotePeers() << std::endl;
                                 });
                         }
+                        if (SystemStats::getEnvironmentVariable("TW_TEST_PEERFX", {}).isNotEmpty()) {   // TW279: open the first player's FX panel at 12 s, watch it
+                            auto * proc = sonoproc;
+                            Timer::callAfterDelay(12000, [proc] {
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
+                                    if (auto * pc = ed->twTestPeers()) if (auto * g = pc->twTestGroups(0)) { g->twTestOpenEffects(); std::cout << "PEERFX opened" << std::endl; }
+                            });
+                            for (int t = 13; t <= 40; ++t)
+                                Timer::callAfterDelay(t * 1000, [proc, t] {
+                                    if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
+                                        if (auto * pc = ed->twTestPeers()) { auto * g = pc->twTestGroups(0); std::cout << "PEERFX at " << t << " s: " << (g == nullptr ? "no row" : g->twTestEffectsOpen() ? "open" : "closed") << std::endl; }
+                                });
+                        }
                         if (testKeepers) {
                             auto * proc = sonoproc;
                             for (auto n : { "John M", "john m", "JohnM", "John M.", "JOHN M (keys)", " John  M ", "John M [guitar]", "John Martin", "John Mc", "John M2", "John", "Johnny M", "Jon M", "M John", "" })

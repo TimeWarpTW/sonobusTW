@@ -1001,6 +1001,13 @@ ChannelGroupsView::ChannelGroupsView(SonobusAudioProcessor& proc, bool peerMode,
 
 ChannelGroupsView::~ChannelGroupsView()
 {
+    // TW279: its FX panel shows this row's effects: close it first (the panel no longer closes on every re-layout)
+    if (auto * callout = dynamic_cast<CallOutBox*>(effectsCalloutBox.get())) {
+        for (auto * c : callout->getChildren())
+            if (auto * vp = dynamic_cast<Viewport*>(c)) vp->setViewedComponent(nullptr, false);
+        callout->dismiss();
+        effectsCalloutBox = nullptr;
+    }
     if (mEffectsView) {
         mEffectsView->removeListener(this);
     }
@@ -1159,9 +1166,18 @@ void ChannelGroupsView::resized()
     if (!dw)
         dw = this;
 
+    // TW279: a player's FX panel stays open when the rows are laid out again (someone joins, a song card
+    // shows, ...) - it used to close almost right away in a busy room. It follows its FX button; it closes
+    // only if that button is gone
     if (auto * callout = dynamic_cast<CallOutBox*>(effectsCalloutBox.get())) {
-        callout->dismiss();
-        effectsCalloutBox = nullptr;
+        if (mEffectsFrom != nullptr) {
+            if (mEffectsFrom->isShowing() && dw != nullptr)
+                callout->updatePosition(dw->getLocalArea(nullptr, mEffectsFrom->getScreenBounds()), dw->getLocalBounds());
+        } else {
+            std::cout << "PEERFX closed: its FX button is gone" << std::endl;
+            callout->dismiss();
+            effectsCalloutBox = nullptr;
+        }
     }
 
 
@@ -4200,6 +4216,7 @@ void ChannelGroupsView::showEffects(int index, bool flag, Component * fromView)
         juce::Rectangle<int> bounds =  dw->getLocalArea(nullptr, fromView->getScreenBounds());
         DBG("effect callout bounds: " << bounds.toString());
         effectsCalloutBox = & CallOutBox::launchAsynchronously (std::move(wrap), bounds , dw, false);
+        mEffectsFrom = fromView;   // TW279
         if (CallOutBox * box = dynamic_cast<CallOutBox*>(effectsCalloutBox.get())) {
             box->setDismissalMouseClicksAreAlwaysConsumed(true);
         }

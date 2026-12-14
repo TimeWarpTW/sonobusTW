@@ -2427,6 +2427,8 @@ int PeersContainerView::findPeerByName (const String & name) const
 // If its person is still in that row, it stays open. If they're now in another row (someone
 // above them left), it closes now and reopens on their row afterwards (reopenOptionsFor).
 // If they left, it closes.
+ChannelGroupsView * PeersContainerView::twTestGroups (int i) { return isPositiveAndBelow(i, mPeerViews.size()) ? mPeerViews.getUnchecked(i)->channelGroups.get() : nullptr; }
+
 void PeersContainerView::keepOptionsOnTheirPerson (bool beforeRebuild)
 {
     auto check = [this, beforeRebuild] (WeakReference<Component> & box, bool & openFlag, int idx, const String & name, String & reopenName, const char * what) {

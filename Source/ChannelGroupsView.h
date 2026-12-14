@@ -349,6 +349,8 @@ public:
     void setMetersActive(bool flag);
 
     int getGroupViewsCount() const { return mChannelViews.size(); }
+    bool twTestEffectsOpen() const { return effectsCalloutBox != nullptr; }   // TW279 test copies: a player's FX panel
+    void twTestOpenEffects() { if (mChannelViews.size() > 0) showEffects(0, true, mChannelViews[0]->fxButton.get()); }
 
     void rebuildChannelViews(bool notify=false);
     void updateChannelViews(int specific=-1);
@@ -456,6 +458,7 @@ protected:
 
 
     WeakReference<Component> effectsCalloutBox;
+    Component::SafePointer<Component> mEffectsFrom;   // TW279: the FX button it points at (it follows it when the rows move)
     WeakReference<Component> monEffectsCalloutBox;
     WeakReference<Component> inReverbCalloutBox;
 
