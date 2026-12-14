@@ -1002,6 +1002,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     SongSearch::ugSonglists() = processor.getUgSonglists();   // TW296
     TabletAdb::enabled() = processor.getTabletCloseUg() && processor.getChartTablet();   // TW294
     { const ScopedLock sl(TabletAdb::lock()); TabletAdb::savedAddress() = processor.getTabletAdbAddress(); }
+    TabletAdb::onFoundAddress() = [&proc = processor] (const String & a) { proc.setTabletAdbAddress(a); };   // TW300: remembered for next time
     ChartView::personalLink() = [] (const String & url, const String & title, std::function<void(const String &)> done) { SongSearch::personalLink(url, title, done); };
     ChartView::mainWindowArea() = [this]() { return getScreenBounds(); };
     ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };

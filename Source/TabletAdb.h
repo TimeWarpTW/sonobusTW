@@ -9,6 +9,16 @@
 #pragma once
 
 #include <JuceHeader.h>
+#if JUCE_MAC || JUCE_LINUX
+ #include <sys/socket.h>
+ #include <sys/resource.h>
+ #include <netinet/in.h>
+ #include <arpa/inet.h>
+ #include <fcntl.h>
+ #include <poll.h>
+ #include <unistd.h>
+ #include <cerrno>
+#endif
 
 namespace TabletAdb
 {
@@ -60,14 +70,199 @@ namespace TabletAdb
         return out;
     }
 
-    // the connected tablet's serial ("" = none): connected already, or found on the Wi-Fi (paired before), or the saved address
-    inline String findTablet()
+    inline String connectedSerial()
     {
-        auto connected = [] {
-            for (auto & line : StringArray::fromLines(run({ "devices" })))
-                if (line.endsWith("\tdevice")) return line.upToFirstOccurrenceOf("\t", false, false).trim();
-            return String();
-        };
+        for (auto & line : StringArray::fromLines(run({ "devices" })))
+            if (line.endsWith("\tdevice")) return line.upToFirstOccurrenceOf("\t", false, false).trim();
+        return {};
+    }
+
+    // TW300: on a phone's hotspot the tablet can't announce itself, and its Wireless debugging port changes each time
+    // it's turned on. So SonobusTW looks for it: the devices on this Wi-Fi, then the ports each one has open.
+    inline std::function<void(const String &)> & onFoundAddress() { static std::function<void(const String &)> f; return f; }   // (saves it)
+
+    // another program's output ("" if it couldn't run)
+    inline String runTool (const StringArray & cmd)
+    {
+        ChildProcess p;
+        if (! p.start(cmd, ChildProcess::wantStdOut)) return {};
+        const String out = p.readAllProcessOutput();
+        p.waitForProcessToFinish(3000);
+        return out;
+    }
+
+    // which of these (address, port) answer: a quick knock on each, many at once
+    // (present: also counts a "no, closed" answer - the device is there)
+    inline Array<int> knock (const std::vector<std::pair<String, int>> & targets, int timeoutMs, bool present = false)
+    {
+        Array<int> answered;
+       #if JUCE_MAC || JUCE_LINUX
+        int batch = 200;
+        {
+            struct rlimit rl;
+            if (getrlimit(RLIMIT_NOFILE, &rl) == 0) {
+                if (rl.rlim_cur < 4096) {
+                    rlim_t want = 4096;
+                    if (rl.rlim_max != RLIM_INFINITY && rl.rlim_max < want) want = rl.rlim_max;
+                    rl.rlim_cur = want;
+                    setrlimit(RLIMIT_NOFILE, &rl);
+                    getrlimit(RLIMIT_NOFILE, &rl);
+                }
+                batch = jlimit(100, 2000, (int) rl.rlim_cur - 400);
+            }
+        }
+        for (size_t start = 0; start < targets.size(); start += (size_t) batch) {
+            std::vector<pollfd> fds;
+            std::vector<int> which;
+            for (size_t i = start; i < targets.size() && i < start + (size_t) batch; ++i) {
+                sockaddr_in a {};
+                a.sin_family = AF_INET;
+                a.sin_port = htons((uint16) targets[i].second);
+                if (inet_pton(AF_INET, targets[i].first.toRawUTF8(), &a.sin_addr) != 1) continue;
+                const int s = socket(AF_INET, SOCK_STREAM, 0);
+                if (s < 0) break;
+                fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+               #ifdef SO_NOSIGPIPE
+                int one = 1; setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+               #endif
+                const int r = connect(s, (sockaddr *) &a, sizeof(a));
+                if (r == 0 || (present && errno == ECONNREFUSED)) { answered.add((int) i); close(s); continue; }
+                if (errno != EINPROGRESS) { close(s); continue; }
+                fds.push_back({ s, POLLOUT, 0 });
+                which.push_back((int) i);
+            }
+            const uint32 until = Time::getMillisecondCounter() + (uint32) timeoutMs;
+            size_t waiting = fds.size();
+            while (waiting > 0) {
+                const int left = (int) (until - Time::getMillisecondCounter());
+                if (left <= 0 || poll(fds.data(), (nfds_t) fds.size(), left) <= 0) break;
+                for (size_t k = 0; k < fds.size(); ++k) {
+                    if (fds[k].fd < 0 || fds[k].revents == 0) continue;
+                    int err = 0; socklen_t len = sizeof(err);
+                    getsockopt(fds[k].fd, SOL_SOCKET, SO_ERROR, &err, &len);
+                    if ((err == 0 && (fds[k].revents & POLLOUT)) || (present && err == ECONNREFUSED)) answered.add(which[k]);
+                    close(fds[k].fd); fds[k].fd = -1; --waiting;
+                }
+            }
+            for (auto & f : fds) if (f.fd >= 0) close(f.fd);
+        }
+       #else
+        ignoreUnused(targets, timeoutMs);
+       #endif
+        return answered;
+    }
+
+    inline bool privateAddress (const String & ip)
+    {
+        if (ip.startsWith("10.") || ip.startsWith("192.168.")) return true;
+        if (ip.startsWith("172.")) { const int b = ip.fromFirstOccurrenceOf(".", false, false).getIntValue(); return b >= 16 && b <= 31; }
+        return false;
+    }
+    inline String firstFour (const String & ip) { return ip.upToLastOccurrenceOf(".", false, false); }   // "10.21.133"
+
+    inline StringArray myAddresses()
+    {
+        StringArray mine;
+        for (auto & a : IPAddress::getAllAddresses(false)) { const String s = a.toString(); if (privateAddress(s)) mine.addIfNotAlreadyThere(s); }
+        return mine;
+    }
+
+    // the other devices on this computer's Wi-Fi (not the router or the phone giving the hotspot)
+    inline StringArray nearbyDevices()
+    {
+        const StringArray mine = myAddresses();
+        if (mine.isEmpty()) return {};
+        String gateway;
+        {
+            StringArray w; w.addTokens(runTool({ "/sbin/route", "-n", "get", "default" }) + " " + runTool({ "/sbin/ip", "route" }), " \t\r\n", "");
+            for (int i = 0; i + 1 < w.size(); ++i) if (w[i] == "gateway:" || (w[i] == "via" && i > 0 && w[i - 1] == "default")) { gateway = w[i + 1]; break; }
+        }
+        // a knock on every address nearby, so this computer learns who's there
+        std::vector<std::pair<String, int>> all;
+        for (auto & m : mine)
+            for (int h = 1; h < 255; ++h) { const String ip = firstFour(m) + "." + String(h); if (! mine.contains(ip)) all.push_back({ ip, 9 }); }
+        StringArray found;
+        for (int i : knock(all, 3000, true)) found.addIfNotAlreadyThere(all[(size_t) i].first);   // (it said "closed": it's there)
+        Thread::sleep(300);   // (a sleepy tablet can be slow to say where it is)
+        const String table = runTool({ "/usr/sbin/arp", "-an" }) + "\n" + runTool({ "/sbin/ip", "neigh" });
+        for (auto & line : StringArray::fromLines(table)) {
+            if (line.contains("incomplete") || line.contains("ff:ff:ff:ff:ff:ff") || line.contains("FAILED")) continue;
+            if (! (line.contains(" at ") || line.contains("lladdr"))) continue;
+            String ip = line.contains("(") ? line.fromFirstOccurrenceOf("(", false, false).upToFirstOccurrenceOf(")", false, false)
+                                           : line.upToFirstOccurrenceOf(" ", false, false);
+            ip = ip.trim();
+            if (mine.contains(ip) || ip.endsWith(".255")) continue;
+            bool near = false;
+            for (auto & m : mine) if (firstFour(ip) == firstFour(m)) near = true;
+            if (near) found.addIfNotAlreadyThere(ip);
+        }
+        found.removeString(gateway);
+        return found;
+    }
+
+    // looks for the tablet on this Wi-Fi (not too often: it waits longer after each miss, and starts again on a new network)
+    inline String searchForTablet (bool soon = false)
+    {
+        static uint32 nextTry = 0, wait = 0;
+        static String network;
+        const String here = myAddresses().joinIntoString(",");
+        const uint32 now = Time::getMillisecondCounter();
+        if (here != network) { network = here; nextTry = now; wait = 0; }
+        if (here.isEmpty()) return {};
+        if ((int32) (now - nextTry) < (soon ? -60000 : 0)) return {};   // (a song call looks sooner)
+        wait = wait == 0 ? 30000 : jmin<uint32>(wait * 2, 300000);
+        nextTry = now + wait;
+        const String before = status();
+        setStatus(TRANS("Looking for the tablet on this Wi-Fi..."));
+        StringArray ips;
+        { const ScopedLock sl(lock()); const String saved = savedAddress().upToFirstOccurrenceOf(":", false, false).trim(); if (saved.isNotEmpty()) ips.add(saved); }
+        ips.addArray(nearbyDevices());
+        ips.removeDuplicates(false);
+        const StringArray mine = myAddresses();
+        for (int i = ips.size(); --i >= 0;) {   // only devices on this Wi-Fi
+            bool near = false;
+            for (auto & m : mine) if (firstFour(ips[i]) == firstFour(m)) near = true;
+            if (! near) ips.remove(i);
+        }
+        while (ips.size() > 6) ips.remove(6);
+        std::cout << "TABLETADB searching: " << (ips.isEmpty() ? String("no devices found on this Wi-Fi") : ips.joinIntoString(", ")) << std::endl;
+        bool restarted = false;
+        for (auto & ip : ips) {
+            std::vector<std::pair<String, int>> ports;
+            for (int p = 30000; p <= 65535; ++p) ports.push_back({ ip, p });
+            const Array<int> open = knock(ports, 500);
+            StringArray list; for (int i : open) list.add(String(ports[(size_t) i].second));
+            std::cout << "TABLETADB " << ip << " open ports: " << (list.isEmpty() ? String("none") : list.joinIntoString(" ")) << std::endl;
+            if (open.size() > 8) continue;   // (a computer, not a tablet)
+            for (int i : open) {
+                const String addr = ip + ":" + String(ports[(size_t) i].second);
+                String out = run({ "connect", addr }, 6000).trim();
+                if (! out.startsWith("connected to") && ! out.startsWith("already connected") && out.containsIgnoreCase("route") && ! restarted) {
+                    // adb sometimes still has the old network's routes: start it afresh
+                    restarted = true;
+                    run({ "kill-server" }); run({ "start-server" }, 10000);
+                    out = run({ "connect", addr }, 6000).trim();
+                }
+                std::cout << "TABLETADB connect " << addr << ": " << out << std::endl;
+                const String s = connectedSerial();
+                if (s.isNotEmpty()) {
+                    wait = 0;
+                    { const ScopedLock sl(lock()); savedAddress() = addr; }
+                    MessageManager::callAsync([addr] { if (onFoundAddress()) onFoundAddress()(addr); });
+                    std::cout << "TABLETADB found the tablet at " << addr << std::endl;
+                    return s;
+                }
+            }
+        }
+        setStatus(before);
+        return {};
+    }
+
+    // the connected tablet's serial ("" = none): connected already, or found on the Wi-Fi (paired before), or the saved address,
+    // or (TW300) looked for on this Wi-Fi
+    inline String findTablet (bool soon = false)
+    {
+        auto connected = [] { return connectedSerial(); };
         String s = connected();
         if (s.isNotEmpty()) return s;
         // paired tablets announce themselves on the Wi-Fi ("_adb-tls-connect._tcp ... 192.168.1.40:41235")
@@ -81,6 +276,7 @@ namespace TabletAdb
         if (s.isNotEmpty()) return s;
         String saved; { const ScopedLock sl(lock()); saved = savedAddress(); }
         if (saved.isNotEmpty()) { run({ "connect", saved }); s = connected(); }
+        if (s.isEmpty()) s = searchForTablet(soon);   // TW300
         return s;
     }
 
@@ -121,7 +317,7 @@ namespace TabletAdb
         Thread::launch([url] {
             static CriticalSection one;   // one at a time, in order
             const ScopedLock sl(one);
-            const String serial = findTablet();
+            const String serial = findTablet(true);
             if (serial.isEmpty()) { setStatus(TRANS("Tablet not connected - turn on Wireless debugging (and Pair tablet once)")); return; }
             for (auto & app : ugApps()) run({ "-s", serial, "shell", "am", "force-stop", app });
             String what = "closed the Ultimate Guitar app";
@@ -142,8 +338,10 @@ namespace TabletAdb
             String msg;
             if (adbPath().isEmpty()) msg = TRANS("Google's Android tools (adb) aren't on this computer.");
             else {
-                const String out = run({ "pair", pairAddr.trim(), code.trim() }, 20000).trim();
-                msg = out.isNotEmpty() ? out : TRANS("No answer from the tablet.");
+                if (pairAddr.trim().isNotEmpty() || code.trim().isNotEmpty()) {   // (TW300: both empty = just connect)
+                    const String out = run({ "pair", pairAddr.trim(), code.trim() }, 20000).trim();
+                    msg = out.isNotEmpty() ? out : TRANS("No answer from the tablet.");
+                }
                 if (connectAddr.trim().isNotEmpty()) msg << "\n" << run({ "connect", connectAddr.trim() }, 10000).trim();
                 const String s = findTablet();
                 msg << "\n\n" << (s.isNotEmpty() ? TRANS("Tablet connected: ") + describe(s) : TRANS("The tablet isn't connected yet."));
