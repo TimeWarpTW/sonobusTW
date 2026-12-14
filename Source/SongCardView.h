@@ -571,9 +571,19 @@ public:
         // TW254: which screen the Chart window opens on
         chartScreen.addItem(TRANS("2nd screen"), 1);
         chartScreen.addItem(TRANS("This screen"), 2);
-        chartScreen.setSelectedId(proc.getChartOtherScreen() ? 1 : 2, dontSendNotification);
-        chartScreen.setTooltip(TRANS("Where the SonobusTW Chart window opens: on a second screen (if you have one - the screen SonobusTW isn't on), or on this screen. If you move the Chart window, it opens where you put it next time."));
+        chartScreen.addItem(TRANS("Tablet"), 3);   // TW288: was its own "Show charts on a tablet" tick box
+        chartScreen.setSelectedId(proc.getChartTablet() ? 3 : proc.getChartOtherScreen() ? 1 : 2, dontSendNotification);
+        chartScreen.setTooltip(TRANS("Where charts show: the SonobusTW Chart window on a second screen (if you have one - the screen SonobusTW isn't on) or on this screen; or on a tablet (iPad or Android) on the same Wi-Fi instead of this computer - open the address shown below once in the tablet's web browser. With Tablet, the song card's Open Chart button still opens a chart here."));
         chartScreen.onChange = [this] {
+            const bool tablet = chartScreen.getSelectedId() == 3;   // TW288
+            if (tablet != proc.getChartTablet()) {
+                proc.setChartTablet(tablet);
+                if (tablet) TabletChart::server().start(); else TabletChart::server().stop();
+                std::cout << "CHART tablet setting: " << (tablet ? "on" : "off") << std::endl;
+                updateTabletAddress();
+                if (moreOpen()) setMoreOpen(true);   // the address line comes or goes
+            }
+            if (tablet) return;
             const bool other = chartScreen.getSelectedId() == 1;
             proc.setChartOtherScreen(other);
             ChartView::otherScreen() = other;
@@ -604,22 +614,9 @@ public:
         forgetSitesButton.onClick = [this] { ChartView::forgetRememberedSites(); updateForgetSites(); sitesLabel.setText(TRANS("Forgotten."), dontSendNotification); };
         addAndMakeVisible(forgetSitesButton);
         updateForgetSites();
-        // TW261: charts on a tablet (a small web page on your Wi-Fi)
-        tabletLabel.setText(TRANS("Tablet:"), dontSendNotification);
-        tabletLabel.setFont(Font(13.0f));
-        addAndMakeVisible(tabletLabel);
-        tabletToggle.setButtonText(TRANS("Show charts on a tablet"));
-        tabletToggle.setTooltip(TRANS("Charts show on a tablet (iPad or Android) on the same Wi-Fi instead of on this computer: open the address shown here once in the tablet's web browser, and it follows each chart SonobusTW opens. The song card's Open Chart button still opens it here."));
-        tabletToggle.setToggleState(proc.getChartTablet(), dontSendNotification);
-        tabletToggle.onClick = [this] {
-            const bool on = tabletToggle.getToggleState();
-            proc.setChartTablet(on);
-            if (on) TabletChart::server().start(); else TabletChart::server().stop();
-            std::cout << "CHART tablet setting: " << (on ? "on" : "off") << std::endl;
-            updateTabletAddress();
-        };
-        addAndMakeVisible(tabletToggle);
-        tabletAddress.setFont(Font(13.0f, Font::bold));
+        // TW261: charts on a tablet (a small web page on your Wi-Fi) - TW288: chosen in "Show charts in" (Tablet);
+        // its address on its own line under that, bigger
+        tabletAddress.setFont(Font(19.0f, Font::bold));
         tabletAddress.setColour(Label::textColourId, Colour(0xffe8a33d));
         tabletAddress.setTooltip(TRANS("Type this address into the tablet's web browser (the tablet must be on the same Wi-Fi as this computer)."));
         addAndMakeVisible(tabletAddress);
@@ -747,11 +744,12 @@ public:
     {
         moreOpen() = open;
         moreButton.setButtonText((open ? String(CharPointer_UTF8("\xe2\x96\xbe  ")) : String(CharPointer_UTF8("\xe2\x96\xb8  "))) + TRANS("More options"));
-        for (Component * c : std::initializer_list<Component*> { &leaderLabel, &leaderButton, &sitesLabel, &forgetSitesButton, &tabletLabel, &tabletToggle, &tabletAddress, &ugProLabel, &ugProToggle,
+        for (Component * c : std::initializer_list<Component*> { &leaderLabel, &leaderButton, &sitesLabel, &forgetSitesButton, &ugProLabel, &ugProToggle,
                                                                  &pagesLabel, &pagesChoice, &chartWhereLabel, &chartWhere, &chartScreen, &autoToggle, &logButton, &clearButton })
             c->setVisible(open);
+        tabletAddress.setVisible(open && proc.getChartTablet());   // TW288
         std::cout << "SONGSEARCH More options " << (open ? "opened" : "closed") << std::endl;
-        if (getHeight() != (open ? closedHeight + moreHeight : closedHeight)) setSize(480, open ? closedHeight + moreHeight : closedHeight);
+        if (getHeight() != (open ? closedHeight + moreH() : closedHeight)) setSize(480, open ? closedHeight + moreH() : closedHeight);
         else resized();
     }
 
@@ -798,7 +796,7 @@ public:
         r.removeFromTop(10);
         // TW274: the bottom: More options, and (when it's open) the settings under it, Chart leader first
         if (moreOpen()) {
-            auto opts = r.removeFromBottom(moreHeight - 6);
+            auto opts = r.removeFromBottom(moreH() - 6);
             auto row = [&opts] { auto x = opts.removeFromTop(28); opts.removeFromTop(2); return x; };
             {
                 auto lrow = row();
@@ -809,12 +807,6 @@ public:
                 auto srow = row();   // TW216
                 sitesLabel.setBounds(srow.removeFromLeft(108));
                 forgetSitesButton.setBounds(srow.removeFromLeft(220).reduced(0, 2));
-            }
-            {
-                auto trow = row();   // TW261
-                tabletLabel.setBounds(trow.removeFromLeft(108));
-                tabletToggle.setBounds(trow.removeFromLeft(190));
-                tabletAddress.setBounds(trow);
             }
             {
                 auto urow = row();   // TW286
@@ -833,6 +825,7 @@ public:
                 crow.removeFromLeft(12);
                 chartScreen.setBounds(crow.reduced(0, 2));   // TW254
             }
+            if (proc.getChartTablet()) tabletAddress.setBounds(row().withTrimmedLeft(108));   // TW288: under "Show charts in"
             {
                 auto bottom = row();   // Open chart that was called, Song history, Stop showing song
                 autoToggle.setBounds(bottom.removeFromLeft(210));
@@ -2430,7 +2423,8 @@ private:
     Label leaderLabel;               // TW274: "Chart leader:" (in More options)
     TextButton moreButton;           // TW274: More options (opens / closes the settings at the bottom)
     static bool & moreOpen() { static bool b = false; return b; }   // TW274: (as you left it, while SonobusTW is open)
-    static constexpr int closedHeight = 586, moreHeight = 216;      // TW274: the window's height, and what More options adds
+    static constexpr int closedHeight = 586, moreHeight = 216;
+    int moreH() const { return moreHeight - (proc.getChartTablet() ? 0 : 30); }   // TW288: the tablet address line only with Tablet      // TW274: the window's height, and what More options adds
     ComboBox chartScreen;            // TW254: 2nd screen / This screen
     bool lastLead = true;
     Label requestsLabel;                                  // TW196
@@ -2444,8 +2438,6 @@ private:
     ComboBox pagesChoice;
     Label sitesLabel;      // TW216
     TextButton forgetSitesButton;
-    Label tabletLabel;          // TW261: charts on a tablet
-    ToggleButton tabletToggle;
     Label tabletAddress;
     Label ugProLabel;           // TW286
     ToggleButton ugProToggle;
