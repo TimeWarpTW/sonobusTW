@@ -152,8 +152,21 @@ namespace TabletChart
 <div id="text"><pre id="textpre"></pre></div>
 <script>
 var seq=-1;
+// TW289: "Open chart" opens one chart tab (e.g. an Ultimate Guitar Pro chart, which needs your login) and this page
+// keeps hold of it: each new song is sent to that same tab, so you can stay on it
+var ext=null;
+function openExt(u){
+  if(ext&&!ext.closed){try{ext.location.href=u;ext.focus();return;}catch(e){}}
+  ext=window.open(u,'sbtwchart');
+}
+document.addEventListener('click',function(e){
+  var a=e.target.closest?e.target.closest('a.btn'):null;
+  if(!a||!a.href||a.getAttribute('href')==='#')return;
+  e.preventDefault();openExt(a.href);
+});
 function show(n){
   seq=n.seq;
+  if(ext&&!ext.closed&&n.url){try{ext.location.href=n.url;}catch(e){}}
   document.getElementById('title').textContent=n.title||'SonobusTW Charts';
   document.getElementById('info').textContent=n.info||'';
   document.title=(n.title?n.title+' - ':'')+'SonobusTW Charts';
@@ -214,13 +227,15 @@ function readText(s){
   });
 }
 var redo;window.addEventListener('resize',function(){if(!cur)return;clearTimeout(redo);redo=setTimeout(function(){if(document.getElementById('pages').style.display==='block')paint(cur,++round);},300);});
+// TW289: SonobusTW answers as soon as the chart changes (or after 20 s): quick, also in a tab you aren't looking at
 function poll(){
-  fetch('/now',{cache:'no-store'}).then(function(r){return r.json();}).then(function(n){
+  fetch('/now?seq='+seq+'&wait=20',{cache:'no-store'}).then(function(r){return r.json();}).then(function(n){
     document.getElementById('lost').textContent='';
     if(n.seq!==seq)show(n);
-  }).catch(function(){document.getElementById('lost').textContent='(SonobusTW not reachable)';});
+    setTimeout(poll,50);
+  }).catch(function(){document.getElementById('lost').textContent='(SonobusTW not reachable)';setTimeout(poll,2000);});
 }
-poll();setInterval(poll,1500);
+poll();
 </script></body></html>)HTML";
     }
 
@@ -272,10 +287,12 @@ poll();setInterval(poll,1500);
         void run() override
         {
             while (!threadShouldExit()) {
-                if (listener == nullptr || listener->waitUntilReady(true, 300) != 1) continue;
+                answerWaiting();   // TW289
+                if (listener == nullptr || listener->waitUntilReady(true, 150) != 1) continue;
                 std::unique_ptr<StreamingSocket> c(listener->waitForNextConnection());
-                if (c != nullptr) answer(*c);
+                if (c != nullptr) answer(c);
             }
+            waiting.clear();
         }
 
     private:
@@ -351,8 +368,27 @@ poll();setInterval(poll,1500);
             send(c, "application/json; charset=utf-8", JSON::toString(var(o.get()), true), textCached.isEmpty() ? "502 Bad Gateway" : "200 OK");
         }
 
-        void answer (StreamingSocket & c)
+        // TW289: tablet pages asking "tell me when the chart changes": answered when it does, or after their wait
+        struct Waiting { std::unique_ptr<StreamingSocket> sock; int seq; uint32 until; };
+        std::vector<Waiting> waiting;
+        void answerWaiting()
         {
+            if (waiting.empty()) return;
+            int cur; { const ScopedLock sl(lock()); cur = now().seq; }
+            const uint32 t = Time::getMillisecondCounter();
+            for (size_t i = 0; i < waiting.size();) {
+                auto & w = waiting[i];
+                if (w.seq != cur || (int32) (t - w.until) >= 0) {
+                    send(*w.sock, "application/json; charset=utf-8", jsonNow());
+                    waiting.erase(waiting.begin() + (long) i);
+                }
+                else ++i;
+            }
+        }
+
+        void answer (std::unique_ptr<StreamingSocket> & cp)
+        {
+            StreamingSocket & c = *cp;
             // read the request's first line (the tablet only ever asks for "/" and "/now")
             char buf[2048];
             int got = 0;
@@ -368,7 +404,20 @@ poll();setInterval(poll,1500);
             const String path = req.fromFirstOccurrenceOf(" ", false, false).upToFirstOccurrenceOf(" ", false, false).upToFirstOccurrenceOf("?", false, false);
             if (!req.startsWith("GET ")) send(c, "text/plain", "Only GET", "405 Method Not Allowed");
             else if (path == "/" || path == "/index.html") send(c, "text/html; charset=utf-8", pageHtml());
-            else if (path == "/now") send(c, "application/json; charset=utf-8", jsonNow());
+            else if (path == "/now") {
+                const String query = req.fromFirstOccurrenceOf(" ", false, false).upToFirstOccurrenceOf(" ", false, false).fromFirstOccurrenceOf("?", false, false);
+                int askSeq = -1000, waitSec = 0;
+                for (auto & kv : StringArray::fromTokens(query, "&", "")) {
+                    if (kv.startsWith("seq=")) askSeq = kv.substring(4).getIntValue();
+                    if (kv.startsWith("wait=")) waitSec = jlimit(0, 25, kv.substring(5).getIntValue());
+                }
+                int cur; { const ScopedLock sl(lock()); cur = now().seq; }
+                if (waitSec > 0 && askSeq == cur && waiting.size() < 16) {   // TW289: answer when it changes
+                    waiting.push_back({ std::move(cp), askSeq, Time::getMillisecondCounter() + (uint32) waitSec * 1000 });
+                    return;
+                }
+                send(c, "application/json; charset=utf-8", jsonNow());
+            }
             else if (path == "/pdf") sendPdf(c);
             else if (path == "/text") sendText(c);   // TW285
             else send(c, "text/plain", "Not found", "404 Not Found");
