@@ -46,11 +46,11 @@ namespace TwTheme
             { "stevie",       "Stevie Wonder", 0xff3a1f19, 0xff22120e, 0xff35201b, 0xfffbe8d2, 0xffc9694a, 0xffd9a35e, 0xff4a2c24, 0xffeec07a },   // TW243: Songs in the Key of Life - its oranges, corals and golds, softened and darkened
             { "u2",           "U2",            0xff2b2520, 0xff100e0b, 0xff2a1a1e, 0xffeae4d9, 0xff8a1839, 0xffa2804c, 0xff3a2a26, 0xffc29a5c },   // TW240: The Unforgettable Fire cover - raspberry-maroon bands, gold lettering, a sepia photo with cream highlights
             { "ledzeppelin",  "Led Zeppelin",  0xff1f1d1b, 0xff0a0909, 0xff1c1a18, 0xfff0ebe0, 0xffe0662a, 0xffd98a3a, 0xff2e2b28, 0xffe8743a },   // TW256: the first album cover - a black-and-white ink drawing of the airship on fire, the orange "LED ZEPPELIN" lettering
-            { "jazzlabel",    "Jazz Label",    0xff1c1c1c, 0xff0a0a0a, 0xff181818, 0xfff2efe6, 0xff1e6fd9, 0xff5b9be6, 0xff2a2a2a, 0xff8cc4ff },   // TW257: plain black and greys, off-white type, a 1950s jazz-label blue for highlights
+            { "jazzlabel",    "Jazz Notes",    0xff1c1c1c, 0xff0a0a0a, 0xff181818, 0xfff2efe6, 0xff1e6fd9, 0xff5b9be6, 0xff2a2a2a, 0xff8cc4ff },   // TW257: plain black and greys, off-white type, a 1950s jazz-label blue for highlights
         };
         return list;
     }
-    inline int count() { return 19; }   // TW257: Jazz Label in; TW256: Led Zeppelin in; TW244: Beatles in, AC/DC out;   // TW240: U2 added; TW243: Stevie Wonder in; Spicy, Purple, Springsteen, Spring Green, French, US and GTI out   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
+    inline int count() { return 19; }   // TW287: Jazz Label renamed Jazz Notes (id still "jazzlabel"); TW257: Jazz Label in; TW256: Led Zeppelin in; TW244: Beatles in, AC/DC out;   // TW240: U2 added; TW243: Stevie Wonder in; Spicy, Purple, Springsteen, Spring Green, French, US and GTI out   // TW161: six band themes added; TW152: Neon, Funky, Party out; TW153: Hippie out, Grey in (a removed one opens as Classic)
 
     inline int & currentIndex() { static int idx = 0; return idx; }
     // TW169: Options > Theme color - turns all of a theme's colours around the colour wheel
@@ -1158,7 +1158,7 @@ namespace TwTheme
         }
         else if (id == "jazzlabel") {
             // TW257: kept simple - just black and greys, with a 1950s jazz-label badge in the bottom right corner:
-            // a blue oval at the lower left, a blue rectangle at the upper right, "JAZZ LABEL" in bold capitals under
+            // a blue oval at the lower left, a blue rectangle at the upper right, "JAZZ NOTES" (TW287) in bold capitals under
             // the rectangle (200 x 65 units; the letters a brighter blue so they show on black)
             const float bw = jlimit(140.0f, 240.0f, w * 0.2f), k = bw / 200.0f, m = jmax(12.0f, bw * 0.07f);
             const float ox = r.getRight() - bw - m, oy = r.getBottom() - 65.0f * k - m;
@@ -1171,7 +1171,7 @@ namespace TwTheme
             {   // heavy capitals (the Mac's Helvetica Neue Bold; plain bold if it's missing)
                 Font f("Helvetica Neue", "Bold", 40.0f);
                 if (f.getTypefaceStyle() != "Bold") f = Font(40.0f, Font::bold);
-                ga.addLineOfText(f, "JAZZ LABEL", 0.0f, 0.0f);
+                ga.addLineOfText(f, "JAZZ NOTES", 0.0f, 0.0f);   // TW287: was "JAZZ LABEL"
             }
             Path p; ga.createPath(p);
             const auto b = p.getBounds();
