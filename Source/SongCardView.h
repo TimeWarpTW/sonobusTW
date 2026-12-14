@@ -179,7 +179,8 @@ public:
         auto r = getLocalBounds().toFloat().reduced(1.0f);
         g.setColour(TwTheme::tint(Colour(0xff22344a)));   // SonobusTW: follows the theme
         g.fillRoundedRectangle(r, 6.0f);
-        g.setColour(Colour(0xffe8a33d));
+        // TW298: the outline in the theme's highlight colour (was orange); Classic: a brighter blue so it shows
+        g.setColour(TwTheme::isClassic() ? Colour(0xff2f8fd8) : Colour(TwTheme::current().accent2));
         g.drawRoundedRectangle(r, 6.0f, 1.5f);
 
         auto area = getLocalBounds().reduced(12, 2);
