@@ -1071,6 +1071,7 @@ public:
                                     }
                                     if (title == "pages:scroll" || title == "pages:side") { const bool sc = title.endsWith("scroll"); proc->setChartScrollPages(sc); ChartView::scrollPages() = sc; std::cout << "CHART pages setting: " << (sc ? "one under another" : "side by side") << std::endl; return; }   // TW200
                                     if (title == "browser") { proc->setChartsInApp(false); ChartView::inApp() = false; std::cout << "CHART setting: web browser" << std::endl; return; }   // TW179
+                                    if (title == "otherscreen:on" || title == "otherscreen:off") { proc->setChartOtherScreen(title.endsWith("on")); ChartView::otherScreen() = title.endsWith("on"); std::cout << "CHART setting: " << (title.endsWith("on") ? "2nd screen" : "this screen") << std::endl; return; }   // TW299
                                     if (title == "cardbutton") { if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestChartButton(); return; }
                                     if (title == "wait") return;   // (just a pause)
                                     // TW195: the Requests box above the chat

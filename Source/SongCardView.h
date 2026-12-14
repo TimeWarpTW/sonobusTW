@@ -658,7 +658,7 @@ public:
         };
         addAndMakeVisible(ugProToggle);
         // TW296: Lounge / 305Keepers / NJAMP songs on Ultimate Guitar (its own tick box)
-        ugListsToggle.setButtonText(TRANS("Open Lounge, 305Keepers & NJAMP songs on Ultimate Guitar"));
+        ugListsToggle.setButtonText(TRANS("Open Lounge, 305Keepers & NJAMP songs in Ultimate Guitar"));
         ugListsToggle.setTooltip(TRANS("Songs from Sonobus Lounge Songs, 305Keepers and NJAMP open (for you) on Ultimate Guitar instead: the Official version if \"I have Ultimate Guitar Pro\" is ticked, otherwise (or if there's none) the most popular Chords chart. If Ultimate Guitar doesn't have the song, the songlist's own chart opens. Real Book, Google Drive and your own songlists don't change, and everyone else in the room still gets the usual chart."));
         ugListsToggle.setToggleState(proc.getUgSonglists(), dontSendNotification);
         ugListsToggle.onClick = [this] {
