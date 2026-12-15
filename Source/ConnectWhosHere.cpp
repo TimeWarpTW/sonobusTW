@@ -131,7 +131,7 @@ ConnectWhosHere::ConnectWhosHere (SonobusAudioProcessor & proc,
     addAndMakeVisible(checkAllButton.get());
 
     autoCheckToggle = std::make_unique<ToggleButton>(TRANS("Check all rooms automatically"));
-    autoCheckToggle->setTooltip(TRANS("When you open PUBLIC GROUPS, check who's in every room (each room at most every 30 seconds). People in each room briefly see your 'Name shown in other rooms' join and leave."));
+    autoCheckToggle->setTooltip(TRANS("When you open PUBLIC ROOMS, check who's in every room (each room at most every 30 seconds). People in each room briefly see your 'Name shown in other rooms' join and leave."));
     autoCheckToggle->setToggleState(processor.getAutoCheckRooms(), dontSendNotification);
     autoCheckToggle->onClick = [this] {
         processor.setAutoCheckRooms(autoCheckToggle->getToggleState());
@@ -141,7 +141,7 @@ ConnectWhosHere::ConnectWhosHere (SonobusAudioProcessor & proc,
     addAndMakeVisible(autoCheckToggle.get());
 
     startupCheckToggle = std::make_unique<ToggleButton>(TRANS("...also when SonobusTW opens"));
-    startupCheckToggle->setTooltip(TRANS("Start checking the rooms as soon as SonobusTW opens, so the list is ready when you get to PUBLIC GROUPS. Off: rooms are only checked once you open PUBLIC GROUPS (or press Who? / Check all rooms)."));
+    startupCheckToggle->setTooltip(TRANS("Start checking the rooms as soon as SonobusTW opens, so the list is ready when you get to PUBLIC ROOMS. Off: rooms are only checked once you open PUBLIC ROOMS (or press Who? / Check all rooms)."));
     startupCheckToggle->setToggleState(processor.getStartupCheckRooms(), dontSendNotification);
     startupCheckToggle->setEnabled(processor.getAutoCheckRooms());
     startupCheckToggle->onClick = [this] { processor.setStartupCheckRooms(startupCheckToggle->getToggleState()); };

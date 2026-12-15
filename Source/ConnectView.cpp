@@ -67,8 +67,8 @@ publicGroupsListModel(this)
     mRecentsGroup->setTextLabelPosition(Justification::centred);
 
     mConnectTab->addTab(TRANS("RECENTS"), Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), mRecentsContainer.get(), false);
-    mConnectTab->addTab(TRANS("PRIVATE GROUP"), Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), mServerConnectViewport.get(), false);
-    mConnectTab->addTab(TRANS("PUBLIC GROUPS"), Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), mPublicServerConnectContainer.get(), false);
+    mConnectTab->addTab(TRANS("PRIVATE ROOM"), Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), mServerConnectViewport.get(), false);
+    mConnectTab->addTab(TRANS("PUBLIC ROOMS"), Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), mPublicServerConnectContainer.get(), false);
     //mConnectTab->addTab(TRANS("DIRECT"), Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), mDirectConnectContainer.get(), false);
 
 
@@ -87,7 +87,7 @@ publicGroupsListModel(this)
     mRemoteAddressStaticLabel = std::make_unique<Label>("remaddrst", TRANS("Host: "));
     mRemoteAddressStaticLabel->setJustificationType(Justification::centredRight);
 
-    mDirectConnectDescriptionLabel = std::make_unique<Label>("dirconndesc", TRANS("Connect directly to other instances of SonobusTW on your local network with the local address that they advertise. This is experimental, using a private group is recommended instead, and works fine on local networks."));
+    mDirectConnectDescriptionLabel = std::make_unique<Label>("dirconndesc", TRANS("Connect directly to other instances of SonobusTW on your local network with the local address that they advertise. This is experimental, using a private room is recommended instead, and works fine on local networks."));
     mDirectConnectDescriptionLabel->setJustificationType(Justification::topLeft);
 
     mAddRemoteHostEditor = std::make_unique<TextEditor>("remaddredit");
@@ -129,7 +129,7 @@ publicGroupsListModel(this)
 
 
     mServerConnectButton = std::make_unique<TextButton>("serverconnect");
-    mServerConnectButton->setButtonText(TRANS("Connect to Group"));
+    mServerConnectButton->setButtonText(TRANS("Connect to Room"));
     mServerConnectButton->addListener(this);
     mServerConnectButton->setColour(TextButton::buttonColourId, Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.6));
     mServerConnectButton->setWantsKeyboardFocus(true);
@@ -158,7 +158,7 @@ publicGroupsListModel(this)
     mServerUserPassStaticLabel = std::make_unique<Label>("serveruserpassst", TRANS("Password:"));
     configServerLabel(mServerUserPassStaticLabel.get());
 
-    mServerGroupStaticLabel = std::make_unique<Label>("servergroupst", TRANS("Group Name:"));
+    mServerGroupStaticLabel = std::make_unique<Label>("servergroupst", TRANS("Room Name:"));
     configServerLabel(mServerGroupStaticLabel.get());
     mServerGroupStaticLabel->setMinimumHorizontalScale(0.8);
 
@@ -170,13 +170,13 @@ publicGroupsListModel(this)
 
 
     mServerGroupEditor = std::make_unique<TextEditor>("groupedit");
-    mServerGroupEditor->setTitle(TRANS("Group Name:"));
+    mServerGroupEditor->setTitle(TRANS("Room Name:"));
     mServerGroupEditor->setFont(Font(16 * SonoLookAndFeel::getFontScale()));
     mServerGroupEditor->setText(!currConnectionInfo.groupIsPublic ? currConnectionInfo.groupName : "", false);
     configEditor(mServerGroupEditor.get());
 
     mServerGroupPasswordEditor = std::make_unique<TextEditor>("grouppass"); // 0x25cf
-    mServerGroupPasswordEditor->setTitle(TRANS("Optional Group Password"));
+    mServerGroupPasswordEditor->setTitle(TRANS("Optional Room Password"));
     mServerGroupPasswordEditor->setFont(Font(14 * SonoLookAndFeel::getFontScale()));
     mServerGroupPasswordEditor->setTextToShowWhenEmpty(TRANS("optional"), Colour(0x44ffffff));
     mServerGroupPasswordEditor->setText(currConnectionInfo.groupPassword, false);
@@ -194,10 +194,10 @@ publicGroupsListModel(this)
     
     mServerGroupRandomButton = std::make_unique<SonoDrawableButton>("randgroup", DrawableButton::ButtonStyle::ImageFitted);
     std::unique_ptr<Drawable> randimg(Drawable::createFromImageData(BinaryData::dice_icon_128_png, BinaryData::dice_icon_128_pngSize));
-    mServerGroupRandomButton->setTitle(TRANS("Randomize Group Name"));
+    mServerGroupRandomButton->setTitle(TRANS("Randomize Room Name"));
     mServerGroupRandomButton->setImages(randimg.get());
     mServerGroupRandomButton->addListener(this);
-    mServerGroupRandomButton->setTooltip(TRANS("Generate a random group name"));
+    mServerGroupRandomButton->setTooltip(TRANS("Generate a random room name"));
 
     mServerCopyButton = std::make_unique<SonoDrawableButton>("copy", DrawableButton::ButtonStyle::ImageFitted);
     std::unique_ptr<Drawable> copyimg(Drawable::createFromImageData(BinaryData::copy_icon_svg, BinaryData::copy_icon_svgSize));
@@ -270,7 +270,7 @@ publicGroupsListModel(this)
     mPublicGroupsListBox->setColour (ListBox::outlineColourId, Colour::fromFloatRGBA(0.7, 0.7, 0.7, 0.0));
     mPublicGroupsListBox->setColour (ListBox::backgroundColourId, Colour::fromFloatRGBA(0.1, 0.12, 0.1, 0.0f));
     mPublicGroupsListBox->setColour (ListBox::textColourId, Colours::whitesmoke.withAlpha(0.8f));
-    mPublicGroupsListBox->setTitle(TRANS("Public Groups List"));
+    mPublicGroupsListBox->setTitle(TRANS("Public Rooms List"));
     mPublicGroupsListBox->setOutlineThickness (1);
 #if JUCE_IOS || JUCE_ANDROID
     mPublicGroupsListBox->getViewport()->setScrollOnDragEnabled(true);
@@ -321,29 +321,29 @@ publicGroupsListModel(this)
     mPublicServerUserStaticLabel->setFont(Font(16 * SonoLookAndFeel::getFontScale(), Font::bold));
     mPublicServerUserStaticLabel->setColour(Label::textColourId, Colours::whitesmoke);
 
-    mPublicGroupComponent = std::make_unique<GroupComponent>("", TRANS("Active Public Groups"));
+    mPublicGroupComponent = std::make_unique<GroupComponent>("", TRANS("Active Public Rooms"));
     mPublicGroupComponent->setColour(GroupComponent::textColourId, Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.8));
     mPublicGroupComponent->setColour(GroupComponent::outlineColourId, Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.1));
     mPublicGroupComponent->setTextLabelPosition(Justification::centred);
 
-    mPublicServerInfoStaticLabel = std::make_unique<Label>("pubinfost", TRANS("Select existing group below OR "));
+    mPublicServerInfoStaticLabel = std::make_unique<Label>("pubinfost", TRANS("Select existing room below OR "));
     configServerLabel(mPublicServerInfoStaticLabel.get());
     mPublicServerInfoStaticLabel->setFont(14);
     mPublicServerInfoStaticLabel->setMinimumHorizontalScale(0.8);
 
     mPublicServerAddGroupButton = std::make_unique<TextButton>("addgroup");
-    mPublicServerAddGroupButton->setButtonText(TRANS("Create Group..."));
+    mPublicServerAddGroupButton->setButtonText(TRANS("Create Room..."));
     mPublicServerAddGroupButton->addListener(this);
     mPublicServerAddGroupButton->setColour(TextButton::buttonColourId, Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.6));
     mPublicServerAddGroupButton->setWantsKeyboardFocus(true);
 
     mPublicServerGroupEditor = std::make_unique<TextEditor>("pubgroupedit");
-    mPublicServerGroupEditor->setTitle(TRANS("Public Group Name"));
+    mPublicServerGroupEditor->setTitle(TRANS("Public Room Name"));
     mPublicServerGroupEditor->setFont(Font(16 * SonoLookAndFeel::getFontScale()));
     mPublicServerGroupEditor->setText(currConnectionInfo.groupIsPublic ? currConnectionInfo.groupName : "", false);
     configEditor(mPublicServerGroupEditor.get());
-    mPublicServerGroupEditor->setTextToShowWhenEmpty(TRANS("enter group name"), Colour(0x44ffffff));
-    mPublicServerGroupEditor->setTooltip(TRANS("Choose a descriptive group name that includes geographic information and genre"));
+    mPublicServerGroupEditor->setTextToShowWhenEmpty(TRANS("enter room name"), Colour(0x44ffffff));
+    mPublicServerGroupEditor->setTooltip(TRANS("Choose a descriptive room name that includes geographic information and genre"));
 
 
     // parenting
@@ -1314,7 +1314,7 @@ void ConnectView::buttonClicked (Button* buttonThatWasClicked)
     else if (buttonThatWasClicked == mServerPasteButton.get()) {
         if (attemptToPasteConnectionFromClipboard()) {
             updateServerFieldsFromConnectionInfo();
-            updateServerStatusLabel(TRANS("Filled in Group information from clipboard! Press 'Connect to Group' to join..."), false);
+            updateServerStatusLabel(TRANS("Filled in Room information from clipboard! Press 'Connect to Room' to join..."), false);
         }
     }
     else if (buttonThatWasClicked == mServerCopyButton.get()) {
@@ -1420,13 +1420,13 @@ void ConnectView::connectWithInfo(const AooServerConnectionInfo & info, bool all
 
     if (currConnectionInfo.groupName.isEmpty() && !allowEmptyGroup) {
         if (info.groupIsPublic) {
-            mPublicServerStatusInfoLabel->setText(TRANS("You need to specify a group name!"), dontSendNotification);
+            mPublicServerStatusInfoLabel->setText(TRANS("You need to specify a room name!"), dontSendNotification);
             mPublicServerGroupEditor->setColour(TextEditor::backgroundColourId, Colour(0xff880000));
             mPublicServerGroupEditor->repaint();
             mPublicServerStatusInfoLabel->setVisible(true);
         }
         else {
-            mServerStatusLabel->setText(TRANS("You need to specify a group name!"), dontSendNotification);
+            mServerStatusLabel->setText(TRANS("You need to specify a room name!"), dontSendNotification);
             mServerGroupEditor->setColour(TextEditor::backgroundColourId, Colour(0xff880000));
             mServerGroupEditor->repaint();
             mServerInfoLabel->setVisible(false);
@@ -1524,7 +1524,7 @@ void ConnectView::resetPrivateGroupLabels()
 {
     if (!mServerInfoLabel) return;
 
-    mServerInfoLabel->setText(TRANS("All who join the same Group will be able to connect with each other."), dontSendNotification);
+    mServerInfoLabel->setText(TRANS("All who join the same Room will be able to connect with each other."), dontSendNotification);
     mServerInfoLabel->setVisible(true);
     mServerStatusLabel->setVisible(false);
 }

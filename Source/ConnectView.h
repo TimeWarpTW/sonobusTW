@@ -140,6 +140,7 @@ public:
     int numRoomsToCheck() const;
     // test copies (TW258): press Who? on one room, then print which rooms show "checking..."
     void twTestWhoCheck (const String & room);
+    void twTestTab (int index) { if (index >= 0 && index < mConnectTab->getNumTabs()) mConnectTab->setCurrentTabIndex(index); }   // TW303 test: show tab 0 Recents, 1 Private, 2 Public
     std::function<void()> onCheckAllRoomsFinished;
     // a message sent from Who's here? finished: room, to whom, your text, the outcome
     std::function<void(const String &, const String &, const String &, const PeekClient::Result &)> onMessageResult;

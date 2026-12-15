@@ -236,6 +236,7 @@ public:
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testWhosHerePic;      // --test-whoshere-pic <file.png> (TW234)
     String testSendDelay;        // --test-send-delay <dir> <ms>: pictures before/after setting Send Delay to everyone
+    String testConnectPics;      // --test-connect-pics <folder>: pictures of each Connect page tab (TW303)
     String testSnap;             // --test-snap <file.png> <seconds>: a picture of the main window after that many seconds
     String testThemeScreens;     // --test-theme-screens <folder> <id,id,...>: pictures of the main window, Settings and Leader in those themes
     String testThemes;           // --test-themes <folder>: shows every theme in turn and saves a picture of each (theme-<id>.png)
@@ -706,6 +707,10 @@ public:
             if (arglist.containsOption("--test-send-delay")) {
                 const int idx = arglist.indexOfOption("--test-send-delay");
                 if (idx >= 0 && idx + 2 < arglist.size()) testSendDelay = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
+            }
+            if (arglist.containsOption("--test-connect-pics")) {
+                const int idx = arglist.indexOfOption("--test-connect-pics");
+                if (idx >= 0 && idx + 1 < arglist.size()) testConnectPics = arglist[idx + 1].text.trim();
             }
             if (arglist.containsOption("--test-snap")) {
                 const int idx = arglist.indexOfOption("--test-snap");
@@ -1521,6 +1526,29 @@ public:
                                 std::cout << "SENDDELAY set to " << ms << " ms for everyone" << std::endl;
                             });
                             Timer::callAfterDelay(24000, [snapAndLog] { snapAndLog("after"); });
+                        }
+                        if (testConnectPics.isNotEmpty()) {   // TW303
+                            auto * proc = sonoproc;
+                            const File dir(testConnectPics);
+                            dir.createDirectory();
+                            for (int t = 0; t < 3; ++t) {
+                                Timer::callAfterDelay(3000 + t * 1500, [proc, dir, t] {
+                                    auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor());
+                                    if (ed == nullptr) { std::cout << "CONNECTPIC no window" << std::endl; return; }
+                                    ed->twTestConnectTab(t);
+                                    Timer::callAfterDelay(700, [proc, dir, t] {
+                                        auto * e = proc->getActiveEditor();
+                                        Component * c = e != nullptr ? e->getTopLevelComponent() : nullptr;
+                                        if (c == nullptr) return;
+                                        const File png = dir.getChildFile("connect-tab" + String(t) + ".png");
+                                        Image img = c->createComponentSnapshot(c->getLocalBounds(), true, 1.0f);
+                                        png.deleteFile();
+                                        FileOutputStream out(png);
+                                        PNGImageFormat fmt;
+                                        std::cout << "CONNECTPIC " << png.getFullPathName() << ((out.openedOk() && fmt.writeImageToStream(img, out)) ? " saved" : " FAILED") << std::endl;
+                                    });
+                                });
+                            }
                         }
                         if (testSnap.isNotEmpty()) {
                             auto * proc = sonoproc;
