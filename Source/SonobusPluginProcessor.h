@@ -439,7 +439,7 @@ public:
                                         float offsetMs = 0.0f;       // they hear you this long after the leader (- = before)
                                         float lateMs = 0.0f; bool unknown = false;
                                         bool manual = false;        // you took them out of the matching (Reset): we don't touch them
-                                        bool overLimit = false;     // more than 15% slower than the leader: left alone
+                                        bool overLimit = false;     // outside both %: far (TW302: gets your head start as Send Delay)
                                         float hearsYouMs = -1.0f;    // ms from the time you play until they hear you, now
                                         float pct = 0.0f;            // their latency vs the leader's (+ = slower)
                                         bool estimated = false;      // in the Estimate group

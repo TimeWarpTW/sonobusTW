@@ -350,7 +350,7 @@ namespace {
             addAndMakeVisible(title);
             help.setText(TRANS("Pick a person. Players are grouped by their latency (ms from the time you play until they hear you) compared with the leader's: "
                                "Estimate = they hear you when they hear the leader (their time to the leader is estimated); Match = they hear you at the same moment as the leader; "
-                               "anyone outside both is left alone. 0% = no slower than the leader."), dontSendNotification);
+                               "anyone outside both is far: they get your head start as Send Delay, so they hear you about when they hear the leader (a guess). 0% = no slower than the leader."), dontSendNotification);
             help.setFont(Font(13.0f));
             help.setJustificationType(Justification::topLeft);
             addAndMakeVisible(help);
@@ -555,7 +555,7 @@ namespace {
                 const String nums = String(base) + " +" + String(sd) + " = " + String(tot) + " ms";
                 if (p.isLeader) return name + TRANS(" (leader)  ") + nums;
                 if (p.manual) return name + TRANS(" (manual)  ") + nums;
-                if (p.overLimit) return name + "  " + String(base) + " ms (" + pctText(p.pct) + TRANS(") - left alone");
+                if (p.overLimit) return name + TRANS(" (far)  ") + nums;
                 if (p.estimated) return name + TRANS(" (est.)  ") + nums + mapMark(p.leaderPathFrom);
                 return name + TRANS(" (matched)  ") + nums;
             }
@@ -595,7 +595,7 @@ namespace {
             t << String("Name").paddedRight(' ', 14) << " You->them    vs ldr  Group      " << (L.substring(0, 8) + "->them").paddedRight(' ', 15) << "SendDly  Hears you  Pad\n";
             for (auto & p : st.people) {
                 const String name = p.name.substring(0, 13).paddedRight(' ', 14);
-                const String grp = p.isLeader ? TRANS("leader") : p.manual ? TRANS("manual") : p.overLimit ? TRANS("left alone") : p.estimated ? TRANS("estimated") : TRANS("matched");
+                const String grp = p.isLeader ? TRANS("leader") : p.manual ? TRANS("manual") : p.overLimit ? TRANS("far") : p.estimated ? TRANS("estimated") : TRANS("matched");
                 String lead = p.estimated ? (ms(p.leaderToThemMs) + (p.leaderPathFrom == 1 ? " (ldr)" : p.leaderPathFrom == 2 ? " (thm)" : p.leaderPathFrom == 3 ? " (map)" : p.leaderPathFrom == 4 ? " (line)" : "")) : String("  -");
                 const int adj = (int) std::lround(p.adjustMs);
                 String sdText = String((int) std::lround(p.sendDelayMs));
@@ -668,7 +668,7 @@ namespace {
                       << ". " << TRANS("You hear yourself ") << (int) std::lround(st.selfMs) << TRANS(" ms after you play - line up with ") << leader << ".\n";
                     if (!match.isEmpty()) t << TRANS("Matched (hear you with ") << leader << "): " << match.joinIntoString(", ") << ". ";
                     if (!est.isEmpty()) t << TRANS("Estimated (hear you when they hear ") << leader << "): " << est.joinIntoString(", ") << ". ";
-                    if (!over.isEmpty()) t << TRANS("Left alone: ") << over.joinIntoString(", ") << ". ";
+                    if (!over.isEmpty()) t << TRANS("Far (get your head start, hear you about with ") << leader << "): " << over.joinIntoString(", ") << ". ";
                     if (!man.isEmpty()) t << TRANS("Manual (yours to set): ") << man.joinIntoString(", ") << ". ";
                     if (!st.misses.isEmpty()) {
                         StringArray parts;

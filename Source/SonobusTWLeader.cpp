@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
 // SonobusTW "Leader" mode: stand right next to the person you pick (the leader).
-// TW123: each player is estimated, matched or left alone, by how far their latency is from the
+// TW123: each player is estimated, matched or far (TW302: far = your head start as Send Delay; was left alone), by how far their latency is from the
 // leader's (two % sliders, see applyLeaderMode). The notes below describe the estimate part.
 //
 // Times are measured from someone playing to someone hearing it (ms).
@@ -221,7 +221,7 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
     //                             leader from SonobusTW reports or a guess); your buffer for them padded
     //   within the Match %     -> matched: hears you at the same moment the leader does
     //   within both            -> "When a player fits both" decides
-    //   within neither         -> left alone (their regular Send Delay); Reset people are manual
+    //   within neither         -> far: Send Delay = your head start A (TW302; was: their old Send Delay); Reset people are manual
     // One shared moment A (ms after you play) is when the leader hears you; you hear yourself after
     // (leader -> you) + A, so lining up with the leader keeps everyone in their place.
     const double sr = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
@@ -409,18 +409,6 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
             st.people.add(pr);
             continue;
         }
-        if (g == GAlone) {
-            if (mLeadLastSd.count(p.name)) { setRemotePeerSendDelay(p.index, o.sendDelayMs); mLeadLastSd.erase(p.name); }
-            mLeadAdj.erase(p.name);
-            mLeadPending.erase("sd:" + p.name);
-            restoreBuffer();
-            const float nowSd = getRemotePeerSendDelay(p.index);
-            pr.sendDelayMs = nowSd;
-            pr.hearsYouMs = p.outBase + nowSd;
-            st.people.add(pr);
-            continue;
-        }
-
         float rawSd;
         if (g == GEst) {
             rawSd = dAX[p.name] + A - p.outBase;     // hears you when they hear the leader
@@ -429,6 +417,10 @@ void SonobusAudioProcessor::applyLeaderMode (bool force, String * summary)
             if (dAXFrom[p.name] >= 3) st.guessed.add(p.name);
             if (rawSd < -0.5f) st.misses.add({ p.name, -rawSd, false, false, dAXFrom[p.name] >= 3 });
         }
+        // TW302: far players (outside both %) get your head start A instead of their old remembered
+        // Send Delay: you play A ms before the leader, and a far player is about as far from you as
+        // from the leader, so they hear you about when they hear the leader (a guess; best with a close leader)
+        else if (g == GAlone) rawSd = A;
         else rawSd = A - p.outBase;                  // leader and matched: hear you with the leader
         float sd = jlimit(0.0f, maxSendDelayLeadMs, rawSd);
         // your own change to their Send Delay (by hand) is kept on top of what we work out
