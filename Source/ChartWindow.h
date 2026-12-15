@@ -768,7 +768,10 @@ namespace ChartView
     // TW261: a chart for the tablet page (a Lounge viewer link: its PDF, so the page draws it)
     inline void toTabletNow (const String & url, const String & songTitle, const String & info = {})
     {
-        if (TabletChart::server().running()) TabletChart::publish(url, songTitle, info, loungePdfUrl(url));
+        if (! TabletChart::server().running()) return;
+        String chartId;
+        if (TwCharts::Store::isViewerUrl(url, chartId)) { TabletChart::publish(url, songTitle, info, "twchart:" + chartId); return; }   // TW301: a chart from a file
+        TabletChart::publish(url, songTitle, info, loungePdfUrl(url));
     }
     inline std::function<void(const String &, const String &, std::function<void(const String &)>)> & personalLink();
     inline void toTablet (const String & url, const String & songTitle, const String & info = {})

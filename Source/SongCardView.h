@@ -12,6 +12,7 @@
 #include "SongSearch.h"
 #include "SongRequestBox.h"
 #include "TabletChart.h"
+#include "TwCharts.h"
 
 // Ultimate Guitar's search page for a song title
 inline URL songSearchUrl (const String & title)
@@ -25,6 +26,17 @@ inline void openSongChart (const SonobusAudioProcessor::SongCard & card, int key
 {
     // TW174: in your web browser or the SonobusTW Chart window (the setting); TW285: onComputer - even with the tablet on
     const String t = card.title;
+    // TW301: a chart from the caller's computer: shown view-only once it's here (it comes from the caller)
+    if (TwCharts::isId(card.chartId)) {
+        const String id = card.chartId;
+        if (! TwCharts::store().has(id)) std::cout << "CHART \"" << t << "\": waiting for its chart from " << card.by << std::endl;
+        TwCharts::store().whenReady(id, [id, t, onComputer] {
+            const String u = TwCharts::store().viewerUrl(id, t);
+            std::cout << "CHART \"" << t << "\" from a file, view-only: " << u << std::endl;
+            ChartView::open(u, t, onComputer);
+        });
+        return;
+    }
     if (card.link.isNotEmpty()) ChartView::open(card.link, t, onComputer);
     else if (card.jazz) RealBook::resolve(card.title, key, [t, onComputer] (const String & url) { ChartView::open(url, t, onComputer); });
     else if (card.title.isNotEmpty()) ChartView::open(songSearchUrl(card.title).toString(true), t, onComputer);
@@ -35,6 +47,11 @@ inline void sendSongToTablet (const SonobusAudioProcessor::SongCard & card, int 
 {
     if (!TabletChart::server().running() || card.isEmpty()) return;
     const String t = card.title, info = card.keyTempoText();
+    if (TwCharts::isId(card.chartId)) {   // TW301: a chart from a file (once it's here)
+        const String id = card.chartId;
+        TwCharts::store().whenReady(id, [id, t, info] { ChartView::toTabletNow(TwCharts::store().viewerUrl(id, t), t, info); });
+        return;
+    }
     if (card.link.isNotEmpty()) ChartView::toTablet(card.link, t, info);
     else if (card.jazz) RealBook::resolve(card.title, key, [t, info] (const String & url) { ChartView::toTablet(url, t, info); });
     else ChartView::toTablet(songSearchUrl(card.title).toString(true), t, info);
@@ -397,7 +414,7 @@ private:
 
 inline std::function<void()> & songWindowCloser() { static std::function<void()> f; return f; }
 
-class SongPanel : public Component, private TextEditor::Listener, private Timer
+class SongPanel : public Component, public FileDragAndDropTarget, private TextEditor::Listener, private Timer
 {
 public:
     SongPanel (SonobusAudioProcessor & p, std::function<void()> called) : proc(p), onCalled(std::move(called))
@@ -1328,6 +1345,17 @@ public:
     }
     void twTestPaste (const String & text) { titleEdit.setText(text, true); }
     // TW278 test copies: paste in the title box, then (3 s later) show the box and the name line and call it for everyone
+    // TW301 test copies: drop a file, then (2 s later) call it for everyone (or show it just to you)
+    void twTestDrop (const String & path, bool everyone)
+    {
+        dropChartFile(File(path));
+        Component::SafePointer<SongPanel> safeThis(this);
+        Timer::callAfterDelay(2000, [safeThis, everyone] {
+            if (!safeThis) return;
+            std::cout << "SONGSEARCH box: \"" << safeThis->titleEdit.getText() << "\" / " << safeThis->nameLine.getText() << std::endl;
+            safeThis->go(everyone);
+        });
+    }
     void twTestPasteCall (const String & text)
     {
         titleEdit.setText(text, true);
@@ -1429,6 +1457,11 @@ private:
         // TW182: a Google Drive folder link: show its songs to pick from
         if (link && SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) { openDriveFolder(linkEdit.getText(), true); return; }
         if (everyone) { callNow(); return; }
+        if (dropActive()) {   // TW301: a dropped chart, just for you
+            std::cout << "SONGSEARCH showing the dropped chart (just to you) \"" << t << "\"" << std::endl;
+            ChartView::open(TwCharts::store().viewerUrl(dropId, t), t);
+            return;
+        }
         // just you: a pasted link opens; a title is looked up and its chart shown to you
         if (link) {
             const String clean = SonobusAudioProcessor::SongCard::cleanLink(linkEdit.getText().trim());
@@ -1447,6 +1480,57 @@ private:
         }
         findOnly(list, t);
     }
+    // TW301: the dropped chart goes with what's in the title box (if you've only edited its name)
+    bool dropActive() const { return dropId.isNotEmpty() && titleEdit.getText() == dropTitle && TwCharts::store().has(dropId); }
+    void clearDrop() { dropId.clear(); dropType.clear(); dropFile.clear(); dropTitle.clear(); }
+public:
+    bool isInterestedInFileDrag (const StringArray & files) override
+    {
+        for (auto & f : files) if (TwCharts::isChartFile(File(f))) return true;
+        return false;
+    }
+    void fileDragEnter (const StringArray &, int, int) override { dropHover = true; repaint(); }
+    void fileDragExit (const StringArray &) override { dropHover = false; repaint(); }
+    void filesDropped (const StringArray & files, int, int) override
+    {
+        dropHover = false; repaint();
+        for (auto & path : files) {
+            const File f(path);
+            if (! TwCharts::isChartFile(f)) continue;
+            dropChartFile(f);
+            return;
+        }
+    }
+    void dropChartFile (const File & f)
+    {
+        String error, name;
+        const String id = TwCharts::store().addFile(f, error, name);
+        if (id.isEmpty()) { setStatus(error); std::cout << "SONGSEARCH dropped file refused: " << error << std::endl; return; }
+        dropId = id; dropType = TwCharts::store().typeOf(id); dropFile = f.getFileName();
+        linkEdit.clear(); lastLinkText.clear(); lastTitleHadLink = false; foundName.clear(); foundNameLink.clear();
+        prefillTitle.clear(); prefillLink.clear();
+        titleEdit.setText(name, false);
+        dropTitle = titleEdit.getText();
+        keyEdit.clear(); tempoEdit.clear(); notesEdit.clear();
+        updateNameLine();
+        titleClear.repaint();
+        setStatus(TRANS("Chart ready - press Just show me or View/Send Chart to Everyone (others can view it, not save it)."));
+        titleEdit.grabKeyboardFocus();
+        titleEdit.moveCaretToEnd();
+        std::cout << "SONGSEARCH chart dropped: \"" << name << "\" from " << f.getFileName() << std::endl;
+    }
+    void paintOverChildren (Graphics & g) override
+    {
+        if (! dropHover) return;
+        auto r = getLocalBounds().toFloat().reduced(6.0f);
+        g.setColour(Colour(0xffe8a33d).withAlpha(0.18f));
+        g.fillRoundedRectangle(r, 10.0f);
+        g.setColour(Colour(0xffe8a33d));
+        g.drawRoundedRectangle(r, 10.0f, 3.0f);
+        g.setFont(Font(22.0f, Font::bold));
+        g.drawText(TRANS("Drop a PDF or picture chart here"), r.toNearestInt(), Justification::centred);
+    }
+private:
     // TW278: the song's name: what's typed in the title box, or - when a link is in it - what's typed
     // before the link, else the name found from the link
     String typedTitle() const
@@ -1466,6 +1550,10 @@ private:
     }
     void updateNameLine()
     {
+        if (dropActive()) {   // TW301
+            nameLine.setText(TRANS("Chart from this computer:") + " " + dropFile + "  " + TRANS("(others can view it, not save it)"), dontSendNotification);
+            return;
+        }
         if (!lastTitleHadLink) { nameLine.setText({}, dontSendNotification); return; }
         const String n = typedTitle();
         String line = TRANS("Song name:") + " " + (n.isNotEmpty() ? n : TRANS("(type it before the link)"));
@@ -1571,6 +1659,13 @@ private:
         }
         // TW274: a title typed: the hidden key / tempo / note of the song that was in the box don't go with it
         if (&e == &titleEdit) { keyEdit.clear(); tempoEdit.clear(); notesEdit.clear(); }
+        // TW301: renaming the dropped chart keeps it; emptying the box or pasting a link drops it
+        if (&e == &titleEdit && dropId.isNotEmpty()) {
+            const String tt = titleEdit.getText();
+            if (tt.trim().isEmpty() || !linkStarts(tt).isEmpty()) { std::cout << "SONGSEARCH dropped chart let go" << std::endl; clearDrop(); }
+            else dropTitle = tt;
+            updateNameLine();
+        }
         // a different song typed over the one showing: its link isn't this song's (TW140)
         if (&e == &titleEdit) dropOtherSongsLink(typedTitle(), "new title typed");   // TW262: any song's link, not just the one showing
         if (&e == &titleEdit && (showingMatches || pendingNoChart.isNotEmpty())) {
@@ -1788,6 +1883,21 @@ private:
         c.tempo = tempoEdit.getText().trim();
         c.notes = notesEdit.getText().trim();
         const int list = selectedList();
+
+        // TW301: a chart dropped from a file: called with it; it pops up for everyone (they get it from you)
+        if (dropActive()) {
+            c.link.clear();
+            c.chartId = dropId;
+            c.chartType = dropType;
+            c.openAll = true;
+            proc.callSong(c);
+            pickedDone();
+            if (onCalled) onCalled();
+            std::cout << "SONGSEARCH calling \"" << c.title << "\" with the dropped chart " << dropFile << std::endl;
+            ChartView::open(TwCharts::store().viewerUrl(dropId, c.title), c.title);
+            close();
+            return;
+        }
 
         // TW227: a song title + a songlist page in the link box: the song is looked up on that page
         if (c.link.isNotEmpty() && c.title.isNotEmpty() && !pageLookupSkip && !nameFromLink() && looksLikeSongPage(c.link)
@@ -2461,6 +2571,10 @@ private:
     Label nameLine;                       // TW278: the song name found for the link in the title box
     String foundName, foundNameLink;      // TW278: that name, and the link it's for
     bool lastTitleHadLink = false;        // TW278: the title box had a link in it (deleting it drops the link)
+    // TW301: a chart dropped from a file: its id, kind and file name, and the title box's text that goes with it
+    // (the box filled in some other way - a song picked from a list - means it's not this chart any more)
+    String dropId, dropType, dropFile, dropTitle;
+    bool dropHover = false;
     TextEditor titleEdit, keyEdit, tempoEdit, notesEdit, linkEdit;
     ClearX titleClear { titleEdit }, linkClear { linkEdit };   // TW221: the x that empties each box
     ListBox recentList;

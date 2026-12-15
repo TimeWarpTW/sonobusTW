@@ -5,6 +5,7 @@
 
 #include "SonobusPluginProcessor.h"
 #include "Instruments.h"
+#include "TwCharts.h"
 #include "GeoLocator.h"
 #include "SonobusPluginEditor.h"
 
@@ -899,6 +900,11 @@ mState (*this, &mUndoManager, "SonoBusAoO",
     
     moveOldMisplacedFiles();
 
+    // TW301: charts from a file go to the other SonobusTW players as hidden chat messages, just to the one who asked
+    TwCharts::store().sendHidden = [this] (const String & to, const String & tags) {
+        sendChatEvent(SBChatEvent(SBChatEvent::UserType, getCurrentJoinedGroup(), getCurrentUsername(), to, tags, ""));
+    };
+
     mFreshInit = true;
 }
 
@@ -906,6 +912,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
 
 SonobusAudioProcessor::~SonobusAudioProcessor()
 {
+    TwCharts::store().shutdown();   // TW301
     mTransportSource.setSource(nullptr);
     mTransportSource.removeChangeListener(this);
 
@@ -2788,6 +2795,11 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
             
             const StringArray tagList = StringArray::fromTokens(tags, ",", "");
             if (tagList.contains("twack")) return false;   // SonobusTW "received" answers aren't shown
+            // TW301: a chart from someone's computer, coming in pieces (or someone asking us for one) - never shown
+            if (tagList.contains("twcn") || tagList.contains("twcb") || tagList.contains("twcp")) {
+                if (!isAddressBlocked(endpoint->ipaddr)) TwCharts::store().handleMessage(from, tagList);
+                return false;
+            }
             // TW193: someone is (no longer) taking song requests (not shown as a chat line)
             if (tagList.contains("twreqhost")) {
                 if (!isAddressBlocked(endpoint->ipaddr)) handleRequestHostChat(from, tagList);

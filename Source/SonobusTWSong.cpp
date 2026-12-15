@@ -11,6 +11,7 @@
 //   date and time, and a list of past songs used to suggest them as you type.
 
 #include "SonobusPluginProcessor.h"
+#include "TwCharts.h"
 
 namespace {
     const char * nowTag = "twnow";
@@ -99,6 +100,7 @@ static String songToBase64 (const SonobusAudioProcessor::SongCard & c)
     if (c.link.isNotEmpty()) obj->setProperty("u", c.link.substring(0, 300));
     if (c.jazz) obj->setProperty("jz", true);
     if (c.openAll) obj->setProperty("oa", true);
+    if (TwCharts::isId(c.chartId)) { obj->setProperty("ci", c.chartId); obj->setProperty("ct", c.chartType == "img" ? "img" : "pdf"); }   // TW301
     obj->setProperty("at", c.at);
     const String json = JSON::toString(var(obj), true);
     return Base64::toBase64(json.toRawUTF8(), json.getNumBytesAsUTF8());
@@ -135,6 +137,7 @@ void SonobusAudioProcessor::callSong (SongCard card)
     }
     else std::cout << "SONG just for you: \"" << card.title << "\" (" << leader << " is the chart leader: " << why << ")" << std::endl;
 
+    TwCharts::store().forgetReceivedExcept(card.chartId);   // TW301: charts others sent earlier
     {
         const ScopedLock sl(mSongLock);
         if (card.isEmpty() && !mSongNow.isEmpty()) mSongLastStopped = mSongNow;   // TW172: for Show song again
@@ -180,6 +183,9 @@ bool SonobusAudioProcessor::handleSongChat (const String & group, const String &
         card.jazz = (bool) v.getProperty("jz", false);
         card.openAll = (bool) v.getProperty("oa", false);
         card.at = (int64) v.getProperty("at", 0);
+        // TW301: a chart from the caller's computer (older copies ignore this)
+        const String ci = v.getProperty("ci", "").toString();
+        if (TwCharts::isId(ci)) { card.chartId = ci; card.chartType = v.getProperty("ct", "").toString() == "img" ? "img" : "pdf"; }
         found = true;
     }
     if (!found) return false;
@@ -202,6 +208,9 @@ bool SonobusAudioProcessor::handleSongChat (const String & group, const String &
         }
     }
     if (isNew) {
+        // TW301: charts others sent for earlier songs are forgotten; this song's chart is asked for from its caller
+        TwCharts::store().forgetReceivedExcept(card.chartId);
+        if (card.chartId.isNotEmpty()) TwCharts::store().want(card.chartId, from);
         if (!card.isEmpty()) { addSongToLogAndHistory(card); removeSongRequest(card.title, true); }
         ++mSongChanges;
     }

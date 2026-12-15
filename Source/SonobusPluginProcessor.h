@@ -538,6 +538,7 @@ public:
         int64 at = 0;          // when it was called (ms since 1970, the caller's clock)
         int count = 0;         // (history only) how many times it's been called
         bool localOnly = false; // TW252: called by someone who isn't the chart leader: only shown to them
+        String chartId, chartType;   // TW301: a chart from the caller's computer (TwCharts: its id; "pdf" or "img")
         bool isEmpty() const { return title.isEmpty(); }
         String keyTempoText() const;   // "Cm, 140 bpm"
         String chatText() const;       // the line everyone sees in chat

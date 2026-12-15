@@ -8,6 +8,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "TwCharts.h"
 #include "TabletAdb.h"
 
 namespace TabletChart
@@ -118,6 +119,7 @@ namespace TabletChart
         o->setProperty("url", n.url);
         o->setProperty("inside", canShowInside(n.url));
         o->setProperty("pdf", n.pdf.isNotEmpty());
+        o->setProperty("img", n.pdf.startsWith("twchart:") && TwCharts::store().typeOf(n.pdf.substring(8)) == "img");   // TW301: a picture chart
         o->setProperty("text", n.pdf.isEmpty() && isUgChart(n.url));   // TW285
         return JSON::toString(var(o.get()), true);
     }
@@ -202,7 +204,7 @@ function show(n){
   var ugAndroid=android&&/ultimate-guitar\.com\//i.test(n.url||'');   // TW293: two ways on Android
   o.textContent=(ugAndroid?'Open in app':'Open chart')+(n.title?': '+n.title:'');   // TW290: which song it opens
   var ow=document.getElementById('openweb');ow.style.display='none';
-  if(n.pdf){f.src='about:blank';f.style.display='none';w.style.display='none';t.style.display='inline-block';pg.style.display='block';drawPdf(n.seq);return;}
+  if(n.pdf){f.src='about:blank';f.style.display='none';w.style.display='none';var local=/^http:\/\/127\./.test(n.url);t.style.display=local?'none':'inline-block';if(local)o.style.display='none';pg.style.display='block';if(n.img)drawImg(n.seq);else drawPdf(n.seq);return;}
   if(n.text){f.src='about:blank';f.style.display='none';w.style.display='none';t.style.display='inline-block';o.style.display='none';
        tx.style.display='block';document.getElementById('textpre').textContent='Loading chart\u2026';showSize(true);readText(n.seq);return;}
   if(n.inside){f.src=n.url;f.style.display='block';w.style.display='none';t.style.display='inline-block';}
@@ -221,6 +223,22 @@ async function drawPdf(s){
     cur=pdf;await paint(pdf,mine);
   }catch(e){if(mine===round)pg.innerHTML='<div id="pmsg">This chart could not be drawn here.<br><br><a class="btn" href="'+document.getElementById('newtab').href+'" target="_blank">Open chart</a></div>';}
 }
+// TW301: a picture chart (from a file): drawn as wide as the screen; no right-click menu
+async function drawImg(s){
+  var mine=++round,pg=document.getElementById('pages');
+  pg.innerHTML='<div id="pmsg">Loading chart&hellip;</div>';
+  try{
+    var b=await (await fetch('/pdf?seq='+s,{cache:'no-store'})).blob(),u=URL.createObjectURL(b),im=new Image();
+    await new Promise(function(ok,no){im.onload=ok;im.onerror=no;im.src=u;});
+    if(mine!==round)return;
+    var sharp=Math.min(window.devicePixelRatio||1,3),sc=Math.max(0.1,(pg.clientWidth-16)/im.naturalWidth);
+    var c=document.createElement('canvas');c.width=Math.floor(im.naturalWidth*sc*sharp);c.height=Math.floor(im.naturalHeight*sc*sharp);
+    c.style.width=Math.floor(im.naturalWidth*sc)+'px';c.style.height=Math.floor(im.naturalHeight*sc)+'px';
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+    pg.replaceChildren(c);pg.scrollTop=0;
+  }catch(e){if(mine===round)pg.innerHTML='<div id="pmsg">This chart could not be drawn here.</div>';}
+}
+document.addEventListener('contextmenu',function(e){if(e.target&&e.target.tagName==='CANVAS')e.preventDefault();});
 async function paint(pdf,mine){
   var pg=document.getElementById('pages'),sharp=Math.min(window.devicePixelRatio||1,3),first=true;
   for(var i=1;i<=pdf.numPages;i++){
@@ -358,6 +376,17 @@ poll();
             Now n;
             { const ScopedLock sl(lock()); n = now(); }
             if (n.pdf.isEmpty()) { send(c, "text/plain", "No PDF", "404 Not Found"); return; }
+            // TW301: a chart from a file (yours, or sent to you): straight from memory - a PDF or a picture
+            if (n.pdf.startsWith("twchart:")) {
+                MemoryBlock d; String mime;
+                if (! TwCharts::store().getData(n.pdf.substring(8), d, mime)) { send(c, "text/plain", "No chart", "404 Not Found"); return; }
+                String head;
+                head << "HTTP/1.1 200 OK\r\nContent-Type: " << mime << "\r\nContent-Length: " << (int) d.getSize()
+                     << "\r\nCache-Control: no-store\r\nContent-Disposition: inline\r\nConnection: close\r\n\r\n";
+                writeAll(c, head.toRawUTF8(), head.getNumBytesAsUTF8());
+                writeAll(c, d.getData(), d.getSize());
+                return;
+            }
             if (cachedSeq != n.seq) {
                 cached.reset();
                 int status = 0;
