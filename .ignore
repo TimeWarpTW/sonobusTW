@@ -1,0 +1,6 @@
+# Search tools (ripgrep, Claude Code) skip these big third-party library folders.
+# They stay in git and still build; this only keeps searches and AI context small.
+JUCE/
+deps/
+build/
+build-*/
