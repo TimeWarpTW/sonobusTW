@@ -694,6 +694,9 @@ public:
     // TW296: Lounge / 305Keepers / NJAMP songs open on Ultimate Guitar (for you)
     void setUgSonglists (bool yes) { mState.state.setProperty("twUgSonglists", yes, nullptr); }
     bool getUgSonglists() const { return (bool) mState.state.getProperty("twUgSonglists", false); }
+    // TW307: Call a song stays open after a song is called (ready for the next one)
+    void setSongStayOpen (bool yes) { mState.state.setProperty("twSongStayOpen", yes, nullptr); }
+    bool getSongStayOpen() const { return (bool) mState.state.getProperty("twSongStayOpen", false); }
     // TW304: always listening for "find" + a song's name (Call a song > More options > Voice)
     void setVoiceFind (bool yes) { mState.state.setProperty("twVoiceFind", yes, nullptr); }
     bool getVoiceFind() const { return (bool) mState.state.getProperty("twVoiceFind", false); }

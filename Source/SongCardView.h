@@ -503,6 +503,8 @@ private:
 };
 
 inline std::function<void()> & songWindowCloser() { static std::function<void()> f; return f; }
+// TW307: puts a fresh Call a song (with this "called" callback) in the open window (set by SongWindow, below)
+inline std::function<void(std::function<void()>)> & songWindowRefresher() { static std::function<void(std::function<void()>)> f; return f; }
 
 class SongPanel : public Component, public FileDragAndDropTarget, private TextEditor::Listener, private Timer
 {
@@ -828,7 +830,9 @@ public:
 
         // start from the song that's showing, so a small change (new key) is easy
         const auto now = proc.getNowPlaying();
-        if (!now.isEmpty()) {
+        const bool empty = startEmpty();   // TW307: reopened after a call with "Stay open": an empty box for the next song
+        startEmpty() = false;
+        if (!now.isEmpty() && !empty) {
             titleEdit.setText(now.title, false);
             keyEdit.setText(now.key, false);
             tempoEdit.setText(now.tempo, false);
@@ -925,6 +929,14 @@ public:
         // TW274: More options - the settings at the bottom fold away (closed at first)
         moreButton.setTooltip(TRANS("Chart leader, Not-secure sites, Tablet, Chart pages, Show charts in, Open chart that was called, Song history and Stop showing song"));
         moreButton.onClick = [this] { setMoreOpen(!moreOpen()); };
+        stayToggle.setButtonText(TRANS("Stay open"));
+        stayToggle.setTooltip(TRANS("Keep this window open after a song is called - empty and ready for the next one. Off: it closes after each call."));
+        stayToggle.setToggleState(proc.getSongStayOpen(), dontSendNotification);
+        stayToggle.onClick = [this] {
+            proc.setSongStayOpen(stayToggle.getToggleState());
+            std::cout << "SONGSEARCH Stay open setting: " << (stayToggle.getToggleState() ? "on" : "off") << std::endl;
+        };
+        addAndMakeVisible(stayToggle);
         addAndMakeVisible(moreButton);
         setMoreOpen(moreOpen());
     }
@@ -1041,7 +1053,12 @@ public:
             }
             r.removeFromBottom(4);
         }
-        moreButton.setBounds(r.removeFromBottom(28).removeFromLeft(160).reduced(0, 2));
+        {
+            auto mrow = r.removeFromBottom(28);
+            moreButton.setBounds(mrow.removeFromLeft(160).reduced(0, 2));
+            mrow.removeFromLeft(12);
+            stayToggle.setBounds(mrow.removeFromLeft(120));   // TW307
+        }
         r.removeFromBottom(8);
         requestsLabel.setBounds(r.removeFromTop(18));   // TW196
         requestsView.setBounds(r.removeFromTop(104).reduced(0, 2));
@@ -1498,6 +1515,9 @@ public:
         std::cout << "SONGSEARCH voice: \"view\" - pressing " << findButton.getButtonText() << " for \"" << titleEdit.getText() << "\"" << (testing ? " (test copy: not really pressed)" : "") << std::endl;
         if (! testing) go(true);
     }
+    void twTestMore (bool open) { setMoreOpen(open); }   // TW307 test copies
+    static bool & startEmpty() { static bool b = false; return b; }   // TW307
+    bool twTestStayShown() const { return stayToggle.isVisible() && stayToggle.getToggleState(); }
     void twTestVoice() { titleMic.click(); }   // TW304 test copies: as if you clicked the microphone
     String twTestBox() const { return titleEdit.getText(); }
     String twTestStatus() const { return recentLabel.getText(); }
@@ -2404,6 +2424,13 @@ public:
 private:
     void close()
     {
+        // TW307: "Stay open": after a song is called the window stays, fresh and empty for the next one
+        if (proc.getSongStayOpen() && proc.getSongChangeCount() != openedAtChange && findParentComponentOfClass<DocumentWindow>() != nullptr) {
+            std::cout << "SONGSEARCH stays open after the call: ready for the next song" << std::endl;
+            auto cb = onCalled;
+            MessageManager::callAsync([cb] { if (auto & f = songWindowRefresher()) f(cb); });
+            return;
+        }
         if (proc.getSongChangeCount() != openedAtChange) saveForResume();   // TW223: called a song: remember this window as it is
         if (auto * box = findParentComponentOfClass<CallOutBox>()) box->dismiss();
         else if (findParentComponentOfClass<DocumentWindow>() != nullptr) { if (auto & f = songWindowCloser()) f(); }   // TW224
@@ -2797,6 +2824,7 @@ private:
     Label ugProLabel;           // TW286
     ToggleButton ugProToggle;
     ToggleButton ugListsToggle; // TW296
+    ToggleButton stayToggle;    // TW307: Stay open (next to More options)
     Label voiceLabel;           // TW304
     ToggleButton voiceFindToggle;
     Label voiceFindStatus;
@@ -2816,6 +2844,44 @@ private:
 
 // TW224: Call a song in its own window - drag it by its title bar; it stays where you put it (also next time),
 // stays open when you click elsewhere, and floats above SonobusTW while SonobusTW is the app in front
+// TW307: Call a song's contents in a scrolling frame, as tall as the screen allows: on a small screen
+// (with More options open) the bottom lines - the tablet's - used to fall off the screen
+class SongScroller : public Component, private ComponentListener
+{
+public:
+    explicit SongScroller (std::unique_ptr<SongPanel> p) : panel(std::move(p))
+    {
+        view.setViewedComponent(panel.get(), false);
+        view.setScrollBarsShown(true, false);
+        view.setScrollBarThickness(10);
+        addAndMakeVisible(view);
+        panel->addComponentListener(this);
+        fit();
+    }
+    ~SongScroller() override { if (panel) panel->removeComponentListener(this); view.setViewedComponent(nullptr, false); }
+    SongPanel * getPanel() const { return panel.get(); }
+    void twTestScroll (bool bottom) { view.setViewPosition(0, bottom ? panel->getHeight() : 0); }   // TW307 test copies
+    void resized() override { view.setBounds(getLocalBounds()); }
+    // as big as the panel, but no taller than the screen it's on (then it scrolls)
+    void fit()
+    {
+        int maxH = 4000;
+        if (auto * d = Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds().isEmpty() ? juce::Rectangle<int>(0, 0, 10, 10) : getScreenBounds()))
+            maxH = d->userArea.getHeight() - 40;   // (the window's title bar)
+        const int h = jmin(panel->getHeight(), jmax(300, maxH));
+        const bool scrolls = h < panel->getHeight();
+        const int w = panel->getWidth() + (scrolls ? view.getScrollBarThickness() : 0);
+        if (scrolls != lastScrolls || h != getHeight()) std::cout << "SONGSEARCH window " << w << " x " << h << (scrolls ? " (scrolls: " + String(panel->getHeight()) + " tall)" : String()) << std::endl;
+        lastScrolls = scrolls;
+        setSize(w, h);
+    }
+private:
+    void componentMovedOrResized (Component &, bool, bool wasResized) override { if (wasResized) fit(); }
+    std::unique_ptr<SongPanel> panel;
+    Viewport view;
+    bool lastScrolls = false;
+};
+
 class SongWindow : public DocumentWindow
 {
 public:
@@ -2823,7 +2889,7 @@ public:
         : DocumentWindow(TRANS("Call a song"), TwTheme::tint(Colour(0xff22344a)), DocumentWindow::closeButton), proc(p)
     {
         setUsingNativeTitleBar(true);
-        setContentOwned(panel.release(), true);
+        setContentOwned(new SongScroller(std::move(panel)), true);   // TW307
         setResizable(false, false);
         const auto xy = StringArray::fromTokens(proc.getSongWindowPos(), " ", "");
         bool placed = false;
@@ -2833,6 +2899,7 @@ public:
                 if (d.userArea.contains(r.getPosition().translated(40, 10))) { setTopLeftPosition(r.getPosition()); placed = true; break; }
         }
         if (!placed) centreWithSize(getWidth(), getHeight());
+        if (auto * sc = dynamic_cast<SongScroller*>(getContentComponent())) sc->fit();   // TW307: (now it knows its screen)
         setAlwaysOnTop(Process::isForegroundProcess());
         setVisible(true);
         loaded = true;
@@ -2840,7 +2907,14 @@ public:
     ~SongWindow() override { savePos(); }
     void closeButtonPressed() override { closeLater(); }
     void moved() override { DocumentWindow::moved(); savePos(); }
-    SongPanel * panel() { return dynamic_cast<SongPanel*>(getContentComponent()); }
+    SongPanel * panel() { auto * sc = dynamic_cast<SongScroller*>(getContentComponent()); return sc != nullptr ? sc->getPanel() : nullptr; }
+    // TW307: the whole window stays on its screen (moved up if it grew past the bottom)
+    void childBoundsChanged (Component * c) override
+    {
+        DocumentWindow::childBoundsChanged(c);
+        if (auto * d = Desktop::getInstance().getDisplays().getDisplayForRect(getBounds()))
+            if (getBottom() > d->userArea.getBottom()) setTopLeftPosition(getX(), jmax(d->userArea.getY(), d->userArea.getBottom() - getHeight()));
+    }
 
     static std::unique_ptr<SongWindow> & window() { static std::unique_ptr<SongWindow> w; return w; }
     static bool isOpen() { return window() != nullptr; }
@@ -2848,10 +2922,15 @@ public:
     // opens it with this panel (or puts this panel in the one already open)
     static void show (SonobusAudioProcessor & p, std::unique_ptr<SongPanel> panel)
     {
-        if (window() != nullptr) window()->setContentOwned(panel.release(), true);
+        if (window() != nullptr) window()->setContentOwned(new SongScroller(std::move(panel)), true);   // TW307
         else {
             window() = std::make_unique<SongWindow>(p, std::move(panel));
             songWindowCloser() = [] { closeLater(); };
+            songWindowRefresher() = [&p] (std::function<void()> cb) {   // TW307
+                if (! isOpen()) return;
+                SongPanel::startEmpty() = true;
+                show(p, std::make_unique<SongPanel>(p, cb));
+            };
         }
         window()->toFront(true);
         std::cout << "SONGSEARCH Call a song window open at " << window()->getX() << " " << window()->getY() << std::endl;

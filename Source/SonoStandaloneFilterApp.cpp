@@ -236,6 +236,8 @@ public:
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testWhosHerePic;      // --test-whoshere-pic <file.png> (TW234)
     String testSendDelay;        // --test-send-delay <dir> <ms>: pictures before/after setting Send Delay to everyone
+    String testStayOpen;         // --test-stay-open <0|1>: call two songs from Call a song, with Stay open off/on (TW307)
+    String testSongPics;         // --test-song-pics <folder>: Call a song with More options open, top and bottom (TW307)
     String testVoiceFind;        // --test-voice-find <recording>: "find" listening hears that recording (TW304)
     String testVoice;            // --test-voice <recording>: Call a song's microphone, hearing that recording (TW304)
     String testConnectPics;      // --test-connect-pics <folder>: pictures of each Connect page tab (TW303)
@@ -709,6 +711,14 @@ public:
             if (arglist.containsOption("--test-send-delay")) {
                 const int idx = arglist.indexOfOption("--test-send-delay");
                 if (idx >= 0 && idx + 2 < arglist.size()) testSendDelay = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
+            }
+            if (arglist.containsOption("--test-stay-open")) {
+                const int idx = arglist.indexOfOption("--test-stay-open");
+                if (idx >= 0 && idx + 1 < arglist.size()) testStayOpen = arglist[idx + 1].text.trim();
+            }
+            if (arglist.containsOption("--test-song-pics")) {
+                const int idx = arglist.indexOfOption("--test-song-pics");
+                if (idx >= 0 && idx + 1 < arglist.size()) testSongPics = arglist[idx + 1].text.trim();
             }
             if (arglist.containsOption("--test-voice-find")) {
                 const int idx = arglist.indexOfOption("--test-voice-find");
@@ -1536,6 +1546,47 @@ public:
                                 std::cout << "SENDDELAY set to " << ms << " ms for everyone" << std::endl;
                             });
                             Timer::callAfterDelay(24000, [snapAndLog] { snapAndLog("after"); });
+                        }
+                        if (testStayOpen.isNotEmpty()) {   // TW307
+                            auto * proc = sonoproc;
+                            const bool stay = testStayOpen == "1";
+                            auto report = [] (const String & when) {
+                                const bool open = SongWindow::isOpen() && SongWindow::window()->panel() != nullptr;
+                                std::cout << "STAYTEST " << when << ": window " << (open ? "open, box \"" + SongWindow::window()->panel()->twTestBox() + "\", Stay open ticked: " + String(SongWindow::window()->panel()->twTestStayShown() ? "yes" : "no") : String("closed")) << std::endl;
+                            };
+                            Timer::callAfterDelay(5000, [proc, stay, report] {
+                                proc->setSongStayOpen(stay);
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestShowSongPanel();
+                                report("opened");
+                            });
+                            Timer::callAfterDelay(7000, [] { if (SongWindow::isOpen() && SongWindow::window()->panel()) SongWindow::window()->panel()->twTestTitleLink("Stay Test One", "https://example.com/stay-test-one.pdf"); });
+                            Timer::callAfterDelay(9500, [report] { report("after calling song 1"); });
+                            Timer::callAfterDelay(10000, [] { if (SongWindow::isOpen() && SongWindow::window()->panel()) SongWindow::window()->panel()->twTestTitleLink("Stay Test Two", "https://example.com/stay-test-two.pdf"); });
+                            Timer::callAfterDelay(12500, [report, proc] { report("after calling song 2"); std::cout << "STAYTEST now playing: \"" << proc->getNowPlaying().title << "\"" << std::endl; });
+                        }
+                        if (testSongPics.isNotEmpty()) {   // TW307
+                            auto * proc = sonoproc;
+                            const File dir(testSongPics);
+                            dir.createDirectory();
+                            auto pic = [dir] (const String & name) {
+                                if (! SongWindow::isOpen()) return;
+                                auto & w = *SongWindow::window();
+                                Image img = w.createComponentSnapshot(w.getLocalBounds(), true, 1.0f);
+                                const File png = dir.getChildFile(name + ".png");
+                                png.deleteFile();
+                                FileOutputStream out(png);
+                                PNGImageFormat fmt;
+                                const bool ok = out.openedOk() && fmt.writeImageToStream(img, out);
+                                std::cout << "SONGPIC " << name << ": window " << w.getBounds().toString() << " " << (ok ? "saved" : "FAILED") << std::endl;
+                            };
+                            Timer::callAfterDelay(5000, [proc] {
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestShowSongPanel();
+                                if (SongWindow::isOpen() && SongWindow::window()->panel()) SongWindow::window()->panel()->twTestMore(true);
+                                if (auto * d = Desktop::getInstance().getDisplays().getPrimaryDisplay()) std::cout << "SONGPIC screen usable " << d->userArea.toString() << std::endl;
+                            });
+                            Timer::callAfterDelay(7000, [pic] { pic("top"); });
+                            Timer::callAfterDelay(7500, [] { if (SongWindow::isOpen()) if (auto * sc = dynamic_cast<SongScroller*>(SongWindow::window()->getContentComponent())) sc->twTestScroll(true); });
+                            Timer::callAfterDelay(8500, [pic] { pic("bottom"); });
                         }
                         if (testVoiceFind.isNotEmpty()) {   // TW304
                             setenv("TW_VOICE_FIND_FILE", testVoiceFind.toRawUTF8(), 1);
