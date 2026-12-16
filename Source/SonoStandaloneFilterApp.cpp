@@ -64,6 +64,16 @@ extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 #include "TWTheme.h"
 
 #include "SonobusPluginEditor.h"
+
+// sets an environment variable (test copies) - Windows has _putenv_s instead of setenv (TW309)
+static void twSetEnv (const char * name, const char * value, int)
+{
+   #if JUCE_WINDOWS
+    _putenv_s(name, value);
+   #else
+    setenv(name, value, 1);
+   #endif
+}
 #include "SongCardView.h"
 #include "PeersContainerView.h"
 #include "TwAudioTest.h"
@@ -1589,7 +1599,7 @@ public:
                             Timer::callAfterDelay(8500, [pic] { pic("bottom"); });
                         }
                         if (testVoiceFind.isNotEmpty()) {   // TW304
-                            setenv("TW_VOICE_FIND_FILE", testVoiceFind.toRawUTF8(), 1);
+                            twSetEnv("TW_VOICE_FIND_FILE", testVoiceFind.toRawUTF8(), 1);
                             Timer::callAfterDelay(6000, [] { std::cout << "VOICEFIND test: listening on" << std::endl; TwVoice::setFindListening(true); });
                             for (int t = 2; t <= 24; t += 2)
                                 Timer::callAfterDelay(6000 + t * 1000, [t] {
@@ -1600,8 +1610,8 @@ public:
                         if (testVoice.isNotEmpty()) {   // TW304
                             auto * proc = sonoproc;
                             // "file|viewfile": the second recording is heard afterwards, while "view" is listened for (TW305)
-                            if (testVoice.contains("|")) setenv("TW_VOICE_FIND_FILE", testVoice.fromFirstOccurrenceOf("|", false, false).toRawUTF8(), 1);
-                            if (testVoice.upToFirstOccurrenceOf("|", false, false) != "mic") setenv("TW_VOICE_TEST_FILE", testVoice.upToFirstOccurrenceOf("|", false, false).toRawUTF8(), 1);   // ("mic": the real microphone)
+                            if (testVoice.contains("|")) twSetEnv("TW_VOICE_FIND_FILE", testVoice.fromFirstOccurrenceOf("|", false, false).toRawUTF8(), 1);
+                            if (testVoice.upToFirstOccurrenceOf("|", false, false) != "mic") twSetEnv("TW_VOICE_TEST_FILE", testVoice.upToFirstOccurrenceOf("|", false, false).toRawUTF8(), 1);   // ("mic": the real microphone)
                             auto panel = std::make_shared<std::unique_ptr<SongPanel>>();
                             auto muted = [proc] { auto * m = proc->getValueTreeState().getParameter(SonobusAudioProcessor::paramMainSendMute); return m != nullptr && m->getValue() > 0.5f; };
                             Timer::callAfterDelay(6000, [proc, panel, muted] {
