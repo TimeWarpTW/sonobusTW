@@ -415,7 +415,9 @@ namespace ChartView
             prepareView();   // (the web view exists by now)
             // TW214: an http:// page (not https://) isn't secure: ask first (once per website until SonobusTW quits;
             // TW216: or always, if you ticked "Remember my answer" - then it opens, or stays shut, without asking)
-            if (url.startsWithIgnoreCase("http:") && !insecureAllowed(URL(url).getDomain())) {
+            // TW310: SonobusTW's own chart page (a dropped or Google Drive chart) is on this Mac only: no warning
+            String ownId;
+            if (url.startsWithIgnoreCase("http:") && !TwCharts::Store::isViewerUrl(url, ownId) && !insecureAllowed(URL(url).getDomain())) {
                 const String site = URL(url).getDomain();
                 if (rememberedAnswer(site) == "block") { std::cout << "CHART not-secure page " << site << ": not opened (remembered answer)" << std::endl; return false; }
                 warnInsecure(url);
@@ -790,6 +792,58 @@ namespace ChartView
     { static std::function<void(const String &, const String &, std::function<void(const String &)>)> f; return f; }
 
     inline void openNow (const String & url, const String & songTitle, bool onComputer);
+
+    // TW310: a Google Drive file. Google won't let the Chart window use its page ("Allow Google Drive access
+    // to your necessary cookies", then "can't access your account"), so the file itself is fetched here and
+    // shown on the Chart window's own view-only page. Only files shared to "anyone with the link" can be;
+    // a private one (Google asks to sign in) opens in your web browser, where you're signed in.
+    inline String driveFileId (const String & l)
+    {
+        if (l.containsIgnoreCase("drive.google.com/file/d/") || l.containsIgnoreCase("docs.google.com/file/d/"))
+            return l.fromFirstOccurrenceOf("/file/d/", false, true).upToFirstOccurrenceOf("/", false, false).upToFirstOccurrenceOf("?", false, false);
+        if (l.containsIgnoreCase("drive.google.com/open?id=") || l.containsIgnoreCase("drive.google.com/uc?"))
+            return l.fromFirstOccurrenceOf("id=", false, true).upToFirstOccurrenceOf("&", false, false);
+        return {};
+    }
+    inline std::map<String, String> & driveCharts() { static std::map<String, String> m; return m; }   // Drive id -> chart id
+    inline int & driveAsk() { static int n = 0; return n; }   // (only the newest request is shown)
+    inline void showDriveFile (const String & url, const String & songTitle)
+    {
+        const String id = driveFileId(url);
+        auto & store = TwCharts::store();
+        auto known = driveCharts().find(id);
+        if (known != driveCharts().end() && store.has(known->second)) { showInWindow(store.viewerUrl(known->second, songTitle), songTitle); return; }
+        const String key = url.containsIgnoreCase("resourcekey=") ? url.fromFirstOccurrenceOf("resourcekey=", false, true).upToFirstOccurrenceOf("&", false, false) : String();
+        const int ask = ++driveAsk();
+        std::cout << "CHART Google Drive file " << id << ": fetching it" << std::endl;
+        Thread::launch([url, songTitle, id, key, ask] {
+            MemoryBlock d;
+            String why;
+            URL u("https://drive.usercontent.google.com/download?id=" + id + "&export=download&confirm=t" + (key.isNotEmpty() ? "&resourcekey=" + key : String()));
+            if (auto in = u.createInputStream(URL::InputStreamOptions(URL::ParameterHandling::inAddress)
+                                                  .withConnectionTimeoutMs(10000)
+                                                  .withExtraHeaders("User-Agent: Mozilla/5.0 (Macintosh)"))) {
+                in->readIntoMemoryBlock(d, TwCharts::maxBytes + 1);
+                if ((int) d.getSize() > TwCharts::maxBytes) why = "bigger than 5 MB";
+                else if (TwCharts::mimeOf(d).isEmpty()) why = String(d.getSize() > 0 && static_cast<const char *>(d.getData())[0] == '<' ? "Google asked to sign in (not shared to anyone with the link)" : "not a PDF or picture");
+            }
+            else why = "no answer";
+            MessageManager::callAsync([url, songTitle, id, d, why, ask] {
+                if (ask != driveAsk()) return;   // (another chart was opened meanwhile)
+                if (why.isEmpty()) {
+                    const String cid = TwCharts::store().addData(d, songTitle);
+                    if (cid.isNotEmpty()) {
+                        driveCharts()[id] = cid;
+                        std::cout << "CHART Google Drive file " << id << ": shown in the Chart window (" << (int) d.getSize() << " bytes)" << std::endl;
+                        showInWindow(TwCharts::store().viewerUrl(cid, songTitle), songTitle);
+                        return;
+                    }
+                }
+                std::cout << "CHART Google Drive file " << id << ": " << why << " - opened in the web browser" << std::endl;
+                openInBrowser(url);
+            });
+        });
+    }
     inline void open (const String & url, const String & songTitle, bool onComputer = false)
     {
         if (auto & f = personalLink()) { f(url, songTitle, [songTitle, onComputer] (const String & u) { openNow(u, songTitle, onComputer); }); return; }
@@ -801,6 +855,7 @@ namespace ChartView
         if (TabletChart::server().running() && ! onComputer) { std::cout << "CHART \"" << songTitle << "\" on the tablet only" << std::endl; return; }
         if (inApp()) {
             if (lastBrowserChart().isNotEmpty()) replaceBrowserChart({});   // TW238: the last chart you opened in the browser closes
+            if (driveFileId(url).isNotEmpty()) { showDriveFile(url, songTitle); return; }   // TW310
             showInWindow(url, songTitle);
             return;
         }

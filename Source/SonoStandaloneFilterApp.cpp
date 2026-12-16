@@ -246,6 +246,7 @@ public:
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testWhosHerePic;      // --test-whoshere-pic <file.png> (TW234)
     String testSendDelay;        // --test-send-delay <dir> <ms>: pictures before/after setting Send Delay to everyone
+    String testDriveChart;       // --test-drive-chart "<link>|<picture folder>": opens a Google Drive chart in the Chart window (TW310)
     String testStayOpen;         // --test-stay-open <0|1>: call two songs from Call a song, with Stay open off/on (TW307)
     String testSongPics;         // --test-song-pics <folder>: Call a song with More options open, top and bottom (TW307)
     String testVoiceFind;        // --test-voice-find <recording>: "find" listening hears that recording (TW304)
@@ -721,6 +722,10 @@ public:
             if (arglist.containsOption("--test-send-delay")) {
                 const int idx = arglist.indexOfOption("--test-send-delay");
                 if (idx >= 0 && idx + 2 < arglist.size()) testSendDelay = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
+            }
+            if (arglist.containsOption("--test-drive-chart")) {
+                const int idx = arglist.indexOfOption("--test-drive-chart");
+                if (idx >= 0 && idx + 1 < arglist.size()) testDriveChart = arglist[idx + 1].text.trim();
             }
             if (arglist.containsOption("--test-stay-open")) {
                 const int idx = arglist.indexOfOption("--test-stay-open");
@@ -1556,6 +1561,21 @@ public:
                                 std::cout << "SENDDELAY set to " << ms << " ms for everyone" << std::endl;
                             });
                             Timer::callAfterDelay(24000, [snapAndLog] { snapAndLog("after"); });
+                        }
+                        if (testDriveChart.isNotEmpty()) {   // TW310
+                            const String link = testDriveChart.upToFirstOccurrenceOf("|", false, false);
+                            const File dir(testDriveChart.fromFirstOccurrenceOf("|", false, false));
+                            dir.createDirectory();
+                            Timer::callAfterDelay(4000, [link] { ChartView::inApp() = true; ChartView::open(link, "Drive test"); });
+                            for (int t : { 14000, 26000 }) Timer::callAfterDelay(t, [dir, t] {
+                                if (ChartView::window() != nullptr)
+                                    if (auto * c = ChartView::window()->content()) {
+                                        const String f = dir.getChildFile("drive-" + String(t / 1000) + "s.png").getFullPathName();
+                                        std::cout << "DRIVETEST picture " << (c->snapshot(f) ? f : String("could not be taken")) << std::endl;
+                                        return;
+                                    }
+                                std::cout << "DRIVETEST no Chart window" << std::endl;
+                            });
                         }
                         if (testStayOpen.isNotEmpty()) {   // TW307
                             auto * proc = sonoproc;

@@ -107,6 +107,23 @@ namespace TwCharts
             return id;
         }
 
+        // TW310: a chart fetched from the web (a shared Google Drive file); returns its id, or "" if it isn't a PDF or picture
+        String addData (const MemoryBlock & d, const String & name)
+        {
+            if (d.getSize() == 0 || (int) d.getSize() > maxBytes) return {};
+            const String mime = mimeOf(d);
+            if (mime.isEmpty()) return {};
+            const String id = MD5(d).toHexString();
+            {
+                const ScopedLock sl(lock);
+                auto & c = charts[id];
+                c.name = name; c.type = mime == "application/pdf" ? "pdf" : "img"; c.data = d; c.mine = true; c.used = Time::currentTimeMillis();
+                trim();
+            }
+            std::cout << "TWCHART added from the web: \"" << name << "\" (" << mime << ", " << (int) d.getSize() << " bytes) id " << id << std::endl;
+            return id;
+        }
+
         bool has (const String & id) const { const ScopedLock sl(lock); return charts.count(id) > 0; }
         String typeOf (const String & id) const { const ScopedLock sl(lock); auto it = charts.find(id); return it == charts.end() ? String() : it->second.type; }
         bool getData (const String & id, MemoryBlock & out, String & mime) const
