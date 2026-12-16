@@ -236,6 +236,8 @@ public:
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testWhosHerePic;      // --test-whoshere-pic <file.png> (TW234)
     String testSendDelay;        // --test-send-delay <dir> <ms>: pictures before/after setting Send Delay to everyone
+    String testVoiceFind;        // --test-voice-find <recording>: "find" listening hears that recording (TW304)
+    String testVoice;            // --test-voice <recording>: Call a song's microphone, hearing that recording (TW304)
     String testConnectPics;      // --test-connect-pics <folder>: pictures of each Connect page tab (TW303)
     String testSnap;             // --test-snap <file.png> <seconds>: a picture of the main window after that many seconds
     String testThemeScreens;     // --test-theme-screens <folder> <id,id,...>: pictures of the main window, Settings and Leader in those themes
@@ -707,6 +709,14 @@ public:
             if (arglist.containsOption("--test-send-delay")) {
                 const int idx = arglist.indexOfOption("--test-send-delay");
                 if (idx >= 0 && idx + 2 < arglist.size()) testSendDelay = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
+            }
+            if (arglist.containsOption("--test-voice-find")) {
+                const int idx = arglist.indexOfOption("--test-voice-find");
+                if (idx >= 0 && idx + 1 < arglist.size()) testVoiceFind = arglist[idx + 1].text.trim();
+            }
+            if (arglist.containsOption("--test-voice")) {
+                const int idx = arglist.indexOfOption("--test-voice");
+                if (idx >= 0 && idx + 1 < arglist.size()) testVoice = arglist[idx + 1].text.trim();
             }
             if (arglist.containsOption("--test-connect-pics")) {
                 const int idx = arglist.indexOfOption("--test-connect-pics");
@@ -1526,6 +1536,33 @@ public:
                                 std::cout << "SENDDELAY set to " << ms << " ms for everyone" << std::endl;
                             });
                             Timer::callAfterDelay(24000, [snapAndLog] { snapAndLog("after"); });
+                        }
+                        if (testVoiceFind.isNotEmpty()) {   // TW304
+                            setenv("TW_VOICE_FIND_FILE", testVoiceFind.toRawUTF8(), 1);
+                            Timer::callAfterDelay(6000, [] { std::cout << "VOICEFIND test: listening on" << std::endl; TwVoice::setFindListening(true); });
+                            for (int t = 2; t <= 24; t += 2)
+                                Timer::callAfterDelay(6000 + t * 1000, [t] {
+                                    const bool open = SongWindow::isOpen() && SongWindow::window()->panel() != nullptr;
+                                    std::cout << "VOICEFIND " << t << " s: status \"" << TwVoice::findStatus() << "\", Call a song " << (open ? "open, box \"" + SongWindow::window()->panel()->twTestBox() + "\"" : String("closed")) << std::endl;
+                                });
+                        }
+                        if (testVoice.isNotEmpty()) {   // TW304
+                            auto * proc = sonoproc;
+                            setenv("TW_VOICE_TEST_FILE", testVoice.toRawUTF8(), 1);
+                            auto panel = std::make_shared<std::unique_ptr<SongPanel>>();
+                            auto muted = [proc] { auto * m = proc->getValueTreeState().getParameter(SonobusAudioProcessor::paramMainSendMute); return m != nullptr && m->getValue() > 0.5f; };
+                            Timer::callAfterDelay(6000, [proc, panel, muted] {
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor()))
+                                    *panel = std::make_unique<SongPanel>(*proc, ed->songCalledHere());
+                                if (*panel == nullptr) { std::cout << "VOICETEST no window" << std::endl; return; }
+                                (*panel)->setSize(480, 600);
+                                std::cout << "VOICETEST sending muted before: " << (muted() ? "yes" : "no") << std::endl;
+                                (*panel)->twTestVoice();
+                            });
+                            for (int t = 2; t <= 40; t += 2)
+                                Timer::callAfterDelay(6000 + t * 1000, [panel, muted, t] {
+                                    if (*panel) std::cout << "VOICETEST " << t << " s: box \"" << (*panel)->twTestBox() << "\", status \"" << (*panel)->twTestStatus() << "\", sending muted: " << (muted() ? "yes" : "no") << std::endl;
+                                });
                         }
                         if (testConnectPics.isNotEmpty()) {   // TW303
                             auto * proc = sonoproc;

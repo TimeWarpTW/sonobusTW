@@ -184,6 +184,8 @@ set (MacPList "<plist version=\"1.0\">
          </array>
       </dict>
    </array>
+<key>NSSpeechRecognitionUsageDescription</key>
+<string>SonobusTW turns a song name you say into text, to call that song (the microphone button in Call a song).</string>
 <key>NSAppleEventsUsageDescription</key>
 <string>SonobusTW closes the web browser tab of the last song chart when you call a new one, so old charts don't use up memory.</string>
 <key>NSAppTransportSecurity</key>
@@ -261,6 +263,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
 
     set(PlatSourceFiles
         Source/CrossPlatformUtils.h
+        Source/TwVoice.h
+        Source/TwVoiceOther.cpp
       )
 
 
@@ -269,6 +273,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         list (APPEND HEADER_INCLUDES deps/mac/include)
         list (APPEND LIB_PATHS ${CMAKE_CURRENT_SOURCE_DIR}/deps/mac/lib)
         list (APPEND PlatSourceFiles  Source/CrossPlatformUtilsMac.mm)
+        list (APPEND PlatSourceFiles  Source/TwVoiceMac.mm)   # SonobusTW TW304: say a song's name
     elseif (WIN32)
         list (APPEND HEADER_INCLUDES deps/windows ../asiosdk/common)
         # SonobusTW: ASIO only if Steinberg's ASIO SDK was unzipped next to this folder (as "asiosdk")
@@ -752,6 +757,10 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
             juce::juce_recommended_lto_flags
         #   juce::juce_recommended_warning_flags
         )
+    if (APPLE)
+        # SonobusTW TW304: Apple's speech recognition (Call a song's microphone button)
+        target_link_libraries("${target_name}" PUBLIC "-framework Speech" "-framework AVFoundation")
+    endif()
             
 endfunction()
 

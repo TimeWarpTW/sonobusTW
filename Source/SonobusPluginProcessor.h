@@ -694,6 +694,9 @@ public:
     // TW296: Lounge / 305Keepers / NJAMP songs open on Ultimate Guitar (for you)
     void setUgSonglists (bool yes) { mState.state.setProperty("twUgSonglists", yes, nullptr); }
     bool getUgSonglists() const { return (bool) mState.state.getProperty("twUgSonglists", false); }
+    // TW304: always listening for "find" + a song's name (Call a song > More options > Voice)
+    void setVoiceFind (bool yes) { mState.state.setProperty("twVoiceFind", yes, nullptr); }
+    bool getVoiceFind() const { return (bool) mState.state.getProperty("twVoiceFind", false); }
     void setUgPro (bool yes) { mState.state.setProperty("twUgPro", yes, nullptr); }
     bool getUgPro() const { return (bool) mState.state.getProperty("twUgPro", false); }
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)

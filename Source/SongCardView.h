@@ -3,6 +3,7 @@
 // for calling a song (with suggestions from songs called before, and tonight's list).
 
 #pragma once
+#include "TwVoice.h"
 
 #include <JuceHeader.h>
 #include "SonobusPluginProcessor.h"
@@ -388,6 +389,95 @@ private:
     bool over = false;
 };
 
+// TW304: a microphone at the right end of the song title box (left of its x): click it and say a song's name;
+// the words go into the box as you speak (so the search runs), and it stops by itself after a short pause
+class VoiceMic : public Component, public SettableTooltipClient, private Timer
+{
+public:
+    explicit VoiceMic (TextEditor & e) : editor(e)
+    {
+        setMouseCursor(MouseCursor::PointingHandCursor);
+        setTooltip(TRANS("Say a song's name: click, then speak. Your sending is muted while it listens, so the room doesn't hear you."));
+        editor.addAndMakeVisible(this);
+        editor.setBorder(BorderSize<int>(1, 1, 1, 52));   // (room for the microphone and the x)
+        setVisible(TwVoice::available());
+    }
+    ~VoiceMic() override { onEnd = nullptr; onWords = nullptr; onStart = nullptr; if (mine) TwVoice::stop(); }
+    std::function<StringArray()> hints;               // song titles to expect
+    std::function<void()> onStart;                    // (mute sending)
+    std::function<void(const String &)> onWords;      // the words so far
+    std::function<void(const String &)> onEnd;        // finished; the text says what went wrong, if anything
+    bool isListening() const { return mine && TwVoice::listening(); }
+    void place() { const int sz = jmin(22, editor.getHeight() - 4); setBounds(editor.getWidth() - sz * 2 - 8, (editor.getHeight() - sz) / 2, sz, sz); }
+    void click()
+    {
+        if (isListening()) { TwVoice::stop(); return; }
+        mine = true;
+        heard = false;
+        askedMs = startedMs = lastWordsMs = Time::getMillisecondCounter();
+        if (onStart) onStart();
+        Component::SafePointer<VoiceMic> safeThis(this);
+        TwVoice::start(hints ? hints() : StringArray(),
+            [safeThis] (const String & text, bool) {
+                if (safeThis == nullptr) return;
+                safeThis->heard = true;
+                safeThis->lastWordsMs = Time::getMillisecondCounter();
+                if (safeThis->onWords) safeThis->onWords(text);
+            },
+            [safeThis] (const String & error) {
+                if (safeThis == nullptr) return;
+                safeThis->mine = false;
+                safeThis->stopTimer();
+                safeThis->repaint();
+                if (safeThis->onEnd) safeThis->onEnd(error);
+            });
+        startTimer(100);
+        repaint();
+    }
+    void paint (Graphics & g) override
+    {
+        const bool on = isListening();
+        auto b = getLocalBounds().toFloat().reduced(1.0f);
+        const auto txt = editor.findColour(TextEditor::textColourId);
+        if (on) {
+            const float pulse = 0.55f + 0.45f * std::sin((float) (Time::getMillisecondCounter() % 1000) / 1000.0f * MathConstants<float>::twoPi);
+            g.setColour(Colour(0xffe04040).withAlpha(0.35f + 0.4f * pulse));
+            g.fillEllipse(b);
+        }
+        else if (over) { g.setColour(txt.withAlpha(0.18f)); g.fillEllipse(b); }
+        // a microphone: rounded head, a cup under it, a stand
+        const auto c = on ? Colours::white : txt.withAlpha(over ? 1.0f : 0.7f);
+        g.setColour(c);
+        const float w = b.getWidth(), x = b.getCentreX(), top = b.getY() + w * 0.18f;
+        g.fillRoundedRectangle(x - w * 0.13f, top, w * 0.26f, w * 0.40f, w * 0.13f);
+        Path cup;
+        cup.addCentredArc(x, top + w * 0.30f, w * 0.22f, w * 0.22f, 0.0f, MathConstants<float>::halfPi, MathConstants<float>::pi * 1.5f, true);
+        g.strokePath(cup, PathStrokeType(1.5f));
+        g.drawLine(x, top + w * 0.52f, x, top + w * 0.64f, 1.5f);
+        g.drawLine(x - w * 0.12f, top + w * 0.64f, x + w * 0.12f, top + w * 0.64f, 1.5f);
+    }
+    void mouseEnter (const MouseEvent &) override { over = true; repaint(); }
+    void mouseExit (const MouseEvent &) override { over = false; repaint(); }
+    void mouseUp (const MouseEvent & e) override { if (contains(e.getPosition())) click(); }
+private:
+    void timerCallback() override
+    {
+        repaint();   // (the pulse)
+        if (! isListening()) return;
+        const uint32 t = Time::getMillisecondCounter();
+        if (! TwVoice::hearing()) {   // (still waiting for the macOS permission question: up to a minute)
+            startedMs = lastWordsMs = t;
+            if (t - askedMs > 60000) TwVoice::stop();
+            return;
+        }
+        // done: a short pause after some words, or nothing said for 8 s, or 15 s in all
+        if ((heard && t - lastWordsMs > 1500) || (! heard && t - startedMs > 8000) || t - startedMs > 15000) TwVoice::stop();
+    }
+    TextEditor & editor;
+    bool over = false, mine = false, heard = false;
+    uint32 askedMs = 0, startedMs = 0, lastWordsMs = 0;
+};
+
 // TW224: closes the Call a song window (set by SongWindow, below)
 // TW235: a small x (draws itself; onClick when pressed) - the "clear the list" x above the songs list
 class SmallX : public Component, public SettableTooltipClient
@@ -459,6 +549,31 @@ public:
         for (auto * e : { &keyEdit, &tempoEdit, &notesEdit, &linkEdit }) e->setVisible(false);
         titleClear.hasText = [this] { return !titleEdit.isEmpty() || linkEdit.getText().trim().isNotEmpty(); };
         titleClear.onClear = [this] { linkEdit.clear(); lastLinkText.clear(); prefillLink.clear(); setStatus({}); };
+        // TW304: say a song's name (the microphone in the title box)
+        titleMic.hints = [this] {
+            StringArray t;
+            for (auto & c : recent) t.addIfNotAlreadyThere(c.title.upToFirstOccurrenceOf(" - ", false, false).trim());
+            t.removeEmptyStrings();
+            return t;
+        };
+        titleMic.onStart = [this] {
+            setStatus(TRANS("Listening... say the song's name."));
+            if (auto * m = proc.getValueTreeState().getParameter(SonobusAudioProcessor::paramMainSendMute))
+                if (m->getValue() < 0.5f) { m->setValueNotifyingHost(1.0f); voiceMuted = true; }
+        };
+        titleMic.onWords = [this] (const String & words) {
+            linkEdit.clear(); lastLinkText.clear(); prefillLink.clear();
+            titleEdit.setText(words, true);   // (as if typed: the search runs)
+            titleEdit.moveCaretToEnd();
+        };
+        titleMic.onEnd = [this] (const String & error) {
+            if (voiceMuted) {
+                voiceMuted = false;
+                if (auto * m = proc.getValueTreeState().getParameter(SonobusAudioProcessor::paramMainSendMute)) m->setValueNotifyingHost(0.0f);
+            }
+            setStatus(error);
+            titleEdit.grabKeyboardFocus();
+        };
         // TW165: two buttons instead of Find + a "Show everyone" tick box:
         // "Play for everyone" calls the song for the room (its chart pops up for everyone),
         // "Just show me" only opens the chart for you.
@@ -685,6 +800,24 @@ public:
             std::cout << "UGPRO songlists setting: " << (on ? "on" : "off") << std::endl;
         };
         addAndMakeVisible(ugListsToggle);
+        // TW304: always listening for "find" + a song's name
+        voiceLabel.setText(TRANS("Voice:"), dontSendNotification);
+        addAndMakeVisible(voiceLabel);
+        voiceFindToggle.setButtonText(TRANS("Listen for \"find\" + a song name"));
+        voiceFindToggle.setTooltip(TRANS("While this is on, SonobusTW listens all the time: say \"find\" and a song's name (\"find Mustang Sally\") and Call a song opens with it, ready to pick. Only what follows \"find\" does anything. The room hears you say it (sending isn't muted). Uses a little more power while on. With Dictation on (System Settings > Keyboard > Dictation) it all stays on this Mac; otherwise Apple's online recognition hears it."));
+        voiceFindToggle.setToggleState(proc.getVoiceFind(), dontSendNotification);
+        voiceFindToggle.onClick = [this] {
+            const bool on = voiceFindToggle.getToggleState();
+            proc.setVoiceFind(on);
+            TwVoice::setFindListening(on);
+            std::cout << "VOICE find setting: " << (on ? "on" : "off") << std::endl;
+            updateTabletAddress();
+        };
+        addAndMakeVisible(voiceFindToggle);
+        voiceFindStatus.setFont(Font(12.0f));
+        voiceFindStatus.setColour(Label::textColourId, Colour(0xffa9c8e8));
+        addAndMakeVisible(voiceFindStatus);
+        if (! TwVoice::available()) voiceFindToggle.setEnabled(false);
         updateTabletAddress();
         updateJazzControls();
 
@@ -795,7 +928,7 @@ public:
     {
         moreOpen() = open;
         moreButton.setButtonText((open ? String(CharPointer_UTF8("\xe2\x96\xbe  ")) : String(CharPointer_UTF8("\xe2\x96\xb8  "))) + TRANS("More options"));
-        for (Component * c : std::initializer_list<Component*> { &leaderLabel, &leaderButton, &sitesLabel, &forgetSitesButton, &ugProLabel, &ugProToggle, &ugListsToggle,
+        for (Component * c : std::initializer_list<Component*> { &leaderLabel, &leaderButton, &sitesLabel, &forgetSitesButton, &ugProLabel, &ugProToggle, &ugListsToggle, &voiceLabel, &voiceFindToggle, &voiceFindStatus,
                                                                  &pagesLabel, &pagesChoice, &chartWhereLabel, &chartWhere, &chartScreen, &autoToggle, &logButton, &clearButton })
             c->setVisible(open);
         tabletAddress.setVisible(open && proc.getChartTablet());   // TW288
@@ -820,6 +953,7 @@ public:
         r.removeFromTop(4);
         titleEdit.setBounds(r.removeFromTop(40));
         titleClear.place();   // TW221
+        titleMic.place();     // TW304
         nameLine.setBounds(r.removeFromTop(20).withTrimmedLeft(4));   // TW278: "Song name: ..." for a pasted link
         // TW274: no link box (a link goes in the title box) and no Key / Tempo / Note boxes
         linkEdit.setBounds(0, 0, 300, 26);
@@ -867,6 +1001,12 @@ public:
                 ugProLabel.setBounds(urow.removeFromLeft(108));
                 ugProToggle.setBounds(urow);
                 ugListsToggle.setBounds(row().withTrimmedLeft(108));   // TW296
+            }
+            {
+                auto vrow = row();   // TW304
+                voiceLabel.setBounds(vrow.removeFromLeft(108));
+                voiceFindToggle.setBounds(vrow.removeFromLeft(250));
+                voiceFindStatus.setBounds(vrow);
             }
             {
                 auto prow = row();   // TW200
@@ -1344,6 +1484,11 @@ public:
         std::cout << "SONGSEARCH after " << (link ? "link" : "title") << " x: title \"" << titleEdit.getText() << "\", link \"" << linkEdit.getText() << "\"" << std::endl;
     }
     void twTestPaste (const String & text) { titleEdit.setText(text, true); }
+    // TW304: a song name said after "find": into the box, as if typed (the search runs)
+    void sayTitle (const String & song) { linkEdit.clear(); lastLinkText.clear(); prefillLink.clear(); titleEdit.setText(song, true); titleEdit.moveCaretToEnd(); }
+    void twTestVoice() { titleMic.click(); }   // TW304 test copies: as if you clicked the microphone
+    String twTestBox() const { return titleEdit.getText(); }
+    String twTestStatus() const { return recentLabel.getText(); }
     // TW278 test copies: paste in the title box, then (3 s later) show the box and the name line and call it for everyone
     // TW301 test copies: drop a file, then (2 s later) call it for everyone (or show it just to you)
     void twTestDrop (const String & path, bool everyone)
@@ -1768,6 +1913,10 @@ private:
             if (adbTick++ % 5 == 0) TabletAdb::refreshStatus();
             const String st = TabletAdb::status();
             if (st.isNotEmpty() && st != adbStatus.getText()) adbStatus.setText(st, dontSendNotification);
+        }
+        {   // TW304: what "find" listening is doing
+            const String vs = TwVoice::findListening() ? TwVoice::findStatus() : String();
+            if (vs != voiceFindStatus.getText()) { voiceFindStatus.setText(vs, dontSendNotification); voiceFindStatus.setTooltip(vs); }
         }
         const auto & sv = TabletChart::server();
         const String t = sv.running() ? TRANS("On the tablet, open: ") + sv.address() : String();
@@ -2577,6 +2726,11 @@ private:
     bool dropHover = false;
     TextEditor titleEdit, keyEdit, tempoEdit, notesEdit, linkEdit;
     ClearX titleClear { titleEdit }, linkClear { linkEdit };   // TW221: the x that empties each box
+    VoiceMic titleMic { titleEdit };   // TW304: say the song (after titleClear: it widens the box's right border)
+    bool voiceMuted = false;           // TW304: sending was muted for listening (unmuted after)
+    // TW304: the window closed while listening: unmute (the microphone's own "finished" doesn't come then)
+    struct UnmuteOnClose { SongPanel & p; ~UnmuteOnClose() { if (p.voiceMuted) if (auto * m = p.proc.getValueTreeState().getParameter(SonobusAudioProcessor::paramMainSendMute)) m->setValueNotifyingHost(0.0f); } };
+    UnmuteOnClose unmuteOnClose { *this };
     ListBox recentList;
     TextButton clearButton, logButton, findButton;
     TextButton previewButton;    // TW165: Just show me (was Find with "Show everyone" unticked)
@@ -2587,7 +2741,7 @@ private:
     Label leaderLabel;               // TW274: "Chart leader:" (in More options)
     TextButton moreButton;           // TW274: More options (opens / closes the settings at the bottom)
     static bool & moreOpen() { static bool b = false; return b; }   // TW274: (as you left it, while SonobusTW is open)
-    static constexpr int closedHeight = 586, moreHeight = 246;
+    static constexpr int closedHeight = 586, moreHeight = 276;   // (TW304: + Voice)
     int moreH() const { return moreHeight - (proc.getChartTablet() ? 0 : 30) + (proc.getChartTablet() ? 30 + (proc.getTabletCloseUg() ? 30 : 0) : 0); }   // TW294: + the Android tablet lines   // TW288: the tablet address line only with Tablet      // TW274: the window's height, and what More options adds
     ComboBox chartScreen;            // TW254: 2nd screen / This screen
     bool lastLead = true;
@@ -2631,6 +2785,9 @@ private:
     Label ugProLabel;           // TW286
     ToggleButton ugProToggle;
     ToggleButton ugListsToggle; // TW296
+    Label voiceLabel;           // TW304
+    ToggleButton voiceFindToggle;
+    Label voiceFindStatus;
     Label listLabel;
     ListChoiceBox listChoice;   // TW217: saved songlists have an x to remove them
     bool searching = false;

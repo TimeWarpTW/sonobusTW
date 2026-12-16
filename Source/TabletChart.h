@@ -333,11 +333,18 @@ poll();
         {
             while (!threadShouldExit()) {
                 answerWaiting();   // TW289
-                if (listener == nullptr || listener->waitUntilReady(true, 150) != 1) continue;
+                readPending();     // TW304
+                if (listener == nullptr || listener->waitUntilReady(true, pending.empty() ? 150 : 20) != 1) continue;
                 std::unique_ptr<StreamingSocket> c(listener->waitForNextConnection());
-                if (c != nullptr) answer(c);
+                if (c == nullptr) continue;
+                // TW304: not read here and now - Chrome often opens a connection early and only asks for something
+                // later (e.g. when it comes back after Android closed it), so each one waits its turn (up to 10 s)
+                // while the others are answered
+                if (pending.size() >= 32) pending.erase(pending.begin());
+                pending.push_back({ std::move(c), {}, Time::getMillisecondCounter() + 10000 });
             }
             waiting.clear();
+            pending.clear();
         }
 
     private:
@@ -442,21 +449,44 @@ poll();
             }
         }
 
-        void answer (std::unique_ptr<StreamingSocket> & cp)
+        // TW304: connections whose request hasn't fully arrived yet. One that sends nothing is closed quietly after
+        // 10 s: it used to get "Only GET" after 2 s, which Chrome then showed on the tablet when it used that connection
+        struct Pending { std::unique_ptr<StreamingSocket> sock; String got; uint32 until; };
+        std::vector<Pending> pending;
+        void readPending()
+        {
+            const uint32 t = Time::getMillisecondCounter();
+            for (size_t i = 0; i < pending.size();) {
+                auto & p = pending[i];
+                bool closed = false;
+                char buf[2048];
+                while (p.sock->waitUntilReady(true, 0) == 1) {
+                    const int n = p.sock->read(buf, (int) sizeof(buf) - 1, false);
+                    if (n <= 0) { closed = true; break; }
+                    buf[n] = 0;
+                    p.got += String::fromUTF8(buf, n);
+                    if (p.got.contains("\r\n\r\n") || p.got.length() > 8000) break;
+                }
+                const bool complete = p.got.contains("\r\n\r\n") || p.got.length() > 8000;
+                if (complete) {
+                    auto sock = std::move(p.sock);
+                    const String req = p.got;
+                    pending.erase(pending.begin() + (long) i);
+                    answer(sock, req);
+                    continue;
+                }
+                if (closed || (int32) (t - p.until) >= 0) {
+                    if (! closed && p.got.isEmpty()) std::cout << "TABLET a connection sent nothing for 10 s - closed it" << std::endl;
+                    pending.erase(pending.begin() + (long) i);   // (closes it without an answer)
+                    continue;
+                }
+                ++i;
+            }
+        }
+
+        void answer (std::unique_ptr<StreamingSocket> & cp, const String & req)
         {
             StreamingSocket & c = *cp;
-            // read the request's first line (the tablet only ever asks for "/" and "/now")
-            char buf[2048];
-            int got = 0;
-            while (got < (int) sizeof(buf) - 1 && c.waitUntilReady(true, 2000) == 1) {
-                const int n = c.read(buf + got, (int) sizeof(buf) - 1 - got, false);
-                if (n <= 0) break;
-                got += n;
-                buf[got] = 0;
-                if (String(buf).contains("\r\n\r\n")) break;
-            }
-            buf[jmax(0, got)] = 0;
-            const String req(buf);
             const String path = req.fromFirstOccurrenceOf(" ", false, false).upToFirstOccurrenceOf(" ", false, false).upToFirstOccurrenceOf("?", false, false);
             if (!req.startsWith("GET ")) send(c, "text/plain", "Only GET", "405 Method Not Allowed");
             else if (path == "/" || path == "/index.html") send(c, "text/html; charset=utf-8", pageHtml());

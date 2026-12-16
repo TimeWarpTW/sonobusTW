@@ -1004,6 +1004,19 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     { const ScopedLock sl(TabletAdb::lock()); TabletAdb::savedAddress() = processor.getTabletAdbAddress(); }
     TabletAdb::onFoundAddress() = [&proc = processor] (const String & a) { proc.setTabletAdbAddress(a); };   // TW300: remembered for next time
     ChartView::personalLink() = [] (const String & url, const String & title, std::function<void(const String &)> done) { SongSearch::personalLink(url, title, done); };
+    // TW304: "find <song>" heard: Call a song opens with that song in the box (its search runs)
+    TwVoice::onFind() = [this] (const String & song) {
+        showSongPanel();
+        if (SongWindow::isOpen() && SongWindow::window()->panel() != nullptr) SongWindow::window()->panel()->sayTitle(song);
+    };
+    TwVoice::findHints() = [&proc = processor] {
+        StringArray t;
+        const auto log = proc.getSongLog();
+        for (int i = log.size(); --i >= 0 && t.size() < 100;) t.addIfNotAlreadyThere(log.getReference(i).title.upToFirstOccurrenceOf(" - ", false, false).trim());
+        t.removeEmptyStrings();
+        return t;
+    };
+    if (processor.getVoiceFind()) TwVoice::setFindListening(true);
     ChartView::mainWindowArea() = [this]() { return getScreenBounds(); };
     ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };
     // TW219: a chart clicked on a web page in the Chart window: called for everyone, with its name in Now Playing
@@ -2262,6 +2275,9 @@ SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
 
     LoungeSongs::close();   // SonobusTW: the Lounge Songs window goes with it
     TabletChart::server().stop();   // TW261
+    TwVoice::setFindListening(false);   // TW304
+    TwVoice::onFind() = nullptr;
+    TwVoice::findHints() = nullptr;
     ChartView::onChanged() = nullptr;
     ChartView::onPick() = nullptr;   // TW219
     ChartView::onFollowed() = nullptr;   // TW226
