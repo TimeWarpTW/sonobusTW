@@ -286,6 +286,18 @@ namespace TwVoice
         }
         return found;
     }
+    // TW312: "close chart" (or "close the chart", "close charts") said together
+    static bool saidCloseChart (const juce::String & heard)
+    {
+        juce::StringArray w = juce::StringArray::fromTokens (heard.toLowerCase().replaceCharacters (".,!?:;-", "       "), " ", "");
+        w.removeEmptyStrings();
+        for (int k = 0; k + 1 < w.size(); ++k) {
+            if (w[k] != "close") continue;
+            const juce::String next = w[k + 1] == "the" && k + 2 < w.size() ? w[k + 2] : w[k + 1];
+            if (next == "chart" || next == "charts") return true;
+        }
+        return false;
+    }
     static int choicePending = 0;
     static juce::uint32 choicePendingMs = 0;
     static void choiceFire()
@@ -395,6 +407,12 @@ namespace TwVoice
             const bool dictationOff = error != nil && [[error domain] isEqualToString: @"kLSRErrorDomain"] && [error code] == 201;
             juce::MessageManager::callAsync ([g, text, last, dictationOff] {
                 if (g != findGen || ! wanted()) return;
+                if (findWanted && saidCloseChart (text)) {   // TW312
+                    std::cout << "VOICE heard \"close chart\"" << std::endl;
+                    findRestartSoon (400);
+                    if (auto & f = onCloseChart()) f();
+                    return;
+                }
                 if (viewOpen() && saidView (text)) { viewFire(); return; }   // TW305
                 if (choiceOpen()) {   // TW311
                     const int n = saidChoice (text);
@@ -477,4 +495,6 @@ namespace TwVoice
         choiceUntil = 0; choicePending = 0;
         std::cout << "VOICE choice listening ended (the list closed)" << std::endl;
     }
+
+    std::function<void()> & onCloseChart() { static std::function<void()> f; return f; }
 }

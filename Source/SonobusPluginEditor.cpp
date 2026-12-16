@@ -1011,6 +1011,24 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     };
     // TW305: "view" said soon after: Call a song's green button
     TwVoice::onView() = [] { if (SongWindow::isOpen() && SongWindow::window()->panel() != nullptr) SongWindow::window()->panel()->sayView(); };
+    // TW312: "close chart" said: the called song's chart closes (Chart window, or its web browser tab) and
+    // Call a song comes back (as you left it, if you called the song from there)
+    TwVoice::onCloseChart() = [this] {
+        const bool window = ChartView::isOpen();
+        const bool browserTab = ! ChartView::inApp() && ChartView::lastBrowserChart().isNotEmpty();
+        const bool tablet = TabletChart::server().running();
+        if (! window && ! browserTab && ! tablet) { std::cout << "SONGSEARCH voice: \"close chart\" - no chart is showing" << std::endl; return; }
+        std::cout << "SONGSEARCH voice: \"close chart\" - closing " << (window ? "the Chart window" : browserTab ? "its web browser tab" : "nothing (it's on the tablet)") << std::endl;
+        if (window) ChartView::close();
+        else if (browserTab) ChartView::replaceBrowserChart({});
+        Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+        MessageManager::callAsync([safeThis] {   // (after the Chart window's own "closed": it may have brought Call a song back already)
+            if (! safeThis) return;
+            if (! SongWindow::isOpen() && safeThis->mSongResumePending) safeThis->resumeSongPanel();
+            if (! SongWindow::isOpen()) safeThis->showSongPanel();
+            else SongWindow::front();
+        });
+    };
     TwVoice::onChoice() = [] (int n) { if (SongWindow::isOpen() && SongWindow::window()->panel() != nullptr) SongWindow::window()->panel()->sayChoice(n); };   // TW311
     TwVoice::findHints() = [&proc = processor] {
         StringArray t;
@@ -2282,6 +2300,7 @@ SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
     TwVoice::onFind() = nullptr;
     TwVoice::onView() = nullptr;
     TwVoice::onChoice() = nullptr;
+    TwVoice::onCloseChart() = nullptr;
     TwVoice::findHints() = nullptr;
     ChartView::onChanged() = nullptr;
     ChartView::onPick() = nullptr;   // TW219

@@ -811,7 +811,7 @@ public:
         voiceLabel.setText(TRANS("Voice:"), dontSendNotification);
         addAndMakeVisible(voiceLabel);
         voiceFindToggle.setButtonText(TRANS("Listen for \"find\" + a song name"));
-        voiceFindToggle.setTooltip(TRANS("While this is on, SonobusTW listens all the time: say \"find\" and a song's name (\"find Mustang Sally\") and Call a song opens with it, ready to pick. Then \"view\" presses the green button, and if a list of songs pops up, \"third choice\" (or \"number 3\") picks that one. Only what follows \"find\" does anything. The room hears you say it (sending isn't muted). Uses a little more power while on. With Dictation on (System Settings > Keyboard > Dictation) it all stays on this Mac; otherwise Apple's online recognition hears it."));
+        voiceFindToggle.setTooltip(TRANS("While this is on, SonobusTW listens all the time: say \"find\" and a song's name (\"find Mustang Sally\") and Call a song opens with it, ready to pick. Then \"view\" presses the green button, and if a list of songs pops up, \"third choice\" (or \"number 3\") picks that one. \"Close chart\" closes the chart and brings Call a song back. Only what follows \"find\" does anything. The room hears you say it (sending isn't muted). Uses a little more power while on. With Dictation on (System Settings > Keyboard > Dictation) it all stays on this Mac; otherwise Apple's online recognition hears it."));
         voiceFindToggle.setToggleState(proc.getVoiceFind(), dontSendNotification);
         voiceFindToggle.onClick = [this] {
             const bool on = voiceFindToggle.getToggleState();

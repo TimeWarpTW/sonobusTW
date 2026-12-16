@@ -41,4 +41,7 @@ namespace TwVoice
     void listenForChoice (int count, int seconds);
     void stopChoice();
     std::function<void (int n)> & onChoice();
+
+    // TW312: while "Listen for find" is on, "close chart" said: onCloseChart() (it decides if there's a chart to close)
+    std::function<void()> & onCloseChart();
 }

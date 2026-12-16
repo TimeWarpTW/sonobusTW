@@ -22,5 +22,6 @@ namespace TwVoice
     void listenForChoice (int, int) {}
     void stopChoice() {}
     std::function<void (int)> & onChoice() { static std::function<void (int)> f; return f; }
+    std::function<void()> & onCloseChart() { static std::function<void()> f; return f; }
 }
 #endif

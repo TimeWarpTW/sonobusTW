@@ -246,6 +246,7 @@ public:
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testWhosHerePic;      // --test-whoshere-pic <file.png> (TW234)
     String testSendDelay;        // --test-send-delay <dir> <ms>: pictures before/after setting Send Delay to everyone
+    String testVoiceClose;       // --test-voice-close <recording>: a chart in the Chart window, then the recording is heard (TW312)
     String testVoiceChoice;      // --test-voice-choice "<title>|<recording>": "Just show me" a Ultimate Guitar title with several matches, then the recording picks one (TW311)
     String testDriveChart;       // --test-drive-chart "<link>|<picture folder>": opens a Google Drive chart in the Chart window (TW310)
     String testStayOpen;         // --test-stay-open <0|1>: call two songs from Call a song, with Stay open off/on (TW307)
@@ -723,6 +724,10 @@ public:
             if (arglist.containsOption("--test-send-delay")) {
                 const int idx = arglist.indexOfOption("--test-send-delay");
                 if (idx >= 0 && idx + 2 < arglist.size()) testSendDelay = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
+            }
+            if (arglist.containsOption("--test-voice-close")) {
+                const int idx = arglist.indexOfOption("--test-voice-close");
+                if (idx >= 0 && idx + 1 < arglist.size()) testVoiceClose = arglist[idx + 1].text.trim();
             }
             if (arglist.containsOption("--test-voice-choice")) {
                 const int idx = arglist.indexOfOption("--test-voice-choice");
@@ -1566,6 +1571,12 @@ public:
                                 std::cout << "SENDDELAY set to " << ms << " ms for everyone" << std::endl;
                             });
                             Timer::callAfterDelay(24000, [snapAndLog] { snapAndLog("after"); });
+                        }
+                        if (testVoiceClose.isNotEmpty()) {   // TW312
+                            twSetEnv("TW_VOICE_FIND_FILE", testVoiceClose.toRawUTF8(), 1);
+                            Timer::callAfterDelay(4000, [] { ChartView::inApp() = true; ChartView::open("https://example.com/", "Close test"); });
+                            Timer::callAfterDelay(7000, [] { std::cout << "CLOSETEST before: Chart window " << (ChartView::isOpen() ? "open" : "closed") << ", Call a song " << (SongWindow::isOpen() ? "open" : "closed") << std::endl; TwVoice::setFindListening(true); });
+                            Timer::callAfterDelay(20000, [] { std::cout << "CLOSETEST after: Chart window " << (ChartView::isOpen() ? "open" : "closed") << ", Call a song " << (SongWindow::isOpen() ? "open" : "closed") << std::endl; });
                         }
                         if (testVoiceChoice.isNotEmpty()) {   // TW311
                             auto * proc = sonoproc;
