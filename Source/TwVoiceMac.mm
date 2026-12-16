@@ -62,6 +62,34 @@ namespace TwVoice
         if (findWanted) findRestartSoon (600);
     }
 
+    // TW304: the microphone's sound for the recogniser: inputs 1 and 2 mixed into one channel (it expects one voice;
+    // an interface like the MOTU M4 gives 8 - its inputs plus "loopback", the computer's own sound - which it can't use).
+    // A private copy: what SonobusTW sends and plays is untouched.
+    static void listenTo (AVAudioInputNode * input, AVAudioFormat * format, SFSpeechAudioBufferRecognitionRequest * req)
+    {
+        const AVAudioChannelCount used = juce::jmin ((AVAudioChannelCount) 2, format.channelCount);
+        std::cout << "VOICE microphone: " << (int) format.channelCount << " channel(s) at " << (int) format.sampleRate << " Hz - listening to input"
+                  << (used > 1 ? "s 1 and 2 mixed" : " 1") << std::endl;
+        AVAudioFormat * mono = [[AVAudioFormat alloc] initStandardFormatWithSampleRate: format.sampleRate channels: 1];
+        [input installTapOnBus: 0 bufferSize: 1024 format: format block: ^(AVAudioPCMBuffer * buffer, AVAudioTime *) {
+            float * const * in = buffer.floatChannelData;
+            const AVAudioFrameCount frames = buffer.frameLength;
+            if (in == nullptr || frames == 0 || buffer.format.isInterleaved) { [req appendAudioPCMBuffer: buffer]; return; }
+            AVAudioPCMBuffer * one = [[AVAudioPCMBuffer alloc] initWithPCMFormat: mono frameCapacity: frames];
+            one.frameLength = frames;
+            float * out = one.floatChannelData[0];
+            const AVAudioChannelCount n = juce::jmin (used, buffer.format.channelCount);
+            for (AVAudioFrameCount i = 0; i < frames; ++i) {
+                float v = 0.0f;
+                for (AVAudioChannelCount c = 0; c < n; ++c) v += in[c][i];
+                out[i] = v;   // (summed, not averaged: a mic panned to one side keeps its full level)
+            }
+            [req appendAudioPCMBuffer: one];
+            [one release];
+        }];
+        [mono release];   // (the block keeps it)
+    }
+
     static void begin (const juce::StringArray & hints)
     {
         lastHints = hints;
@@ -95,10 +123,7 @@ namespace TwVoice
             AVAudioInputNode * input = [engine inputNode];
             AVAudioFormat * format = [input outputFormatForBus: 0];
             if (format == nil || format.sampleRate <= 0 || format.channelCount == 0) { finish ("No microphone found (the Mac's sound input)."); return; }
-            SFSpeechAudioBufferRecognitionRequest * req = request;
-            [input installTapOnBus: 0 bufferSize: 1024 format: format block: ^(AVAudioPCMBuffer * buffer, AVAudioTime *) {
-                [req appendAudioPCMBuffer: buffer];
-            }];
+            listenTo (input, format, request);
             [engine prepare];
             NSError * err = nil;
             if (! [engine startAndReturnError: &err]) {
@@ -114,7 +139,8 @@ namespace TwVoice
             juce::String problem;
             const bool dictationOff = error != nil && [[error domain] isEqualToString: @"kLSRErrorDomain"] && [error code] == 201 && text.isEmpty();
             if (error != nil) std::cout << "VOICE recognizer said: " << [[error domain] UTF8String] << " " << (int) [error code] << ": " << [[error localizedDescription] UTF8String] << std::endl;
-            if (error != nil && text.isEmpty() && lastText.isEmpty()) problem = "Nothing was heard - try again a little closer to the microphone.";
+            if (error != nil && text.isEmpty() && lastText.isEmpty())
+                problem = "Nothing was heard - try again a little closer to the microphone. (Apple: " + juce::String ([[error localizedDescription] UTF8String]) + ")";
             if (dictationOff) problem = "Saying a song needs Dictation: turn it on in System Settings > Keyboard > Dictation.";
             juce::MessageManager::callAsync ([mine, text, last, problem, dictationOff] {
                 if (mine != session || ! active) return;
@@ -279,10 +305,7 @@ namespace TwVoice
             AVAudioInputNode * input = [fEngine inputNode];
             AVAudioFormat * format = [input outputFormatForBus: 0];
             if (format == nil || format.sampleRate <= 0 || format.channelCount == 0) { fStatus = "No microphone found - trying again soon."; findRestartSoon (10000); return; }
-            SFSpeechAudioBufferRecognitionRequest * req = fRequest;
-            [input installTapOnBus: 0 bufferSize: 1024 format: format block: ^(AVAudioPCMBuffer * buffer, AVAudioTime *) {
-                [req appendAudioPCMBuffer: buffer];
-            }];
+            listenTo (input, format, fRequest);
             [fEngine prepare];
             NSError * err = nil;
             if (! [fEngine startAndReturnError: &err]) { fStatus = "The microphone couldn't start - trying again soon."; findRestartSoon (10000); return; }

@@ -561,7 +561,11 @@ public:
             if (auto * m = proc.getValueTreeState().getParameter(SonobusAudioProcessor::paramMainSendMute))
                 if (m->getValue() < 0.5f) { m->setValueNotifyingHost(1.0f); voiceMuted = true; }
         };
-        titleMic.onWords = [this] (const String & words) {
+        titleMic.onWords = [this] (const String & said) {
+            // (a "find" said first, out of habit from "find" listening, isn't part of the song's name)
+            String words = said.trim();
+            if (words.toLowerCase().startsWith("find") && (words.length() == 4 || ! CharacterFunctions::isLetterOrDigit(words[4])))
+                words = words.substring(4).trimCharactersAtStart(" ,.:;!?-").trim();
             linkEdit.clear(); lastLinkText.clear(); prefillLink.clear();
             titleEdit.setText(words, true);   // (as if typed: the search runs)
             titleEdit.moveCaretToEnd();
