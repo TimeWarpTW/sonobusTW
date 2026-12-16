@@ -811,7 +811,7 @@ public:
         voiceLabel.setText(TRANS("Voice:"), dontSendNotification);
         addAndMakeVisible(voiceLabel);
         voiceFindToggle.setButtonText(TRANS("Listen for \"find\" + a song name"));
-        voiceFindToggle.setTooltip(TRANS("While this is on, SonobusTW listens all the time: say \"find\" and a song's name (\"find Mustang Sally\") and Call a song opens with it, ready to pick. Only what follows \"find\" does anything. The room hears you say it (sending isn't muted). Uses a little more power while on. With Dictation on (System Settings > Keyboard > Dictation) it all stays on this Mac; otherwise Apple's online recognition hears it."));
+        voiceFindToggle.setTooltip(TRANS("While this is on, SonobusTW listens all the time: say \"find\" and a song's name (\"find Mustang Sally\") and Call a song opens with it, ready to pick. Then \"view\" presses the green button, and if a list of songs pops up, \"third choice\" (or \"number 3\") picks that one. Only what follows \"find\" does anything. The room hears you say it (sending isn't muted). Uses a little more power while on. With Dictation on (System Settings > Keyboard > Dictation) it all stays on this Mac; otherwise Apple's online recognition hears it."));
         voiceFindToggle.setToggleState(proc.getVoiceFind(), dontSendNotification);
         voiceFindToggle.onClick = [this] {
             const bool on = voiceFindToggle.getToggleState();
@@ -1507,17 +1507,30 @@ public:
     }
     void twTestPaste (const String & text) { titleEdit.setText(text, true); }
     // TW304: a song name said after "find": into the box, as if typed (the search runs)
-    void sayTitle (const String & song) { linkEdit.clear(); lastLinkText.clear(); prefillLink.clear(); titleEdit.setText(song, true); titleEdit.moveCaretToEnd(); }
+    void sayTitle (const String & song) { lastVoiceMs() = Time::getMillisecondCounter(); linkEdit.clear(); lastLinkText.clear(); prefillLink.clear(); titleEdit.setText(song, true); titleEdit.moveCaretToEnd(); }
+    // TW311: when you last used your voice here ("find ..." or "view"): a "Which one?" list soon after listens for "third choice"
+    static uint32 & lastVoiceMs() { static uint32 t = 0; return t; }
+    static bool voiceRecently() { return lastVoiceMs() != 0 && Time::getMillisecondCounter() - lastVoiceMs() < 90000; }
+    // TW311: "third choice" said: the 3rd song in the list, as if you clicked it
+    void sayChoice (int n)
+    {
+        if (! showingMatches || ! isPositiveAndBelow(n - 1, matches.size())) { std::cout << "SONGSEARCH voice: choice " << n << " - no such song in the list" << std::endl; return; }
+        std::cout << "SONGSEARCH voice: choice " << n << " - \"" << matches.getReference(n - 1).title << "\"" << std::endl;
+        PopupMenu::dismissAllActiveMenus();
+        twTestPickMatch(n - 1);
+    }
     // TW305: "view" said: as if you pressed the green button (to everyone, or just you if someone else is chart leader)
     void sayView()
     {
         const bool testing = SystemStats::getEnvironmentVariable("TW_VOICE_TEST_FILE", {}).isNotEmpty() || SystemStats::getEnvironmentVariable("TW_VOICE_FIND_FILE", {}).isNotEmpty();
+        lastVoiceMs() = Time::getMillisecondCounter();   // TW311
         std::cout << "SONGSEARCH voice: \"view\" - pressing " << findButton.getButtonText() << " for \"" << titleEdit.getText() << "\"" << (testing ? " (test copy: not really pressed)" : "") << std::endl;
         if (! testing) go(true);
     }
     void twTestMore (bool open) { setMoreOpen(open); }   // TW307 test copies
     static bool & startEmpty() { static bool b = false; return b; }   // TW307
     bool twTestStayShown() const { return stayToggle.isVisible() && stayToggle.getToggleState(); }
+    static void twTestVoiceUsed() { lastVoiceMs() = Time::getMillisecondCounter(); }   // TW311 test copies
     void twTestVoice() { titleMic.click(); }   // TW304 test copies: as if you clicked the microphone
     String twTestBox() const { return titleEdit.getText(); }
     String twTestStatus() const { return recentLabel.getText(); }
@@ -2271,11 +2284,14 @@ private:
         SafePointer<SongPanel> safeThis(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&findButton).withMinimumWidth(260),
                         [safeThis] (int picked) {
+                            TwVoice::stopChoice();   // TW311 (the list closed)
                             if (safeThis == nullptr) return;
                             if (picked == 900) { safeThis->useTyped(); return; }
                             if (picked == 901) { LoungeSongs::openInBrowser(RealBook::indexFor(RealBook::slugFor(safeThis->matchCard.title))); return; }
                             if (picked > 0) safeThis->twTestPickMatch(picked - 1);
                         });
+        // TW311: asked for by voice: "third choice", "number 2" ... picks one
+        if (voiceRecently() && TwVoice::available()) TwVoice::listenForChoice(jmin(10, matches.size()), 30);
     }
 
     // a found song picked: called for everyone - or, from the Find button, just shown to you

@@ -19,5 +19,8 @@ namespace TwVoice
     juce::String findStatus() { return "Mac only"; }
     void listenForView (int) {}
     std::function<void()> & onView() { static std::function<void()> f; return f; }
+    void listenForChoice (int, int) {}
+    void stopChoice() {}
+    std::function<void (int)> & onChoice() { static std::function<void (int)> f; return f; }
 }
 #endif

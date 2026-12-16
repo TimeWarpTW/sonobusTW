@@ -1011,6 +1011,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     };
     // TW305: "view" said soon after: Call a song's green button
     TwVoice::onView() = [] { if (SongWindow::isOpen() && SongWindow::window()->panel() != nullptr) SongWindow::window()->panel()->sayView(); };
+    TwVoice::onChoice() = [] (int n) { if (SongWindow::isOpen() && SongWindow::window()->panel() != nullptr) SongWindow::window()->panel()->sayChoice(n); };   // TW311
     TwVoice::findHints() = [&proc = processor] {
         StringArray t;
         const auto log = proc.getSongLog();
@@ -2280,6 +2281,7 @@ SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
     TwVoice::setFindListening(false);   // TW304
     TwVoice::onFind() = nullptr;
     TwVoice::onView() = nullptr;
+    TwVoice::onChoice() = nullptr;
     TwVoice::findHints() = nullptr;
     ChartView::onChanged() = nullptr;
     ChartView::onPick() = nullptr;   // TW219

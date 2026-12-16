@@ -35,4 +35,10 @@ namespace TwVoice
     // TW305: for a while after a song lands in Call a song by voice, "view" presses its green button
     void listenForView (int seconds);
     std::function<void()> & onView();
+
+    // TW311: while Call a song's "Which one?" list (count songs) is open after a voice call, "third choice",
+    // "number 3", "option 3", "third" ... picks that one: onChoice(n), n counted from 1. stopChoice: the list closed
+    void listenForChoice (int count, int seconds);
+    void stopChoice();
+    std::function<void (int n)> & onChoice();
 }

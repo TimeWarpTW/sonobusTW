@@ -24,7 +24,10 @@ namespace TwVoice
     static bool findWanted = false;
     static juce::uint32 viewUntil = 0;   // TW305: listening for "view" until then (0 = not)
     static bool viewOpen() { return viewUntil != 0 && (juce::int32) (viewUntil - juce::Time::getMillisecondCounter()) > 0; }
-    static bool wanted() { return findWanted || viewOpen(); }   // (the always-on listening is needed)
+    static juce::uint32 choiceUntil = 0;   // TW311: listening for "third choice" ... until then (0 = not)
+    static int choiceCount = 0;            // (how many songs the list offers)
+    static bool choiceOpen() { return choiceUntil != 0 && (juce::int32) (choiceUntil - juce::Time::getMillisecondCounter()) > 0; }
+    static bool wanted() { return findWanted || viewOpen() || choiceOpen(); }   // (the always-on listening is needed)
     static void findLetGo();
     static void findRestartSoon (int ms);
 
@@ -259,6 +262,48 @@ namespace TwVoice
         return false;
     }
 
+    // TW311: a choice said ("third choice", "number 3", "option three", "the third one", "3rd") -> 3; 0 = none.
+    // Ordinals count on their own; plain numbers only after "number", "choice", "option" or "pick" (or said alone).
+    static int saidChoice (const juce::String & heard)
+    {
+        static const char * ordinals[] = { "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth" };
+        static const char * shortOrd[] = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th" };
+        static const char * numbers[]  = { "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten" };
+        juce::StringArray w = juce::StringArray::fromTokens (heard.toLowerCase().replaceCharacters (".,!?:;-", "       "), " ", "");
+        w.removeEmptyStrings();
+        auto numberOf = [&] (const juce::String & t) -> int {
+            for (int i = 0; i < 10; ++i) if (t == numbers[i] || t == juce::String (i + 1)) return i + 1;
+            if (t == "won" || t == "to" || t == "too") return 0;   // (too easily misheard)
+            return 0;
+        };
+        int found = 0;   // (the last one said counts)
+        for (int k = 0; k < w.size(); ++k) {
+            const juce::String t = w[k];
+            for (int i = 0; i < 10; ++i) if (t == ordinals[i] || t == shortOrd[i]) found = i + 1;
+            if (t == "number" || t == "choice" || t == "option" || t == "pick" || t == "#")
+                if (k + 1 < w.size()) if (const int n = numberOf (w[k + 1])) found = n;
+            if (w.size() == 1) if (const int n = numberOf (t)) found = n;   // just "three"
+        }
+        return found;
+    }
+    static int choicePending = 0;
+    static juce::uint32 choicePendingMs = 0;
+    static void choiceFire()
+    {
+        const int n = choicePending;
+        choicePending = 0;
+        if (n <= 0 || ! choiceOpen()) return;
+        if (n > choiceCount) {
+            std::cout << "VOICE heard choice " << n << " - the list has only " << choiceCount << ": ignored" << std::endl;
+            findRestartSoon (300);   // (fresh: listening for another)
+            return;
+        }
+        choiceUntil = 0;
+        std::cout << "VOICE heard choice " << n << " of " << choiceCount << std::endl;
+        findRestartSoon (400);
+        if (auto & f = onChoice()) f (n);
+    }
+
     static void viewFire()
     {
         viewUntil = 0;
@@ -287,8 +332,10 @@ namespace TwVoice
         void timerCallback() override
         {
             if (viewUntil != 0 && ! viewOpen()) { viewUntil = 0; std::cout << "VOICE \"view\" not heard in time" << std::endl; if (! findWanted) { findLetGo(); fStatus = "Off"; } }
+            if (choiceUntil != 0 && ! choiceOpen()) { choiceUntil = 0; choicePending = 0; std::cout << "VOICE no choice heard in time" << std::endl; if (! wanted()) { findLetGo(); fStatus = findWanted ? fStatus : juce::String ("Off"); } }
             if (! wanted()) { stopTimer(); return; }
             const juce::uint32 t = juce::Time::getMillisecondCounter();
+            if (choicePending > 0 && t - choicePendingMs > 900) { choiceFire(); return; }   // TW311 (a short pause: "third" isn't "thirty")
             if (fPending.isNotEmpty() && t - fPendingMs > 1500) { findFire(); return; }
             if (fTask != nil && fPending.isEmpty() && t - fStartedMs > 50000) findRestartSoon (100);
         }
@@ -349,6 +396,11 @@ namespace TwVoice
             juce::MessageManager::callAsync ([g, text, last, dictationOff] {
                 if (g != findGen || ! wanted()) return;
                 if (viewOpen() && saidView (text)) { viewFire(); return; }   // TW305
+                if (choiceOpen()) {   // TW311
+                    const int n = saidChoice (text);
+                    if (n > 0 && n != choicePending) { choicePending = n; choicePendingMs = juce::Time::getMillisecondCounter(); }
+                    if (last && choicePending > 0) { choiceFire(); return; }
+                }
                 const juce::String song = findWanted ? songAfterFind (text) : juce::String();
                 if (song.isNotEmpty() && song != fPending) { fPending = song; fPendingMs = juce::Time::getMillisecondCounter(); }
                 if (! last) return;
@@ -359,7 +411,7 @@ namespace TwVoice
                 findRestartSoon (quick ? 5000 : 300);
             });
         }] retain];
-        fStatus = juce::String (findWanted ? "Listening for \"find\"" : "Listening for \"view\"") + (viewOpen() && findWanted ? " and \"view\"" : "")
+        fStatus = juce::String (findWanted ? "Listening for \"find\"" : choiceOpen() ? "Listening for a choice" : "Listening for \"view\"") + (viewOpen() && findWanted ? " and \"view\"" : "") + (choiceOpen() && findWanted ? " and a choice" : "")
                 + (online ? " (Apple's online recognition)" : " (on this Mac)");
         std::cout << "VOICE " << fStatus << (testFile.isNotEmpty() ? " - test recording " + testFile : juce::String()) << std::endl;
     }
@@ -398,5 +450,31 @@ namespace TwVoice
                 if (status == SFSpeechRecognizerAuthorizationStatusAuthorized && viewOpen() && ! active) findRestartSoon (300);
             });
         }];
+    }
+
+    std::function<void (int)> & onChoice() { static std::function<void (int)> f; return f; }
+
+    void listenForChoice (int count, int seconds)
+    {
+        choiceCount = juce::jlimit (0, 10, count);
+        if (choiceCount <= 0) return;
+        choicePending = 0;
+        choiceUntil = juce::Time::getMillisecondCounter() + (juce::uint32) juce::jmax (1, seconds) * 1000;
+        if (choiceUntil == 0) choiceUntil = 1;
+        std::cout << "VOICE listening for a choice (1-" << choiceCount << ") for " << seconds << " s" << std::endl;
+        findTimer().startTimer (200);
+        if (findWanted && ! active) { findRestartSoon (300); return; }   // (fresh: what was said before doesn't count)
+        [SFSpeechRecognizer requestAuthorization: ^(SFSpeechRecognizerAuthorizationStatus status) {
+            juce::MessageManager::callAsync ([status] {
+                if (status == SFSpeechRecognizerAuthorizationStatusAuthorized && choiceOpen() && ! active) findRestartSoon (300);
+            });
+        }];
+    }
+
+    void stopChoice()
+    {
+        if (choiceUntil == 0) return;
+        choiceUntil = 0; choicePending = 0;
+        std::cout << "VOICE choice listening ended (the list closed)" << std::endl;
     }
 }
