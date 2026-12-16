@@ -31,4 +31,8 @@ namespace TwVoice
     std::function<void (const juce::String & song)> & onFind();   // heard "find <song>" (message thread)
     std::function<juce::StringArray()> & findHints();             // song titles to expect
     juce::String findStatus();                                     // what it's doing / why it can't (plain words)
+
+    // TW305: for a while after a song lands in Call a song by voice, "view" presses its green button
+    void listenForView (int seconds);
+    std::function<void()> & onView();
 }

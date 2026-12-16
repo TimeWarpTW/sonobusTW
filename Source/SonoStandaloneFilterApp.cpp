@@ -1548,7 +1548,9 @@ public:
                         }
                         if (testVoice.isNotEmpty()) {   // TW304
                             auto * proc = sonoproc;
-                            if (testVoice != "mic") setenv("TW_VOICE_TEST_FILE", testVoice.toRawUTF8(), 1);   // ("mic": the real microphone)
+                            // "file|viewfile": the second recording is heard afterwards, while "view" is listened for (TW305)
+                            if (testVoice.contains("|")) setenv("TW_VOICE_FIND_FILE", testVoice.fromFirstOccurrenceOf("|", false, false).toRawUTF8(), 1);
+                            if (testVoice.upToFirstOccurrenceOf("|", false, false) != "mic") setenv("TW_VOICE_TEST_FILE", testVoice.upToFirstOccurrenceOf("|", false, false).toRawUTF8(), 1);   // ("mic": the real microphone)
                             auto panel = std::make_shared<std::unique_ptr<SongPanel>>();
                             auto muted = [proc] { auto * m = proc->getValueTreeState().getParameter(SonobusAudioProcessor::paramMainSendMute); return m != nullptr && m->getValue() > 0.5f; };
                             Timer::callAfterDelay(6000, [proc, panel, muted] {

@@ -22,6 +22,9 @@ namespace TwVoice
 
     // TW304 "find" listening (below): paused while the microphone button is in use
     static bool findWanted = false;
+    static juce::uint32 viewUntil = 0;   // TW305: listening for "view" until then (0 = not)
+    static bool viewOpen() { return viewUntil != 0 && (juce::int32) (viewUntil - juce::Time::getMillisecondCounter()) > 0; }
+    static bool wanted() { return findWanted || viewOpen(); }   // (the always-on listening is needed)
     static void findLetGo();
     static void findRestartSoon (int ms);
 
@@ -59,7 +62,7 @@ namespace TwVoice
         textCb = nullptr; endCb = nullptr;
         std::cout << "VOICE " << (error.isEmpty() ? juce::String("finished: \"") + lastText + "\"" : "couldn't listen: " + error) << std::endl;
         if (cb) cb (error);
-        if (findWanted) findRestartSoon (600);
+        if (wanted()) findRestartSoon (600);
     }
 
     // TW304: the microphone's sound for the recogniser: inputs 1 and 2 mixed into one channel (it expects one voice;
@@ -167,7 +170,7 @@ namespace TwVoice
                 std::function<void (const juce::String &)> onEnd)
     {
         if (active) finish ({});
-        if (findWanted) findLetGo();
+        if (wanted()) findLetGo();
         ++session;
         active = true;
         lastText.clear();
@@ -203,7 +206,7 @@ namespace TwVoice
     static SFSpeechRecognitionTask * fTask = nil;
     static juce::String fStatus, fPending;
     static juce::uint32 fPendingMs = 0, fStartedMs = 0;
-    static bool fTestPlayed = false;
+    static int fTestPlayed = 0;   // (test copies: how many recordings played)
 
     std::function<void (const juce::String &)> & onFind() { static std::function<void (const juce::String &)> f; return f; }
     std::function<juce::StringArray()> & findHints() { static std::function<juce::StringArray()> f; return f; }
@@ -227,7 +230,7 @@ namespace TwVoice
     {
         findLetGo();
         const int g = findGen;
-        juce::Timer::callAfterDelay (ms, [g] { if (g == findGen && findWanted && ! active) findBegin(); });
+        juce::Timer::callAfterDelay (ms, [g] { if (g == findGen && wanted() && ! active) findBegin(); });
     }
 
     // the song after the last "find" heard ("" = none yet)
@@ -244,14 +247,38 @@ namespace TwVoice
         return heard.substring (at + 4).trimCharactersAtStart (" ,.:;!?-").trimCharactersAtEnd (" .,!?").trim();
     }
 
+    // TW305: "view" said on its own (a word: not "review", "interview")
+    static bool saidView (const juce::String & heard)
+    {
+        const juce::String low = heard.toLowerCase();
+        for (int i = low.indexOf ("view"); i >= 0; i = low.indexOf (i + 1, "view")) {
+            const bool startOk = i == 0 || ! juce::CharacterFunctions::isLetterOrDigit (low[i - 1]);
+            const bool endOk = i + 4 >= low.length() || ! juce::CharacterFunctions::isLetterOrDigit (low[i + 4]);
+            if (startOk && endOk) return true;
+        }
+        return false;
+    }
+
+    static void viewFire()
+    {
+        viewUntil = 0;
+        std::cout << "VOICE heard \"view\"" << std::endl;
+        findRestartSoon (400);   // (find listening carries on; with it off, this stops - see FindTimer)
+        if (auto & f = onView()) f();
+    }
+
     static void findFire()
     {
         const juce::String song = fPending;
         fPending.clear();
         if (song.isEmpty()) return;
-        std::cout << "VOICE heard \"find " << song << "\"" << std::endl;
+        juce::String title = song;
+        bool andView = false;   // TW305: "find Mustang Sally ... view" in one go
+        if (title.toLowerCase().endsWith (" view")) { title = title.dropLastCharacters (5).trim(); andView = title.isNotEmpty(); }
+        std::cout << "VOICE heard \"find " << title << "\"" << (andView ? " then \"view\"" : "") << std::endl;
         findRestartSoon (400);   // (a fresh start: what was heard so far doesn't count again)
-        if (auto & f = onFind()) f (song);
+        if (auto & f = onFind()) f (title);
+        if (andView) juce::Timer::callAfterDelay (600, [] { viewFire(); });
     }
 
     // checks now and then: a song after "find" and then a short pause = go; a fresh start before Apple's 1-minute limit
@@ -259,7 +286,8 @@ namespace TwVoice
     {
         void timerCallback() override
         {
-            if (! findWanted) { stopTimer(); return; }
+            if (viewUntil != 0 && ! viewOpen()) { viewUntil = 0; std::cout << "VOICE \"view\" not heard in time" << std::endl; if (! findWanted) { findLetGo(); fStatus = "Off"; } }
+            if (! wanted()) { stopTimer(); return; }
             const juce::uint32 t = juce::Time::getMillisecondCounter();
             if (fPending.isNotEmpty() && t - fPendingMs > 1500) { findFire(); return; }
             if (fTask != nil && fPending.isEmpty() && t - fStartedMs > 50000) findRestartSoon (100);
@@ -269,7 +297,7 @@ namespace TwVoice
 
     static void findBegin()
     {
-        if (! findWanted || active) return;
+        if (! wanted() || active) return;
         findLetGo();
         const int g = findGen;
         fStartedMs = juce::Time::getMillisecondCounter();
@@ -282,9 +310,11 @@ namespace TwVoice
         const juce::String testFile = juce::SystemStats::getEnvironmentVariable ("TW_VOICE_FIND_FILE", {});
         SFSpeechRecognitionRequest * any = nil;
         if (testFile.isNotEmpty()) {
-            if (fTestPlayed) { fStatus = "Test recording heard."; return; }
-            fTestPlayed = true;
-            fFileRequest = [[SFSpeechURLRecognitionRequest alloc] initWithURL: [NSURL fileURLWithPath: [NSString stringWithUTF8String: testFile.toRawUTF8()]]];
+            const juce::StringArray files = juce::StringArray::fromTokens (testFile, "|", "");   // (one per start)
+            if (fTestPlayed >= files.size()) { fStatus = "Test recording heard."; return; }
+            const juce::String file = files[fTestPlayed++];
+            std::cout << "VOICE test recording: " << file << std::endl;
+            fFileRequest = [[SFSpeechURLRecognitionRequest alloc] initWithURL: [NSURL fileURLWithPath: [NSString stringWithUTF8String: file.toRawUTF8()]]];
             any = fFileRequest;
         }
         else {
@@ -317,18 +347,20 @@ namespace TwVoice
             const bool last = (result != nil && result.isFinal) || error != nil;
             const bool dictationOff = error != nil && [[error domain] isEqualToString: @"kLSRErrorDomain"] && [error code] == 201;
             juce::MessageManager::callAsync ([g, text, last, dictationOff] {
-                if (g != findGen || ! findWanted) return;
-                const juce::String song = songAfterFind (text);
+                if (g != findGen || ! wanted()) return;
+                if (viewOpen() && saidView (text)) { viewFire(); return; }   // TW305
+                const juce::String song = findWanted ? songAfterFind (text) : juce::String();
                 if (song.isNotEmpty() && song != fPending) { fPending = song; fPendingMs = juce::Time::getMillisecondCounter(); }
                 if (! last) return;
                 if (fPending.isNotEmpty()) { findFire(); return; }
-                if (dictationOff && ! online) { online = true; fTestPlayed = false; findRestartSoon (100); return; }
+                if (dictationOff && ! online) { online = true; fTestPlayed = juce::jmax (0, fTestPlayed - 1); findRestartSoon (100); return; }
                 // ended (a pause, or an error): start again - slower if it keeps ending at once
                 const bool quick = juce::Time::getMillisecondCounter() - fStartedMs < 3000;
                 findRestartSoon (quick ? 5000 : 300);
             });
         }] retain];
-        fStatus = online ? "Listening for \"find\" (Apple's online recognition)" : "Listening for \"find\" (on this Mac)";
+        fStatus = juce::String (findWanted ? "Listening for \"find\"" : "Listening for \"view\"") + (viewOpen() && findWanted ? " and \"view\"" : "")
+                + (online ? " (Apple's online recognition)" : " (on this Mac)");
         std::cout << "VOICE " << fStatus << (testFile.isNotEmpty() ? " - test recording " + testFile : juce::String()) << std::endl;
     }
 
@@ -336,7 +368,7 @@ namespace TwVoice
     {
         if (on == findWanted) return;
         findWanted = on;
-        if (! on) { findLetGo(); findTimer().stopTimer(); fStatus = "Off"; std::cout << "VOICE find listening off" << std::endl; return; }
+        if (! on) { viewUntil = 0; findLetGo(); findTimer().stopTimer(); fStatus = "Off"; std::cout << "VOICE find listening off" << std::endl; return; }
         fStatus = "Starting...";
         findTimer().startTimer (200);
         [SFSpeechRecognizer requestAuthorization: ^(SFSpeechRecognizerAuthorizationStatus status) {
@@ -348,6 +380,22 @@ namespace TwVoice
                     return;
                 }
                 if (! active) findBegin();
+            });
+        }];
+    }
+
+    std::function<void()> & onView() { static std::function<void()> f; return f; }
+
+    void listenForView (int seconds)
+    {
+        viewUntil = juce::Time::getMillisecondCounter() + (juce::uint32) juce::jmax (1, seconds) * 1000;
+        if (viewUntil == 0) viewUntil = 1;
+        std::cout << "VOICE listening for \"view\" for " << seconds << " s" << std::endl;
+        findTimer().startTimer (200);
+        if (findWanted) return;   // (already listening: "view" is looked for too)
+        [SFSpeechRecognizer requestAuthorization: ^(SFSpeechRecognizerAuthorizationStatus status) {
+            juce::MessageManager::callAsync ([status] {
+                if (status == SFSpeechRecognizerAuthorizationStatusAuthorized && viewOpen() && ! active) findRestartSoon (300);
             });
         }];
     }

@@ -1007,8 +1007,10 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     // TW304: "find <song>" heard: Call a song opens with that song in the box (its search runs)
     TwVoice::onFind() = [this] (const String & song) {
         showSongPanel();
-        if (SongWindow::isOpen() && SongWindow::window()->panel() != nullptr) SongWindow::window()->panel()->sayTitle(song);
+        if (SongWindow::isOpen() && SongWindow::window()->panel() != nullptr) { SongWindow::window()->panel()->sayTitle(song); TwVoice::listenForView(30); }
     };
+    // TW305: "view" said soon after: Call a song's green button
+    TwVoice::onView() = [] { if (SongWindow::isOpen() && SongWindow::window()->panel() != nullptr) SongWindow::window()->panel()->sayView(); };
     TwVoice::findHints() = [&proc = processor] {
         StringArray t;
         const auto log = proc.getSongLog();
@@ -2277,6 +2279,7 @@ SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
     TabletChart::server().stop();   // TW261
     TwVoice::setFindListening(false);   // TW304
     TwVoice::onFind() = nullptr;
+    TwVoice::onView() = nullptr;
     TwVoice::findHints() = nullptr;
     ChartView::onChanged() = nullptr;
     ChartView::onPick() = nullptr;   // TW219

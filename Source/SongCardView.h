@@ -577,6 +577,7 @@ public:
             }
             setStatus(error);
             titleEdit.grabKeyboardFocus();
+            if (error.isEmpty() && titleEdit.getText().trim().isNotEmpty()) TwVoice::listenForView(30);   // TW305: then "view" opens it
         };
         // TW165: two buttons instead of Find + a "Show everyone" tick box:
         // "Play for everyone" calls the song for the room (its chart pops up for everyone),
@@ -1490,6 +1491,13 @@ public:
     void twTestPaste (const String & text) { titleEdit.setText(text, true); }
     // TW304: a song name said after "find": into the box, as if typed (the search runs)
     void sayTitle (const String & song) { linkEdit.clear(); lastLinkText.clear(); prefillLink.clear(); titleEdit.setText(song, true); titleEdit.moveCaretToEnd(); }
+    // TW305: "view" said: as if you pressed the green button (to everyone, or just you if someone else is chart leader)
+    void sayView()
+    {
+        const bool testing = SystemStats::getEnvironmentVariable("TW_VOICE_TEST_FILE", {}).isNotEmpty() || SystemStats::getEnvironmentVariable("TW_VOICE_FIND_FILE", {}).isNotEmpty();
+        std::cout << "SONGSEARCH voice: \"view\" - pressing " << findButton.getButtonText() << " for \"" << titleEdit.getText() << "\"" << (testing ? " (test copy: not really pressed)" : "") << std::endl;
+        if (! testing) go(true);
+    }
     void twTestVoice() { titleMic.click(); }   // TW304 test copies: as if you clicked the microphone
     String twTestBox() const { return titleEdit.getText(); }
     String twTestStatus() const { return recentLabel.getText(); }
