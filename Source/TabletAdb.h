@@ -192,9 +192,9 @@ namespace TabletAdb
                                            : line.upToFirstOccurrenceOf(" ", false, false);
             ip = ip.trim();
             if (mine.contains(ip) || ip.endsWith(".255")) continue;
-            bool near = false;
-            for (auto & m : mine) if (firstFour(ip) == firstFour(m)) near = true;
-            if (near) found.addIfNotAlreadyThere(ip);
+            bool sameNet = false;
+            for (auto & m : mine) if (firstFour(ip) == firstFour(m)) sameNet = true;
+            if (sameNet) found.addIfNotAlreadyThere(ip);
         }
         found.removeString(gateway);
         return found;
@@ -220,9 +220,9 @@ namespace TabletAdb
         ips.removeDuplicates(false);
         const StringArray mine = myAddresses();
         for (int i = ips.size(); --i >= 0;) {   // only devices on this Wi-Fi
-            bool near = false;
-            for (auto & m : mine) if (firstFour(ips[i]) == firstFour(m)) near = true;
-            if (! near) ips.remove(i);
+            bool sameNet = false;
+            for (auto & m : mine) if (firstFour(ips[i]) == firstFour(m)) sameNet = true;
+            if (! sameNet) ips.remove(i);
         }
         while (ips.size() > 6) ips.remove(6);
         std::cout << "TABLETADB searching: " << (ips.isEmpty() ? String("no devices found on this Wi-Fi") : ips.joinIntoString(", ")) << std::endl;
