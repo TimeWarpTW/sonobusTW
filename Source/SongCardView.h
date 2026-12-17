@@ -797,8 +797,8 @@ public:
         };
         addAndMakeVisible(ugProToggle);
         // TW296: Lounge / 305Keepers / NJAMP songs on Ultimate Guitar (its own tick box)
-        ugListsToggle.setButtonText(TRANS("Open Lounge, 305Keepers & NJAMP songs in Ultimate Guitar"));
-        ugListsToggle.setTooltip(TRANS("Songs from Sonobus Lounge Songs, 305Keepers and NJAMP open (for you) on Ultimate Guitar instead: the Official version if \"I have Ultimate Guitar Pro\" is ticked, otherwise (or if there's none) the most popular Chords chart. If Ultimate Guitar doesn't have the song, the songlist's own chart opens. Real Book, Google Drive and your own songlists don't change, and everyone else in the room still gets the usual chart."));
+        ugListsToggle.setButtonText(TRANS("Open Lounge songs in Ultimate Guitar"));
+        ugListsToggle.setTooltip(TRANS("Songs from Sonobus Lounge Songs open (for you) on Ultimate Guitar instead: the Official version if \"I have Ultimate Guitar Pro\" is ticked, otherwise (or if there's none) the most popular Chords chart. If Ultimate Guitar doesn't have the song, the songlist's own chart opens. Real Book and your own songlists don't change, and everyone else in the room still gets the usual chart."));
         ugListsToggle.setToggleState(proc.getUgSonglists(), dontSendNotification);
         ugListsToggle.onClick = [this] {
             const bool on = ugListsToggle.getToggleState();
@@ -1214,6 +1214,7 @@ public:
         const int was = listChoice.getSelectedId();
         listChoice.clear(dontSendNotification);
         for (int l = 0; l < SongSearch::webPage; ++l) {
+            if (listHidden(l)) continue;   // TW314
             String name = SongSearch::listName(l);
             if (!listAllowed(l) && l != SongSearch::googleDrive) name << (l == SongSearch::keepers305 ? TRANS(" (only with John M in the room)") : TRANS(" (only in the Lounge)"));
             listChoice.addItem(name, l + 1);
@@ -1578,7 +1579,7 @@ private:
     {
         const bool canRandom = SongSearch::canPickRandom(selectedList());
         PopupMenu m;
-        m.addItem(1, canRandom ? TRANS("Random pick") : TRANS("Random pick (only with Sonobus Lounge Songs, 305Keepers and Google Drive)"),
+        m.addItem(1, canRandom ? TRANS("Random pick") : TRANS("Random pick (only with Sonobus Lounge Songs)"),
                   canRandom, randomPick() && canRandom);
         SafePointer<SongPanel> safeThis(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&playArrow).withMinimumWidth(200),
@@ -1645,7 +1646,7 @@ private:
             return;
         }
         // TW182: a Google Drive folder link: show its songs to pick from
-        if (link && SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) { openDriveFolder(linkEdit.getText(), true); return; }
+        if (link && !listHidden(SongSearch::googleDrive) && SongSearch::driveFolderId(linkEdit.getText()).isNotEmpty()) { openDriveFolder(linkEdit.getText(), true); return; }
         if (everyone) { callNow(); return; }
         if (dropActive()) {   // TW301: a dropped chart, just for you
             std::cout << "SONGSEARCH showing the dropped chart (just to you) \"" << t << "\"" << std::endl;
@@ -1898,7 +1899,7 @@ private:
         // TW182: a Google Drive folder link: its songs become a song list
         if (&e == &titleEdit || &e == &linkEdit) {
             const String id = SongSearch::driveFolderId(linkEdit.getText());
-            if (id.isNotEmpty()) openDriveFolder(linkEdit.getText(), true);   // TW231: and offer to save it as a songlist
+            if (id.isNotEmpty()) { if (!listHidden(SongSearch::googleDrive)) openDriveFolder(linkEdit.getText(), true); }   // (TW314: not while Google Drive is off the menu)   // TW231: and offer to save it as a songlist
             else checkPastedPage();   // TW217: a web page with several chart PDFs: save it as a songlist?
         }
     }
@@ -1914,8 +1915,11 @@ private:
     static constexpr int firstPageId = 100;
     static constexpr int customId = 99;   // TW218
     int lastListId = 1;
+    // TW314: lists taken off the Songlist menu (their code stays, for bringing back): 305Keepers, NJAMP, Google Drive
+    static bool listHidden (int list) { return list == SongSearch::keepers305 || list == SongSearch::njamp || list == SongSearch::googleDrive; }
     bool listAllowed (int list) const
     {
+        if (listHidden(list)) return false;
         if (list == SongSearch::loungeSongs) return siteAllowed("Sonobus Lounge Songs");
         if (list == SongSearch::keepers305) return siteAllowed("305Keepers");
         if (list == SongSearch::googleDrive) return SongSearch::driveFolder().id.isNotEmpty();   // TW182
@@ -2034,7 +2038,7 @@ private:
         const bool lead = proc.mySongsGoToAll();
         findButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + (random ? (lead ? TRANS("Random song for everyone") : TRANS("Random song (just me)"))
                                                                                      : (lead ? TRANS("View/Send Chart to Everyone") : TRANS("View Chart (just me)"))));
-        playArrow.setTooltip(randomPick() && !random ? TRANS("Random pick is on, but only works with Sonobus Lounge Songs, 305Keepers and Google Drive")
+        playArrow.setTooltip(randomPick() && !random ? TRANS("Random pick is on, but only works with Sonobus Lounge Songs")
                                                      : TRANS("More: Random pick"));
         browseButton.setTooltip(TRANS("Open the whole ") + SongSearch::listName(list) + TRANS(" list to look through it."));
         // TW186: which Google Drive folder is in use

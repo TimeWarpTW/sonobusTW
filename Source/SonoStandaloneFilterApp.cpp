@@ -246,6 +246,7 @@ public:
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testWhosHerePic;      // --test-whoshere-pic <file.png> (TW234)
     String testSendDelay;        // --test-send-delay <dir> <ms>: pictures before/after setting Send Delay to everyone
+    bool testListMenu = false;   // --test-list-menu: remembered list 305Keepers, then what the Songlist menu shows (TW314)
     String testVoiceClose;       // --test-voice-close <recording>: a chart in the Chart window, then the recording is heard (TW312)
     String testVoiceChoice;      // --test-voice-choice "<title>|<recording>": "Just show me" a Ultimate Guitar title with several matches, then the recording picks one (TW311)
     String testDriveChart;       // --test-drive-chart "<link>|<picture folder>": opens a Google Drive chart in the Chart window (TW310)
@@ -725,6 +726,7 @@ public:
                 const int idx = arglist.indexOfOption("--test-send-delay");
                 if (idx >= 0 && idx + 2 < arglist.size()) testSendDelay = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
             }
+            if (arglist.containsOption("--test-list-menu")) testListMenu = true;
             if (arglist.containsOption("--test-voice-close")) {
                 const int idx = arglist.indexOfOption("--test-voice-close");
                 if (idx >= 0 && idx + 1 < arglist.size()) testVoiceClose = arglist[idx + 1].text.trim();
@@ -1571,6 +1573,14 @@ public:
                                 std::cout << "SENDDELAY set to " << ms << " ms for everyone" << std::endl;
                             });
                             Timer::callAfterDelay(24000, [snapAndLog] { snapAndLog("after"); });
+                        }
+                        if (testListMenu) {   // TW314
+                            auto * proc = sonoproc;
+                            Timer::callAfterDelay(4000, [proc] {
+                                proc->setSongSearchList(SongSearch::keepers305);
+                                if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestShowSongPanel();
+                                if (SongWindow::isOpen() && SongWindow::window()->panel()) std::cout << "LISTMENU " << SongWindow::window()->panel()->twTestListMenu() << std::endl;
+                            });
                         }
                         if (testVoiceClose.isNotEmpty()) {   // TW312
                             twSetEnv("TW_VOICE_FIND_FILE", testVoiceClose.toRawUTF8(), 1);
