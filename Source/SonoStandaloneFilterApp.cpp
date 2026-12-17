@@ -246,6 +246,7 @@ public:
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testWhosHerePic;      // --test-whoshere-pic <file.png> (TW234)
     String testSendDelay;        // --test-send-delay <dir> <ms>: pictures before/after setting Send Delay to everyone
+    String testAddList;   // --test-add-list "add:<link>:yes;menu;x:<list>;paste:<link>:no;find:<list>:<title>" (TW315), one step every 7 s
     bool testListMenu = false;   // --test-list-menu: remembered list 305Keepers, then what the Songlist menu shows (TW314)
     String testVoiceClose;       // --test-voice-close <recording>: a chart in the Chart window, then the recording is heard (TW312)
     String testVoiceChoice;      // --test-voice-choice "<title>|<recording>": "Just show me" a Ultimate Guitar title with several matches, then the recording picks one (TW311)
@@ -727,6 +728,11 @@ public:
                 if (idx >= 0 && idx + 2 < arglist.size()) testSendDelay = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
             }
             if (arglist.containsOption("--test-list-menu")) testListMenu = true;
+            if (arglist.containsOption("--test-add-list")) {
+                const int idx = arglist.indexOfOption("--test-add-list");
+                if (idx >= 0 && idx + 1 < arglist.size()) testAddList = arglist[idx + 1].text.trim();
+                std::cout << "ADDLIST test steps: " << testAddList << std::endl;
+            }
             if (arglist.containsOption("--test-voice-close")) {
                 const int idx = arglist.indexOfOption("--test-voice-close");
                 if (idx >= 0 && idx + 1 < arglist.size()) testVoiceClose = arglist[idx + 1].text.trim();
@@ -1573,6 +1579,30 @@ public:
                                 std::cout << "SENDDELAY set to " << ms << " ms for everyone" << std::endl;
                             });
                             Timer::callAfterDelay(24000, [snapAndLog] { snapAndLog("after"); });
+                        }
+                        if (testAddList.isNotEmpty()) {   // TW315
+                            auto * proc = sonoproc;
+                            const auto steps = StringArray::fromTokens(testAddList, ";", "");
+                            Timer::callAfterDelay(4000, [proc] { if (auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor())) ed->twTestShowSongPanel(); });
+                            for (int i = 0; i < steps.size(); ++i) {
+                                const String step = steps[i];
+                                Timer::callAfterDelay(7000 + i * 7000, [step] {
+                                    if (!SongWindow::isOpen() || SongWindow::window()->panel() == nullptr) { std::cout << "ADDLIST no Call a Song window for " << step << std::endl; return; }
+                                    auto * pnl = SongWindow::window()->panel();
+                                    const String kind = step.upToFirstOccurrenceOf(":", false, false), rest = step.fromFirstOccurrenceOf(":", false, false);
+                                    std::cout << "ADDLIST step " << step << std::endl;
+                                    if (kind == "add" || kind == "paste") {
+                                        const String link = rest.upToLastOccurrenceOf(":", false, false), ans = rest.fromLastOccurrenceOf(":", false, false);
+                                        twSetEnv("TW_SONGLIST_ANSWER", ans.toRawUTF8(), 1);
+                                        if (kind == "add") { twSetEnv("TW_CUSTOM_LINK", link.toRawUTF8(), 1); pnl->twTestCustom(); }
+                                        else pnl->twTestPasteLink(link);
+                                    }
+                                    else if (kind == "menu") std::cout << "ADDLIST menu: " << pnl->twTestListMenu() << std::endl;
+                                    else if (kind == "x") pnl->twTestRemoveAdded(rest.getIntValue());
+                                    else if (kind == "popup") pnl->twTestListPopup(File(SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {})).getChildFile("addlist-menu.png").getFullPathName());
+                                    else if (kind == "find") pnl->twTestFind(rest.upToFirstOccurrenceOf(":", false, false).getIntValue(), rest.fromFirstOccurrenceOf(":", false, false));
+                                });
+                            }
                         }
                         if (testListMenu) {   // TW314
                             auto * proc = sonoproc;

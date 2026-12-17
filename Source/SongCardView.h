@@ -276,6 +276,7 @@ public:
     int firstRemovableId = 100;
     int customId = 99;   // TW218: "Custom..." (last line): opens a link box, never stays chosen
     std::function<void (int id)> onRemove;
+    std::function<bool (int id)> canRemove;   // TW315: other lines with an x (songlists added back by their link)
     std::function<void()> onCustom;
     Component::SafePointer<Component> shownMenu;   // test copies: the open menu (for a picture)
 
@@ -285,7 +286,7 @@ public:
         for (int i = 0; i < getNumItems(); ++i) {
             const int id = getItemId(i);
             if (id == customId) { m.addSeparator(); m.addItem(id, getItemText(i)); }
-            else if (id >= firstRemovableId) m.addCustomItem(id, std::make_unique<Item>(*this, id, getItemText(i), id == getSelectedId()), nullptr, getItemText(i));
+            else if (id >= firstRemovableId || (canRemove && canRemove(id))) m.addCustomItem(id, std::make_unique<Item>(*this, id, getItemText(i), id == getSelectedId()), nullptr, getItemText(i));
             else m.addItem(id, getItemText(i), isItemEnabled(id), id == getSelectedId());
         }
         Component::SafePointer<ListChoiceBox> safeThis(this);
@@ -672,7 +673,8 @@ public:
                 offerSaveDrive(SongSearch::driveFolder().id, SongSearch::driveFolder().key);
         };
         listChoice.firstRemovableId = firstPageId;
-        listChoice.onRemove = [this] (int id) { removePage(id - firstPageId); };
+        listChoice.onRemove = [this] (int id) { if (id >= firstPageId) removePage(id - firstPageId); else removeAddedList(id - 1); };
+        listChoice.canRemove = [] (int id) { return specialListLink(id - 1).isNotEmpty() && listAdded(id - 1); };   // TW315
         listChoice.customId = customId;
         listChoice.onCustom = [this] { askCustomLink(); };
         addAndMakeVisible(listChoice);
@@ -1192,6 +1194,9 @@ public:
     // ---- TW217: web pages saved as songlists ----
     void loadSavedPages()
     {
+        addedLists().clear();   // TW315
+        addedLists().addTokens(proc.getSongAddedLists(), ",", {}); addedLists().removeEmptyStrings();
+        std::cout << "SONGLIST added back by link: " << (addedLists().isEmpty() ? String("none") : addedLists().joinIntoString(",")) << std::endl;
         auto & pages = SongSearch::savedPages();
         pages.clear();
         StringArray lines; lines.addLines(proc.getSongWebLists()); lines.removeEmptyStrings();
@@ -1234,6 +1239,12 @@ public:
         if (pagesAsked().contains(link)) return;
         for (auto & p : SongSearch::savedPages()) if (p.url == link) return;
         SafePointer<SongPanel> safeThis(this);
+        if (const int special = specialListFor(link); special >= 0) {   // TW315: Lounge Songs / 305Keepers / NJAMP: save it?
+            Timer::callAfterDelay(700, [safeThis, link, special] {
+                if (safeThis && SonobusAudioProcessor::SongCard::cleanLink(safeThis->linkEdit.getText().trim()) == link) safeThis->askAddList(special);
+            });
+            return;
+        }
         Timer::callAfterDelay(700, [safeThis, link] {   // (once the pasting/typing has stopped)
             if (safeThis && SonobusAudioProcessor::SongCard::cleanLink(safeThis->linkEdit.getText().trim()) == link && !pagesAsked().contains(link)) {
                 pagesAsked().add(link);
@@ -1369,6 +1380,7 @@ public:
         auto answered = [safeThis, safeAw] (int result) {
             const String link = safeAw != nullptr ? safeAw->getTextEditorContents("link").trim() : String();
             std::cout << "SONGLIST custom link: " << (result == 1 ? (link.isNotEmpty() ? link : String("(empty)")) : String("cancelled")) << std::endl;
+            if (result == 1 && link.isNotEmpty() && safeThis && specialListFor(link) >= 0) { safeThis->askAddList(specialListFor(link)); return; }   // TW315
             if (result == 1 && link.isNotEmpty() && safeThis) {
                 pagesAsked().removeString(SonobusAudioProcessor::SongCard::cleanLink(link));   // TW222: Add New Songlist always asks
                 if (const String fid = SongSearch::driveFolderId(link); fid.isNotEmpty())   // TW231: (a Google Drive folder too)
@@ -1916,7 +1928,97 @@ private:
     static constexpr int customId = 99;   // TW218
     int lastListId = 1;
     // TW314: lists taken off the Songlist menu (their code stays, for bringing back): 305Keepers, NJAMP, Google Drive
-    static bool listHidden (int list) { return list == SongSearch::keepers305 || list == SongSearch::njamp || list == SongSearch::googleDrive; }
+    // TW315: and Sonobus Lounge Songs; it, 305Keepers and NJAMP come back once their link is typed in Add New Songlist (and saved)
+    static bool listHidden (int list)
+    {
+        if (list == SongSearch::googleDrive) return true;
+        if (specialListLink(list).isNotEmpty()) return !listAdded(list);
+        return false;
+    }
+    static StringArray & addedLists() { static StringArray a; return a; }
+    static bool listAdded (int list) { return addedLists().contains(String(list)); }
+    // TW315: the link that brings back each of these songlists
+    static String specialListLink (int list)
+    {
+        if (list == SongSearch::loungeSongs) return "ricksepulveda.com/sonobus/frankie/loungesongs.html";
+        if (list == SongSearch::keepers305) return "305keepers.com";
+        if (list == SongSearch::njamp) return "njamp.us";
+        return {};
+    }
+    // which of them a typed link is (with or without https:// or www., any capitals), or -1
+    static int specialListFor (const String & typed)
+    {
+        String t = typed.trim().toLowerCase();
+        if (t.startsWith("https://")) t = t.substring(8); else if (t.startsWith("http://")) t = t.substring(7);
+        if (t.startsWith("www.")) t = t.substring(4);
+        while (t.endsWithChar('/')) t = t.dropLastCharacters(1);
+        for (int l : { (int) SongSearch::loungeSongs, (int) SongSearch::keepers305, (int) SongSearch::njamp })
+            if (t == specialListLink(l)) return l;
+        return -1;
+    }
+    void storeAddedLists() { proc.setSongAddedLists(addedLists().joinIntoString(",")); if (auto & f = SongSearch::saveSettingsNow()) f(); }
+    // TW315: a typed link is one of these songlists: ask to save it (put it back on the menu)
+    void askAddList (int list)
+    {
+        const String name = SongSearch::listName(list);
+        linkEdit.clear();
+        if (listAdded(list)) {   // already there: just choose it
+            listChoice.setSelectedId(idForList(list), sendNotification);
+            setStatus(name + TRANS(" is already on the Songlist menu."));
+            std::cout << "SONGLIST " << name << " already added: chosen" << std::endl;
+            return;
+        }
+        auto * aw = new AlertWindow(TRANS("Add New Songlist"),
+                                    TRANS("That's the link for ") + name + ".\n\n" + TRANS("Save ") + name + TRANS(" as a songlist on the \"Get Charts From\" menu?"),
+                                    MessageBoxIconType::QuestionIcon, this);
+        aw->addButton(TRANS("Save"), 1, KeyPress(KeyPress::returnKey));
+        aw->addButton(TRANS("Don't save"), 0, KeyPress(KeyPress::escapeKey));
+        aw->setAlwaysOnTop(true);
+        SafePointer<SongPanel> safeThis(this);
+        Component::SafePointer<AlertWindow> safeAw(aw);
+        aw->enterModalState(true, ModalCallbackFunction::create([safeThis, list, name] (int result) {
+            std::cout << "SONGLIST add " << name << "? " << (result == 1 ? "yes" : "no") << std::endl;
+            if (result != 1 || safeThis == nullptr) return;
+            if (!listAdded(list)) addedLists().add(String(list));
+            safeThis->storeAddedLists();
+            safeThis->fillListChoice();
+            safeThis->listChoice.setSelectedId(safeThis->idForList(list), sendNotification);
+            safeThis->setStatus(name + TRANS(" saved as a songlist."));
+        }), true);
+        aw->toFront(true);
+        std::cout << "SONGLIST asked to add " << name << std::endl;
+        const String test = SystemStats::getEnvironmentVariable("TW_SONGLIST_ANSWER", {});   // test copies: yes / no
+        if (test.isNotEmpty()) {
+            const String pics = SystemStats::getEnvironmentVariable("SONGSEARCH_PICS", {});
+            Timer::callAfterDelay(1500, [safeAw, test, pics] {
+                if (safeAw == nullptr) return;
+                if (pics.isNotEmpty()) {
+                    const File f = File(pics).getChildFile("addlist-ask-" + String(Time::getMillisecondCounter()) + ".png");
+                    FileOutputStream out(f);
+                    if (out.openedOk()) { PNGImageFormat().writeImageToStream(safeAw->createComponentSnapshot(safeAw->getLocalBounds(), true, 2.0f), out); std::cout << "SONGLIST question picture " << f.getFullPathName() << std::endl; }
+                }
+                safeAw->exitModalState(test == "yes" ? 1 : 0);
+            });
+        }
+    }
+    // TW315: the x on one of them: off the menu again (typing its link brings it back)
+    void removeAddedList (int list)
+    {
+        if (!listAdded(list)) return;
+        const bool wasChosen = selectedList() == list && listChoice.getSelectedId() < firstPageId;
+        addedLists().removeString(String(list));
+        storeAddedLists();
+        const int keep = listChoice.getSelectedId();
+        fillListChoice();
+        if (wasChosen) listChoice.setSelectedId(SongSearch::ultimateGuitar + 1, sendNotification);
+        else listChoice.setSelectedId(keep, dontSendNotification);
+        std::cout << "SONGLIST removed " << SongSearch::listName(list) << std::endl;
+        setStatus(TRANS("Removed the songlist \"") + SongSearch::listName(list) + "\".");
+    }
+public:
+    void twTestPasteLink (const String & link) { linkEdit.setText(link, true); }   // test copies (TW315): as if pasted in the link box
+    void twTestRemoveAdded (int list) { if (listChoice.onRemove) listChoice.onRemove(list + 1); }   // test copies
+private:
     bool listAllowed (int list) const
     {
         if (listHidden(list)) return false;
