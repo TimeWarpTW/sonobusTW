@@ -232,6 +232,8 @@ public:
     bool twTestCardShown() const;
     String twTestClickCardX();   // test copies: what's under the card's x, then click it
     void twTestCloseCard();
+    void twTestTrustNote();   // TW317
+    String twTestNoteText() const;   // TW317
     void twTestChartButton();   // TW174: press the song card's orange chart button
     class PeersContainerView * twTestPeers() { return mPeerContainer.get(); }
     std::function<void()> songCalledHere();
@@ -405,6 +407,7 @@ public:
 private:
     bool mSongUnseen = false;        // a song was called while the card was hidden
     int64 mSongAutoOpenedAt = 0;     // the song whose chart we last opened automatically
+    int mSongNoteSeen = -1; bool mSongHintSeen = false; bool mSongPopUpsSeen = false;   // TW317
     void showSongPanel();
     void resumeSongPanel();   // TW223: Call a song again, as you left it
     bool mSongResumePending = false, mSongResumeInApp = false, mSongResumeLeft = false;

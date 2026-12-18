@@ -983,6 +983,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSongBanner->proc = &processor;
     mSongBanner->onClick = [this]() { showSongPanel(); };
     mSongBanner->onNext = [this]() { callNextFromSetList(); };   // TW270
+    mSongBanner->onTrust = [this] (const SonobusAudioProcessor::SongCard & n) { processor.trustSongCaller(n.by); };   // TW317
     mSongBanner->onClose = [this]() {
         processor.setSongCardShown(false);
         // TW297: the "Next" card (no song called, songs in your set-list) hides too - until a song is called or the set-list changes
@@ -3963,6 +3964,8 @@ String SonobusAudioProcessorEditor::twTestClickCardX()
     x.triggerClick();
     return "under the x (" + at.toString() + ", x " + String(x.getWidth()) + "x" + String(x.getHeight()) + " showing " + String(x.isShowing() ? "yes" : "no") + "): " + what;
 }
+void SonobusAudioProcessorEditor::twTestTrustNote() { if (mSongBanner) mSongBanner->twTestTrust(); }
+String SonobusAudioProcessorEditor::twTestNoteText() const { return mSongBanner ? mSongBanner->noteText() : String(); }   // TW317
 void SonobusAudioProcessorEditor::twTestCloseCard() { if (mSongBanner && mSongBanner->onClose) mSongBanner->onClose(); }
 void SonobusAudioProcessorEditor::twTestChartButton()
 {
@@ -4070,7 +4073,10 @@ void SonobusAudioProcessorEditor::updateSongBanner()
     const int ch = processor.getSongChangeCount();
     bool show = processor.getSongCardShown();
     const int slc = processor.getSetListChangeCount();   // TW270
-    if (ch == mSongShownChange && show == mSongCardShowSeen && slc == mSetListSeenBanner) return;
+    const bool popUps = processor.getSongAutoCharts();   // TW317: the note and hint follow these too
+    if (ch == mSongShownChange && show == mSongCardShowSeen && slc == mSetListSeenBanner
+        && processor.getSongNoteChanges() == mSongNoteSeen && popUps == mSongPopUpsSeen) return;
+    mSongPopUpsSeen = popUps;
     mSetListSeenBanner = slc;
     const auto c = processor.getNowPlaying();
     // TW154: a song called (by anyone) shows the card; no song (cleared, left the room) hides it
@@ -4083,15 +4089,32 @@ void SonobusAudioProcessorEditor::updateSongBanner()
         processor.setSongCardShown(false);
         show = false;
     }
-    // TW261: every called song (by anyone) goes to the tablet page
-    if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty()) sendSongToTablet(c, processor.getSongJazzKey());
-    // "Open charts automatically": a song someone else called opens its chart (once)
-    // (a song called from the Lounge Songs window opens for everyone, TW136)
-    if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty() && (processor.getSongAutoCharts() || c.openAll)
-        && c.by != processor.getCurrentUsername() && c.at != mSongAutoOpenedAt) {
+    // TW317: someone else's chart opens by itself only if you let charts pop up and trust the caller ("for everyone"
+    // calls - Lounge Songs, Play for everyone - no longer open it on their own)
+    const bool mayPopUp = processor.songChartMayPopUp(c) && c.at != processor.getSongNoOpenAt();
+    // TW261: every called song goes to the tablet page - TW317: only your own and charts allowed to pop up
+    if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty()) {
+        if (mayPopUp || c.by == processor.getCurrentUsername()) sendSongToTablet(c, processor.getSongJazzKey());
+        else std::cout << "CHART not sent to the tablet (charts called by others don't pop up): \"" << c.title << "\"" << std::endl;
+    }
+    if (ch != mSongShownChange && mSongShownChange >= 0 && mayPopUp && c.at != mSongAutoOpenedAt) {
         mSongAutoOpenedAt = c.at;
-        std::cout << "CHART opening for \"" << c.title << "\" called by " << c.by << (c.openAll ? " (Lounge Songs / 305Keepers: for everyone)" : " (Open charts automatically)") << std::endl;
+        std::cout << "CHART opening for \"" << c.title << "\" called by " << c.by << " (you let charts pop up)" << std::endl;
         openSongChart(c, processor.getSongJazzKey());
+    }
+    // TW317: the note under the card (a song from someone you don't trust), or the "didn't pop up" hint
+    {
+        const bool hint = !c.isEmpty() && c.by != processor.getCurrentUsername() && !processor.getSongAutoCharts();
+        const auto n = processor.getSongNote();
+        const int nc = processor.getSongNoteChanges();
+        if (nc != mSongNoteSeen || hint != mSongHintSeen || ch != mSongShownChange) {
+            const bool hadRow = mSongBanner->hasNoteRow();
+            mSongNoteSeen = nc;
+            mSongHintSeen = hint;
+            mSongBanner->setNote(n, hint);
+            if (!n.isEmpty()) { processor.setSongCardShown(true); show = true; }
+            if (hadRow != mSongBanner->hasNoteRow()) resized();
+        }
     }
     if (show || c.isEmpty()) mSongUnseen = false;
     // TW223: someone else called a song since: closing its chart doesn't open your Call a song window
@@ -7254,7 +7277,8 @@ void SonobusAudioProcessorEditor::updateLayout()
     mainBox.flexDirection = FlexBox::Direction::column;    
     mainBox.items.add(FlexItem(midboxminwidth, midboxminheight, middleBox).withMargin(3).withFlex(0)); minheight += midboxminheight;
     if (mSongBannerShown) {
-        mainBox.items.add(FlexItem(120, 42, *mSongBanner).withMargin(3).withFlex(0)); minheight += 48;
+        const int bh = mSongBanner->hasNoteRow() ? 70 : 42;   // TW317: taller with the note's row
+        mainBox.items.add(FlexItem(120, bh, *mSongBanner).withMargin(3).withFlex(0)); minheight += bh + 6;
     }
     mainBox.items.add(FlexItem(120, 50, *mMainViewport).withMargin(3).withFlex(3)); minheight += 50 + 6;
     mainBox.items.add(FlexItem(10, 2).withFlex(0)); minheight += 2;

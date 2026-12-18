@@ -1360,6 +1360,40 @@ public:
                                             std::cout << "POPUP at " << t << " s: " << pc->twTestSendOptionsWho() << ", people " << proc->getNumberRemotePeers() << std::endl;
                                 });
                         }
+                        // TW317: TW_TEST_POPUPS="sec:step;sec:step" - on (both warnings yes), on-no1, on-no2, off, call:Title|link,
+                        // status, trust, cardopen
+                        if (SystemStats::getEnvironmentVariable("TW_TEST_POPUPS", {}).isNotEmpty()) {
+                            auto * proc = sonoproc;
+                            for (auto st : StringArray::fromTokens(SystemStats::getEnvironmentVariable("TW_TEST_POPUPS", {}), ";", "")) {
+                                const int sec = st.upToFirstOccurrenceOf(":", false, false).getIntValue();
+                                const String step = st.fromFirstOccurrenceOf(":", false, false);
+                                Timer::callAfterDelay(sec * 1000, [proc, step] {
+                                    auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor());
+                                    std::cout << "POPUPS step " << step << std::endl;
+                                    if (step.startsWith("on")) {
+                                        popUpTestAnswers() = step == "on" ? StringArray { "yes", "yes" } : step == "on-no1" ? StringArray { "no", "no" } : StringArray { "yes", "no" };
+                                        askChartPopUps(nullptr, proc->getTrustablePeers(), [proc] (bool yes) { if (yes) proc->setSongAutoCharts(true); });
+                                    }
+                                    else if (step == "off") proc->setSongAutoCharts(false);
+                                    else if (step.startsWith("call:")) {
+                                        SonobusAudioProcessor::SongCard c;
+                                        c.title = step.fromFirstOccurrenceOf("call:", false, false).upToFirstOccurrenceOf("|", false, false);
+                                        c.link = step.fromFirstOccurrenceOf("|", false, false);
+                                        proc->callSong(c);
+                                    }
+                                    else if (step == "trust" && ed) ed->twTestTrustNote();
+                                    else if (step == "cardopen" && ed) ed->twTestChartButton();
+                                    else if (step == "status") {
+                                        const auto c = proc->getNowPlaying();
+                                        std::cout << "POPUPS status: pop-ups " << (proc->getSongAutoCharts() ? "on" : "off") << ", trusted [" << proc->getSongTrusted().joinIntoString(", ")
+                                                  << "], card \"" << c.title << "\" by " << c.by << ", note: " << (ed ? ed->twTestNoteText() : String("?"))
+                                                  << ", Chart window " << (ChartView::isOpen() ? "open" : "closed") << std::endl;
+                                    }
+                                    std::cout << std::flush;
+                                    Timer::callAfterDelay(1500, [] { std::cout << std::flush; });
+                                });
+                            }
+                        }
                         if (SystemStats::getEnvironmentVariable("TW_TEST_PEERFX", {}).isNotEmpty()) {   // TW279: open the first player's FX panel at 12 s, watch it
                             auto * proc = sonoproc;
                             Timer::callAfterDelay(12000, [proc] {

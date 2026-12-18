@@ -671,8 +671,20 @@ public:
     // TW224: where you last put the Call a song window ("x y" on the screen; empty = not moved yet)
     void setSongWindowPos (const String & s) { mState.state.setProperty("twSongWinPos", s, nullptr); }
     String getSongWindowPos() const { return mState.state.getProperty("twSongWinPos", "").toString(); }
-    void setSongAutoCharts (bool yes) { mState.state.setProperty("twAutoCharts", yes, nullptr); }
-    bool getSongAutoCharts() const { return (bool) mState.state.getProperty("twAutoCharts", false); }
+    // TW317: "Let charts pop up" - charts called by others open by themselves only if you turned this on (after two
+    // warnings), only from the people in the room when you did (or whom you trust later), and only until you leave
+    // the room or quit: never saved (the old saved "Open chart that was called" is ignored)
+    void setSongAutoCharts (bool yes);
+    bool getSongAutoCharts() const { return mChartPopUps.load(); }
+    StringArray getTrustablePeers() const;          // who would be trusted if turned on now (everyone here but you)
+    bool isSongTrusted (const String & name) const;
+    StringArray getSongTrusted() const { const ScopedLock sl(mSongLock); return mSongTrusted; }
+    void trustSongCaller (const String & name);    // also makes their noted song the card (it doesn't pop up)
+    SongCard getSongNote() const { const ScopedLock sl(mSongLock); return mSongNote; }   // a song from someone you don't trust
+    int getSongNoteChanges() const { return mSongNoteChanges.load(); }
+    int getPopUpChanges() const { return mPopUpChanges.load(); }
+    int64 getSongNoOpenAt() const { return mSongNoOpenAt.load(); }   // a card that must not pop up (a trusted note)
+    bool songChartMayPopUp (const SongCard & c) const;  // someone else's song, pop-ups on, caller trusted
     // TW174: charts show in a SonobusTW Chart window (true) or your web browser (false)
     void setChartsInApp (bool yes) { mState.state.setProperty("twChartsInApp", yes, nullptr); }
     // TW200: multi-page Lounge charts: one page under another (open the PDF itself) or the Lounge viewer's pages side by side
@@ -1389,6 +1401,13 @@ private:
     void saveSongHistory();
     CriticalSection mSongLock;
     SongCard mSongNow, mSongLastStopped;
+    std::atomic<bool> mChartPopUps { false };   // TW317
+    StringArray mSongTrusted;                  // TW317 (under mSongLock)
+    SongCard mSongNote;                        // TW317 (under mSongLock)
+    std::atomic<int> mSongNoteChanges { 0 }, mPopUpChanges { 0 };
+    std::atomic<int64> mSongNoOpenAt { 0 };
+    void applySongCard (const SongCard & card, const String & group);   // TW317: a received song becomes the card
+    void songPeerLeft (const String & name);                            // TW317
     Array<SongCard> mSongLog, mSongHistory;
     bool mSongHistoryLoaded = false, mSongHistoryDirty = false;
     Array<SongCard> mSetList;              // TW270

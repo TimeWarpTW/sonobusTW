@@ -4430,6 +4430,7 @@ int32_t SonobusAudioProcessor::handleClientEvents(const aoo_event ** events, int
             aoonet_client_group_event *e = (aoonet_client_group_event *)events[i];
             if (e->result == 0){
                 DBG("Disconnected from server - " << String::fromUTF8(e->errormsg));
+                if (mChartPopUps.load()) setSongAutoCharts(false);   // TW317: pop-ups end with the server
                 
                 if (mCurrentJoinedGroup.isNotEmpty() && mReconnectAfterServerLoss.get() && !mReconnectTimer.isTimerRunning()) {
                     DBG("Starting reconnect timer");
@@ -4477,6 +4478,7 @@ int32_t SonobusAudioProcessor::handleClientEvents(const aoo_event ** events, int
 
                 const ScopedLock sl (mClientLock);        
                 mCurrentJoinedGroup.clear();
+                if (mChartPopUps.load()) setSongAutoCharts(false);   // TW317: pop-ups end with the room
 
                 // assume they are all part of the group, XXX
                 removeAllRemotePeers();
@@ -4606,6 +4608,7 @@ int32_t SonobusAudioProcessor::handleClientEvents(const aoo_event ** events, int
                 }
                 
                 //aoo_node_remove_peer(x->x_node, gensym(e->group), gensym(e->user));
+                songPeerLeft(CharPointer_UTF8 (e->user));   // TW317: leaving ends trust
                 clientListeners.call(&SonobusAudioProcessor::ClientListener::aooClientPeerLeft, this, CharPointer_UTF8 (e->group), CharPointer_UTF8 (e->user));
 
             } else {
