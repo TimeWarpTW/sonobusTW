@@ -11,6 +11,7 @@
 
 #pragma once
 #include <map>
+#include <future>   // (TW319: Ultimate Guitar result pages fetched at the same time)
 
 #include <JuceHeader.h>
 #include "RealBook.h"
@@ -540,27 +541,68 @@ namespace SongSearch
             else if (! officialFor().count(part)) officialFor()[part] = {};   // looked at: none (yet)
         }
     }
-    inline Result searchUltimateGuitarOnce (const String & title);
+    inline Result searchUltimateGuitarOnce (const String & title, const String & artist = {});
+    // TW319: "Drive by the Cars": the song, and the artist after the last "by" (or de / di / von / van / par),
+    // ("" = no artist named). Only used if Ultimate Guitar has that song by an artist with that name
+    // (so "Stand By Me" stays one title)
+    inline bool splitArtist (const String & title, String & song, String & artist)
+    {
+        const String t = title.trim();
+        int at = -1, len = 0;
+        for (auto w : { " by ", " de ", " di ", " von ", " van ", " par " }) {
+            const int i = t.toLowerCase().lastIndexOf(w);
+            if (i > at) { at = i; len = (int) strlen(w); }
+        }
+        if (at <= 0) return false;
+        song = t.substring(0, at).trim();
+        artist = t.substring(at + len).trim();
+        return song.isNotEmpty() && artist.isNotEmpty();
+    }
     inline Result searchUltimateGuitar (const String & title)
     {
+        String song, artist;
+        if (splitArtist(title, song, artist)) {   // TW319
+            Result byArtist = searchUltimateGuitarOnce(song, artist);
+            if (byArtist.exact > 0) return byArtist;
+            if (byArtist.closest && byArtist.matches.size() > 0) {   // (a spelling or an accent apart: "Bésame" / "Besame")
+                byArtist.matches.removeRange(1, byArtist.matches.size());
+                byArtist.exact = 1; byArtist.closest = false;
+                return byArtist;
+            }
+        }
         Result r = searchUltimateGuitarOnce(title);
         // nothing found: try again without "The" at the start
         if (r.matches.isEmpty() && !r.failed && withoutThe(title) != title.trim()) r = searchUltimateGuitarOnce(withoutThe(title));
         return r;
     }
-    inline Result searchUltimateGuitarOnce (const String & title)
+    // one page of Ultimate Guitar's search results (void = couldn't read it)
+    inline var ultimateGuitarPage (const String & title, int pageNo)
     {
-        Result r;
-        const String page = fetchText(URL("https://www.ultimate-guitar.com/search.php").withParameter("search_type", "title")
-                                                                                         .withParameter("value", title.trim()).toString(true));
+        URL u = URL("https://www.ultimate-guitar.com/search.php").withParameter("search_type", "title").withParameter("value", title.trim());
+        if (pageNo > 1) u = u.withParameter("page", String(pageNo));
+        const String page = fetchText(u.toString(true));
         const int start = page.indexOf("class=\"js-store\" data-content=\"");
-        if (start < 0) { r.failed = true; return r; }
+        if (start < 0) return {};
         const int from = start + (int) strlen("class=\"js-store\" data-content=\"");
         const int end = page.indexOf(from, "\"");
         const var store = JSON::parse(unescapeHtml(page.substring(from, end)));
         const var results = store["store"]["page"]["data"]["results"];
-        if (!results.isArray()) { r.failed = true; return r; }
+        return results.isArray() ? results : var();
+    }
+    inline Result searchUltimateGuitarOnce (const String & title, const String & artist)
+    {
+        Result r;
+        // TW319: the first 3 pages of results (all at once): a common title ("Drive") has the Cars, R.E.M. ... on pages 2 and 3
+        auto p2 = std::async(std::launch::async, [title] { return ultimateGuitarPage(title, 2); });
+        auto p3 = std::async(std::launch::async, [title] { return ultimateGuitarPage(title, 3); });
+        const var first = ultimateGuitarPage(title, 1);
+        const var second = p2.get(), third = p3.get();
+        if (!first.isArray()) { r.failed = true; return r; }
+        var results;
+        for (auto * pg : { &first, &second, &third })
+            if (pg->isArray()) for (auto & t : *pg->getArray()) results.append(t);
         rememberOfficial(results);   // TW286
+        const String wantArtist = simplify(withoutThe(artist));   // TW319 ("the Cars" = "Cars")
 
         // the most-voted "Chords" version of each song / artist
         struct Best { Match m; int votes = -1; double rating = 0.0; String song; };
@@ -568,6 +610,7 @@ namespace SongSearch
         StringArray order;
         for (auto & t : *results.getArray()) {
             if (t["type"].toString() != "Chords") continue;
+            if (wantArtist.isNotEmpty() && simplify(withoutThe(t["artist_name"].toString())) != wantArtist) continue;   // TW319: that artist's only
             const String url = t["tab_url"].toString();
             if (!url.startsWith("https://tabs.ultimate-guitar.com/")) continue;   // not the paid "Pro" ones
             const String song = t["song_name"].toString().trim(), artist = t["artist_name"].toString().trim();
@@ -603,6 +646,7 @@ namespace SongSearch
         for (auto & b : other) r.matches.add(b.m);
         r.exact = exact.size();
         if (r.matches.size() > 12) r.matches.removeRange(12, r.matches.size() - 12);
+        r.exact = jmin(r.exact, r.matches.size());   // (TW319: only the ones listed)
         return r;
     }
 
