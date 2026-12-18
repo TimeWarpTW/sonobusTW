@@ -2815,6 +2815,7 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
             }
         }
 
+        TabletAdb::inRoom() = processor.getNumberRemotePeers() > 0 || processor.getCurrentJoinedGroup().isNotEmpty();   // TW316: no tablet search then
         // SonobusTW: every 2 s share our connection times, and re-check Leader mode
         {
             const double now = Time::getMillisecondCounterHiRes();

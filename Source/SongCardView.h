@@ -775,6 +775,14 @@ public:
         pairButton.setTooltip(TRANS("Once: on the tablet, Developer options > Wireless debugging > Pair device with pairing code - then type its code and address here."));
         pairButton.onClick = [this] { pairTablet(); };
         addAndMakeVisible(pairButton);
+        findTabletButton.setButtonText(TRANS("Find tablet"));   // TW316
+        findTabletButton.setTooltip(TRANS("Looks for the tablet on this Wi-Fi (takes a minute or two). Only works when you're not in a room, because looking slows the Wi-Fi."));
+        findTabletButton.onClick = [this] {
+            SafePointer<SongPanel> safeThis(this);
+            TabletAdb::searchNow([safeThis] (const String & msg) { if (safeThis) safeThis->adbStatus.setText(msg, dontSendNotification); });
+            adbStatus.setText(TabletAdb::inRoom() ? TRANS("Leave the room first: looking for the tablet slows the Wi-Fi and makes everyone's sound uneven.") : TabletAdb::status(), dontSendNotification);
+        };
+        addChildComponent(findTabletButton);
         adbStatus.setFont(Font(13.0f));
         adbStatus.setColour(Label::textColourId, Colour(0xffe8a33d));
         addAndMakeVisible(adbStatus);
@@ -954,6 +962,7 @@ public:
         adbToggle.setVisible(open && proc.getChartTablet());        // TW294
         pairButton.setVisible(open && proc.getChartTablet());
         adbStatus.setVisible(open && proc.getChartTablet() && proc.getTabletCloseUg());
+        findTabletButton.setVisible(adbStatus.isVisible());   // TW316
         std::cout << "SONGSEARCH More options " << (open ? "opened" : "closed") << std::endl;
         if (getHeight() != (open ? closedHeight + moreH() : closedHeight)) setSize(480, open ? closedHeight + moreH() : closedHeight);
         else resized();
@@ -1044,7 +1053,7 @@ public:
                 auto arow = row();   // TW294
                 pairButton.setBounds(arow.removeFromRight(110).reduced(0, 2));
                 adbToggle.setBounds(arow);
-                if (proc.getTabletCloseUg()) adbStatus.setBounds(row().withTrimmedLeft(24));
+                if (proc.getTabletCloseUg()) { auto srow = row(); findTabletButton.setBounds(srow.removeFromRight(110).reduced(0, 2)); adbStatus.setBounds(srow.withTrimmedLeft(24)); }
             }
             {
                 auto bottom = row();   // Open chart that was called, Song history, Stop showing song
@@ -2921,6 +2930,7 @@ private:
     ToggleButton adbToggle;     // TW294
     TextButton pairButton;
     Label adbStatus;
+    TextButton findTabletButton;   // TW316
     // TW294: one-time pairing with the tablet's Wireless debugging
     void pairTablet()
     {

@@ -246,6 +246,7 @@ public:
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testWhosHerePic;      // --test-whoshere-pic <file.png> (TW234)
     String testSendDelay;        // --test-send-delay <dir> <ms>: pictures before/after setting Send Delay to everyone
+    bool testTabletSearch = false;   // --test-tablet-search: the tablet search, with what it does to the Wi-Fi (TW316)
     String testAddList;   // --test-add-list "add:<link>:yes;menu;x:<list>;paste:<link>:no;find:<list>:<title>" (TW315), one step every 7 s
     bool testListMenu = false;   // --test-list-menu: remembered list 305Keepers, then what the Songlist menu shows (TW314)
     String testVoiceClose;       // --test-voice-close <recording>: a chart in the Chart window, then the recording is heard (TW312)
@@ -728,6 +729,7 @@ public:
                 if (idx >= 0 && idx + 2 < arglist.size()) testSendDelay = arglist[idx + 1].text.trim() + "|" + arglist[idx + 2].text.trim();
             }
             if (arglist.containsOption("--test-list-menu")) testListMenu = true;
+            if (arglist.containsOption("--test-tablet-search")) testTabletSearch = true;
             if (arglist.containsOption("--test-add-list")) {
                 const int idx = arglist.indexOfOption("--test-add-list");
                 if (idx >= 0 && idx + 1 < arglist.size()) testAddList = arglist[idx + 1].text.trim();
@@ -1579,6 +1581,25 @@ public:
                                 std::cout << "SENDDELAY set to " << ms << " ms for everyone" << std::endl;
                             });
                             Timer::callAfterDelay(24000, [snapAndLog] { snapAndLog("after"); });
+                        }
+                        if (testTabletSearch) {   // TW316: what starts a search now; prints TABLETTEST lines
+                            Timer::callAfterDelay(5000, [] {
+                                std::cout << "TABLETTEST 1: a song call with the tablet option on (should not search)" << std::endl;
+                                TabletAdb::enabled() = true;
+                                TabletAdb::newChart("https://www.ultimate-guitar.com/tab/test-tw316");
+                                TabletAdb::refreshStatus();
+                            });
+                            Timer::callAfterDelay(25000, [] {
+                                std::cout << "TABLETTEST 2: Find tablet while in a room" << std::endl;
+                                TabletAdb::inRoom() = true;
+                                TabletAdb::searchNow([] (const String & m) { std::cout << "TABLETTEST 2 answer: " << m << std::endl; });
+                                TabletAdb::inRoom() = false;
+                            });
+                            Timer::callAfterDelay(30000, [] {
+                                std::cout << "TABLETTEST 3: Find tablet, not in a room" << std::endl;
+                                const uint32 t0 = Time::getMillisecondCounter();
+                                TabletAdb::searchNow([t0] (const String & m) { std::cout << "TABLETTEST 3 answer after " << (Time::getMillisecondCounter() - t0) << " ms: " << m << std::endl; });
+                            });
                         }
                         if (testAddList.isNotEmpty()) {   // TW315
                             auto * proc = sonoproc;

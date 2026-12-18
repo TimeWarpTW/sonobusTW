@@ -26,6 +26,10 @@ namespace TabletAdb
     inline StringArray ugApps() { return { "com.ultimateguitar.tabs", "com.ultimateguitar.ugpro" }; }
 
     inline std::atomic<bool> & enabled() { static std::atomic<bool> b { false }; return b; }
+    // TW316: in a room (or connected to people): never look for the tablet then - the search's knocks slow the Wi-Fi
+    // and make everyone's sound arrive unevenly. Kept current by the main window.
+    inline std::atomic<bool> & inRoom() { static std::atomic<bool> b { false }; return b; }
+    inline std::atomic<bool> & searching() { static std::atomic<bool> b { false }; return b; }   // Find tablet is looking
     inline CriticalSection & lock() { static CriticalSection c; return c; }
     inline String & savedAddress() { static String s; return s; }   // the tablet's "IP address & Port" (if typed in)
     inline String & statusText() { static String s; return s; }
@@ -97,21 +101,11 @@ namespace TabletAdb
     {
         Array<int> answered;
        #if JUCE_MAC || JUCE_LINUX
-        int batch = 200;
-        {
-            struct rlimit rl;
-            if (getrlimit(RLIMIT_NOFILE, &rl) == 0) {
-                if (rl.rlim_cur < 4096) {
-                    rlim_t want = 4096;
-                    if (rl.rlim_max != RLIM_INFINITY && rl.rlim_max < want) want = rl.rlim_max;
-                    rl.rlim_cur = want;
-                    setrlimit(RLIMIT_NOFILE, &rl);
-                    getrlimit(RLIMIT_NOFILE, &rl);
-                }
-                batch = jlimit(100, 2000, (int) rl.rlim_cur - 400);
-            }
-        }
+        // TW316: gently - 100 knocks at a time with a short pause (was up to 2000 at once); stops if you join a room
+        const int batch = 100;
         for (size_t start = 0; start < targets.size(); start += (size_t) batch) {
+            if (inRoom()) { std::cout << "TABLETADB search stopped: you're in a room" << std::endl; break; }
+            if (start > 0) Thread::sleep(20);
             std::vector<pollfd> fds;
             std::vector<int> which;
             for (size_t i = start; i < targets.size() && i < start + (size_t) batch; ++i) {
@@ -200,18 +194,12 @@ namespace TabletAdb
         return found;
     }
 
-    // looks for the tablet on this Wi-Fi (not too often: it waits longer after each miss, and starts again on a new network)
-    inline String searchForTablet (bool soon = false)
+    // looks for the tablet on this Wi-Fi - TW316: only when you press Find tablet, and never in a room
+    // (before, it ran by itself every 30 s to 5 min and on each song call while the tablet wasn't connected)
+    inline String searchForTablet()
     {
-        static uint32 nextTry = 0, wait = 0;
-        static String network;
-        const String here = myAddresses().joinIntoString(",");
-        const uint32 now = Time::getMillisecondCounter();
-        if (here != network) { network = here; nextTry = now; wait = 0; }
-        if (here.isEmpty()) return {};
-        if ((int32) (now - nextTry) < (soon ? -60000 : 0)) return {};   // (a song call looks sooner)
-        wait = wait == 0 ? 30000 : jmin<uint32>(wait * 2, 300000);
-        nextTry = now + wait;
+        if (inRoom()) return {};
+        if (myAddresses().isEmpty()) return {};
         const String before = status();
         setStatus(TRANS("Looking for the tablet on this Wi-Fi..."));
         StringArray ips;
@@ -224,13 +212,13 @@ namespace TabletAdb
             for (auto & m : mine) if (firstFour(ips[i]) == firstFour(m)) sameNet = true;
             if (! sameNet) ips.remove(i);
         }
-        while (ips.size() > 6) ips.remove(6);
+        while (ips.size() > 4) ips.remove(4);
         std::cout << "TABLETADB searching: " << (ips.isEmpty() ? String("no devices found on this Wi-Fi") : ips.joinIntoString(", ")) << std::endl;
         bool restarted = false;
         for (auto & ip : ips) {
             std::vector<std::pair<String, int>> ports;
             for (int p = 30000; p <= 65535; ++p) ports.push_back({ ip, p });
-            const Array<int> open = knock(ports, 500);
+            const Array<int> open = knock(ports, 150);   // (a tablet that's awake answers within a few ms)
             StringArray list; for (int i : open) list.add(String(ports[(size_t) i].second));
             std::cout << "TABLETADB " << ip << " open ports: " << (list.isEmpty() ? String("none") : list.joinIntoString(" ")) << std::endl;
             if (open.size() > 8) continue;   // (a computer, not a tablet)
@@ -246,7 +234,6 @@ namespace TabletAdb
                 std::cout << "TABLETADB connect " << addr << ": " << out << std::endl;
                 const String s = connectedSerial();
                 if (s.isNotEmpty()) {
-                    wait = 0;
                     { const ScopedLock sl(lock()); savedAddress() = addr; }
                     MessageManager::callAsync([addr] { if (onFoundAddress()) onFoundAddress()(addr); });
                     std::cout << "TABLETADB found the tablet at " << addr << std::endl;
@@ -258,9 +245,10 @@ namespace TabletAdb
         return {};
     }
 
+
     // the connected tablet's serial ("" = none): connected already, or found on the Wi-Fi (paired before), or the saved address,
-    // or (TW300) looked for on this Wi-Fi
-    inline String findTablet (bool soon = false)
+    // (TW316: no search here any more - that's Find tablet)
+    inline String findTablet()
     {
         auto connected = [] { return connectedSerial(); };
         String s = connected();
@@ -276,7 +264,6 @@ namespace TabletAdb
         if (s.isNotEmpty()) return s;
         String saved; { const ScopedLock sl(lock()); saved = savedAddress(); }
         if (saved.isNotEmpty()) { run({ "connect", saved }); s = connected(); }
-        if (s.isEmpty()) s = searchForTablet(soon);   // TW300
         return s;
     }
 
@@ -291,11 +278,12 @@ namespace TabletAdb
     {
         static std::atomic<bool> busy { false };
         if (busy.exchange(true)) return;
+        if (searching()) { busy = false; return; }   // (TW316: Find tablet is looking - leave its status line alone)
         Thread::launch([] {
             if (adbPath().isEmpty()) setStatus(TRANS("Android tools not found on this computer"));
             else {
                 const String s = findTablet();
-                setStatus(s.isEmpty() ? TRANS("Tablet not connected - turn on Wireless debugging (and Pair tablet once)")
+                setStatus(s.isEmpty() ? TRANS("Tablet not connected - turn on Wireless debugging (and Pair tablet once), then Find tablet")
                                       : TRANS("Tablet connected: ") + describe(s));
             }
             busy = false;
@@ -317,8 +305,8 @@ namespace TabletAdb
         Thread::launch([url] {
             static CriticalSection one;   // one at a time, in order
             const ScopedLock sl(one);
-            const String serial = findTablet(true);
-            if (serial.isEmpty()) { setStatus(TRANS("Tablet not connected - turn on Wireless debugging (and Pair tablet once)")); return; }
+            const String serial = findTablet();
+            if (serial.isEmpty()) { setStatus(TRANS("Tablet not connected - turn on Wireless debugging (and Pair tablet once), then Find tablet")); return; }
             for (auto & app : ugApps()) run({ "-s", serial, "shell", "am", "force-stop", app });
             String what = "closed the Ultimate Guitar app";
             if (url.containsIgnoreCase("ultimate-guitar.com/")) {
@@ -328,6 +316,24 @@ namespace TabletAdb
             }
             std::cout << "TABLETADB " << what << " (" << url << ")" << std::endl;
             setStatus(TRANS("Tablet connected: ") + describe(serial));
+        });
+    }
+
+    // TW316: the Find tablet button - looks once, on a background thread (not in a room)
+    inline void searchNow (std::function<void(const String &)> done)
+    {
+        if (inRoom()) { done(TRANS("Leave the room first: looking for the tablet slows the Wi-Fi and makes everyone's sound uneven.")); return; }
+        if (searching().exchange(true)) return;
+        setStatus(TRANS("Looking for the tablet on this Wi-Fi (a minute or two)..."));
+        Thread::launch([done] {
+            String s = findTablet();
+            if (s.isEmpty()) s = searchForTablet();
+            const String msg = s.isNotEmpty() ? TRANS("Tablet connected: ") + describe(s)
+                             : inRoom() ? TRANS("Stopped looking: you joined a room.")
+                             : TRANS("Tablet not found - is it awake, on this Wi-Fi, with Wireless debugging on (and paired once)?");
+            setStatus(msg);
+            searching() = false;
+            MessageManager::callAsync([done, msg] { done(msg); });
         });
     }
 
@@ -345,7 +351,7 @@ namespace TabletAdb
                 if (connectAddr.trim().isNotEmpty()) msg << "\n" << run({ "connect", connectAddr.trim() }, 10000).trim();
                 const String s = findTablet();
                 msg << "\n\n" << (s.isNotEmpty() ? TRANS("Tablet connected: ") + describe(s) : TRANS("The tablet isn't connected yet."));
-                setStatus(s.isNotEmpty() ? TRANS("Tablet connected: ") + describe(s) : TRANS("Tablet not connected - turn on Wireless debugging (and Pair tablet once)"));
+                setStatus(s.isNotEmpty() ? TRANS("Tablet connected: ") + describe(s) : TRANS("Tablet not connected - turn on Wireless debugging (and Pair tablet once), then Find tablet"));
             }
             std::cout << "TABLETADB pairing: " << msg.replace("\n", " | ") << std::endl;
             MessageManager::callAsync([msg, done] { done(msg); });
