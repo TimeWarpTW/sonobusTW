@@ -17,6 +17,53 @@ namespace TwVoice
     static juce::String lastText;
     static juce::StringArray lastHints;
     static bool online = false;   // on-Mac recognition was refused (Dictation off): Apple's online recognition
+    // TW318: the language listened for ("" / "en" = English)
+    static juce::String lang;
+    static SFSpeechRecognizer * newRecognizer()
+    {
+        const juce::String id = lang == "es" ? "es-ES" : lang == "it" ? "it-IT" : lang == "de" ? "de-DE" : lang == "fr" ? "fr-FR" : lang == "nl" ? "nl-NL" : "en-US";
+        return [[SFSpeechRecognizer alloc] initWithLocale: [NSLocale localeWithLocaleIdentifier: [NSString stringWithUTF8String: id.toRawUTF8()]]];
+    }
+    // Dutch: Macs say they can do it offline but hear nothing without the Dutch Siri files - Apple's online recognition
+    static bool onlineOnly() { return lang == "nl"; }
+    static juce::String u8 (const char * t) { return juce::String (juce::CharPointer_UTF8 (t)); }
+    // TW318: the command words: English always, plus the chosen language's (e.g. German "such" would clash with English)
+    static int langIndex() { const juce::StringArray c { "en", "es", "it", "de", "fr", "nl" }; return juce::jmax (0, c.indexOf (lang)); }
+    static juce::StringArray enPlus (const juce::StringArray (& t)[6]) { juce::StringArray w (t[0]); if (langIndex() > 0) w.addArray (t[langIndex()]); return w; }
+    static juce::StringArray findWords()
+    {
+        static const juce::StringArray t[6] = { { "find" }, { "busca", "buscar", "busque" }, { "cerca", "trova" }, { "such", "suche", "finde" }, { "cherche", "trouve" }, { "zoek", "vind" } };
+        return enPlus (t);
+    }
+    static juce::StringArray viewWords()
+    {
+        static const juce::StringArray t[6] = { { "view" }, { "ver", "mira" }, { "vedi", "mostra" }, { "zeig", "zeige" }, { "voir", "montre" }, { "toon", "bekijk" } };
+        return enPlus (t);
+    }
+    static juce::StringArray closeWords()
+    {
+        static const juce::StringArray t[6] = { { "close" }, { "cierra", "cerrar" }, { "chiudi" }, { u8 ("schlie\xc3\x9f"), u8 ("schlie\xc3\x9f" "e"), "schliess", "schliesse" }, { "ferme", "fermer" }, { "sluit" } };
+        return enPlus (t);
+    }
+    static juce::StringArray chartWords()
+    {
+        static const juce::StringArray t[6] = { { "chart", "charts" }, { "partitura" }, { "spartito" }, { "noten" }, { "partition" }, { "akkoorden" } };
+        return enPlus (t);
+    }
+    static const juce::StringArray & articles()   { static juce::StringArray w { "the", "la", "el", "lo", "il", "die", "den", "das", "le", "de", "het" }; return w; }
+    // a whole word of these, the last one in what was heard: where it starts, and its length (-1 = none)
+    static int lastWordOf (const juce::String & low, const juce::StringArray & words, int & len)
+    {
+        int at = -1; len = 0;
+        for (auto & w : words)
+            for (int i = low.indexOf (w); i >= 0; i = low.indexOf (i + 1, w)) {
+                const int e = i + w.length();
+                const bool startOk = i == 0 || ! juce::CharacterFunctions::isLetterOrDigit (low[i - 1]);
+                const bool endOk = e >= low.length() || ! juce::CharacterFunctions::isLetterOrDigit (low[e]);
+                if (startOk && endOk && i > at) { at = i; len = w.length(); }
+            }
+        return at;
+    }
     static std::function<void (const juce::String &, bool)> textCb;
     static std::function<void (const juce::String &)> endCb;
 
@@ -100,7 +147,7 @@ namespace TwVoice
     {
         lastHints = hints;
         const int mine = session;
-        recognizer = [[SFSpeechRecognizer alloc] init];   // (the Mac's language)
+        recognizer = newRecognizer();   // (TW318: the chosen language)
         if (recognizer == nil || ! [recognizer isAvailable]) { finish ("Speech recognition isn't available right now on this Mac."); return; }
 
         // test copies: a recording instead of the microphone (TW_VOICE_TEST_FILE, set by --test-voice)
@@ -116,7 +163,7 @@ namespace TwVoice
         }
         any.shouldReportPartialResults = YES;
         if (@available (macOS 10.15, *))
-            if (recognizer.supportsOnDeviceRecognition && ! online) any.requiresOnDeviceRecognition = YES;   // (stays on this Mac)
+            if (recognizer.supportsOnDeviceRecognition && ! online && ! onlineOnly()) any.requiresOnDeviceRecognition = YES;   // (stays on this Mac)
         if (hints.size() > 0) {
             NSMutableArray * words = [NSMutableArray array];
             for (int i = 0; i < juce::jmin (100, hints.size()); ++i)
@@ -141,7 +188,7 @@ namespace TwVoice
         task = [[recognizer recognitionTaskWithRequest: any resultHandler: ^(SFSpeechRecognitionResult * result, NSError * error) {
             juce::String text;
             const bool last = (result != nil && result.isFinal) || error != nil;
-            if (result != nil) text = [[[result bestTranscription] formattedString] UTF8String];
+            if (result != nil) text = juce::String (juce::CharPointer_UTF8 ([[[result bestTranscription] formattedString] UTF8String]));   // (TW318: accents kept - "Bésame")
             juce::String problem;
             const bool dictationOff = error != nil && [[error domain] isEqualToString: @"kLSRErrorDomain"] && [error code] == 201 && text.isEmpty();
             if (error != nil) std::cout << "VOICE recognizer said: " << [[error domain] UTF8String] << " " << (int) [error code] << ": " << [[error localizedDescription] UTF8String] << std::endl;
@@ -239,62 +286,84 @@ namespace TwVoice
     // the song after the last "find" heard ("" = none yet)
     static juce::String songAfterFind (const juce::String & heard)
     {
-        const juce::String low = heard.toLowerCase();
-        int at = -1;
-        for (int i = low.indexOf ("find"); i >= 0; i = low.indexOf (i + 1, "find")) {
-            const bool startOk = i == 0 || ! juce::CharacterFunctions::isLetterOrDigit (low[i - 1]);
-            const bool endOk = i + 4 >= low.length() || ! juce::CharacterFunctions::isLetterOrDigit (low[i + 4]);
-            if (startOk && endOk) at = i;
-        }
+        int len = 0;
+        const int at = lastWordOf (heard.toLowerCase(), findWords(), len);   // TW318: "find", "busca", "cerca", "such", "cherche", "zoek" ...
         if (at < 0) return {};
-        return heard.substring (at + 4).trimCharactersAtStart (" ,.:;!?-").trimCharactersAtEnd (" .,!?").trim();
+        return heard.substring (at + len).trimCharactersAtStart (" ,.:;!?-").trimCharactersAtEnd (" .,!?").trim();
     }
 
     // TW305: "view" said on its own (a word: not "review", "interview")
     static bool saidView (const juce::String & heard)
     {
-        const juce::String low = heard.toLowerCase();
-        for (int i = low.indexOf ("view"); i >= 0; i = low.indexOf (i + 1, "view")) {
-            const bool startOk = i == 0 || ! juce::CharacterFunctions::isLetterOrDigit (low[i - 1]);
-            const bool endOk = i + 4 >= low.length() || ! juce::CharacterFunctions::isLetterOrDigit (low[i + 4]);
-            if (startOk && endOk) return true;
-        }
-        return false;
+        int len = 0;
+        return lastWordOf (heard.toLowerCase(), viewWords(), len) >= 0;   // TW318: "view", "ver", "vedi", "zeig", "voir", "toon"
     }
 
     // TW311: a choice said ("third choice", "number 3", "option three", "the third one", "3rd") -> 3; 0 = none.
     // Ordinals count on their own; plain numbers only after "number", "choice", "option" or "pick" (or said alone).
     static int saidChoice (const juce::String & heard)
     {
-        static const char * ordinals[] = { "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth" };
-        static const char * shortOrd[] = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th" };
-        static const char * numbers[]  = { "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten" };
+        // TW318: ordinals and numbers 1-10 - English, plus the chosen language
+        static const juce::StringArray ordT[6][10] = {
+            { { "first", "1st" }, { "second", "2nd" }, { "third", "3rd" }, { "fourth", "4th" }, { "fifth", "5th" }, { "sixth", "6th" }, { "seventh", "7th" }, { "eighth", "8th" }, { "ninth", "9th" }, { "tenth", "10th" } },
+            { { "primero", "primera", "primer" }, { "segundo", "segunda" }, { "tercero", "tercera", "tercer" }, { "cuarto", "cuarta" }, { "quinto", "quinta" }, { "sexto", "sexta" },
+              { u8 ("s\xc3\xa9ptimo"), u8 ("s\xc3\xa9ptima"), "septimo", "septima" }, { "octavo", "octava" }, { "noveno", "novena" }, { u8 ("d\xc3\xa9" "cimo"), u8 ("d\xc3\xa9" "cima"), "decimo", "decima" } },
+            { { "primo", "prima" }, { "secondo", "seconda" }, { "terzo", "terza" }, { "quarto", "quarta" }, { "quinto", "quinta" }, { "sesto", "sesta" }, { "settimo", "settima" }, { "ottavo", "ottava" }, { "nono", "nona" }, { "decimo", "decima" } },
+            { { "erste", "erster", "ersten", "erstes" }, { "zweite", "zweiter", "zweiten", "zweites" }, { "dritte", "dritter", "dritten", "drittes" }, { "vierte", "vierter", "vierten", "viertes" },
+              { u8 ("f\xc3\xbcnfte"), u8 ("f\xc3\xbcnfter"), u8 ("f\xc3\xbcnften"), "fuenfte" }, { "sechste", "sechster", "sechsten" }, { "siebte", "siebter", "siebten" }, { "achte", "achter", "achten" }, { "neunte", "neunter", "neunten" }, { "zehnte", "zehnter", "zehnten" } },
+            { { "premier", u8 ("premi\xc3\xa8re") }, { u8 ("deuxi\xc3\xa8me"), "second", "seconde" }, { u8 ("troisi\xc3\xa8me") }, { u8 ("quatri\xc3\xa8me") }, { u8 ("cinqui\xc3\xa8me") }, { u8 ("sixi\xc3\xa8me") },
+              { u8 ("septi\xc3\xa8me") }, { u8 ("huiti\xc3\xa8me") }, { u8 ("neuvi\xc3\xa8me") }, { u8 ("dixi\xc3\xa8me") } },
+            { { "eerste" }, { "tweede" }, { "derde" }, { "vierde" }, { "vijfde" }, { "zesde" }, { "zevende" }, { "achtste" }, { "negende" }, { "tiende" } } };
+        static const juce::StringArray numT[6][10] = {
+            { { "one" }, { "two" }, { "three" }, { "four" }, { "five" }, { "six" }, { "seven" }, { "eight" }, { "nine" }, { "ten" } },
+            { { "uno", "una" }, { "dos" }, { "tres" }, { "cuatro" }, { "cinco" }, { "seis" }, { "siete" }, { "ocho" }, { "nueve" }, { "diez" } },
+            { { "uno", "una" }, { "due" }, { "tre" }, { "quattro" }, { "cinque" }, { "sei" }, { "sette" }, { "otto" }, { "nove" }, { "dieci" } },
+            { { "eins" }, { "zwei" }, { "drei" }, { "vier" }, { u8 ("f\xc3\xbcnf") }, { "sechs" }, { "sieben" }, { "acht" }, { "neun" }, { "zehn" } },
+            { { "un", "une" }, { "deux" }, { "trois" }, { "quatre" }, { "cinq" }, { "six" }, { "sept" }, { "huit" }, { "neuf" }, { "dix" } },
+            { { "een" }, { "twee" }, { "drie" }, { "vier" }, { "vijf" }, { "zes" }, { "zeven" }, { "acht" }, { "negen" }, { "tien" } } };
+        static const juce::StringArray nwT[6] = { { "number", "choice", "option", "pick", "#" }, { u8 ("n\xc3\xbamero"), "numero", u8 ("opci\xc3\xb3n"), "opcion" }, { "numero", "opzione", "scelta" },
+                                                  { "nummer", "wahl", "option" }, { u8 ("num\xc3\xa9ro"), "numero", "choix", "option" }, { "nummer", "keuze", "optie" } };
+        const int L = langIndex();
+        juce::StringArray ordinals[10], numbers[10];
+        for (int i = 0; i < 10; ++i) {
+            ordinals[i] = ordT[0][i]; numbers[i] = numT[0][i];
+            if (L > 0) { ordinals[i].addArray (ordT[L][i]); numbers[i].addArray (numT[L][i]); }
+        }
+        const juce::StringArray numberWords = enPlus (nwT);
         juce::StringArray w = juce::StringArray::fromTokens (heard.toLowerCase().replaceCharacters (".,!?:;-", "       "), " ", "");
         w.removeEmptyStrings();
         auto numberOf = [&] (const juce::String & t) -> int {
-            for (int i = 0; i < 10; ++i) if (t == numbers[i] || t == juce::String (i + 1)) return i + 1;
-            if (t == "won" || t == "to" || t == "too") return 0;   // (too easily misheard)
+            for (int i = 0; i < 10; ++i) if (numbers[i].contains (t) || t == juce::String (i + 1)) return i + 1;
+            return 0;   // ("won", "to", "too": too easily misheard - not numbers)
+        };
+        auto ordinalOf = [&] (juce::String t) -> int {
+            for (int i = 0; i < 10; ++i) if (ordinals[i].contains (t)) return i + 1;
+            // written short: "3º", "3ª", "3e", "3ème", "3de", "3ste", "3o", "3a" (Spanish, Italian, French, Dutch)
+            const int n = t.initialSectionContainingOnly ("0123456789").getIntValue();
+            const juce::String rest = t.fromFirstOccurrenceOf (juce::String (n), false, false);
+            if (n >= 1 && n <= 10 && rest.isNotEmpty() && juce::StringArray { u8 ("\xc2\xba"), u8 ("\xc2\xaa"), "e", u8 ("\xc3\xa8me"), "eme", "de", "ste", "o", "a" }.contains (rest)) return n;
             return 0;
         };
         int found = 0;   // (the last one said counts)
         for (int k = 0; k < w.size(); ++k) {
             const juce::String t = w[k];
-            for (int i = 0; i < 10; ++i) if (t == ordinals[i] || t == shortOrd[i]) found = i + 1;
-            if (t == "number" || t == "choice" || t == "option" || t == "pick" || t == "#")
-                if (k + 1 < w.size()) if (const int n = numberOf (w[k + 1])) found = n;
-            if (w.size() == 1) if (const int n = numberOf (t)) found = n;   // just "three"
+            if (const int o = ordinalOf (t)) found = o;
+            if (numberWords.contains (t) && k + 1 < w.size()) if (const int n = numberOf (w[k + 1])) found = n;
+            if (w.size() == 1) if (const int n = numberOf (t)) found = n;   // just "three" / "tres" / "drei"
+            if (w.size() == 2 && k == 1 && articles().contains (w[0])) if (const int n = numberOf (t)) found = n;   // "die 3", "la 3"
         }
         return found;
     }
     // TW312: "close chart" (or "close the chart", "close charts") said together
     static bool saidCloseChart (const juce::String & heard)
     {
-        juce::StringArray w = juce::StringArray::fromTokens (heard.toLowerCase().replaceCharacters (".,!?:;-", "       "), " ", "");
+        // TW318: "close (the) chart", "cierra la partitura", "chiudi lo spartito", "schließ die Noten", "ferme la partition", "sluit de akkoorden"
+        juce::StringArray w = juce::StringArray::fromTokens (heard.toLowerCase().replaceCharacters (".,!?:;-'", "        "), " ", "");
         w.removeEmptyStrings();
         for (int k = 0; k + 1 < w.size(); ++k) {
-            if (w[k] != "close") continue;
-            const juce::String next = w[k + 1] == "the" && k + 2 < w.size() ? w[k + 2] : w[k + 1];
-            if (next == "chart" || next == "charts") return true;
+            if (! closeWords().contains (w[k])) continue;
+            const juce::String next = articles().contains (w[k + 1]) && k + 2 < w.size() ? w[k + 2] : w[k + 1];
+            if (chartWords().contains (next)) return true;
         }
         return false;
     }
@@ -331,11 +400,14 @@ namespace TwVoice
         if (song.isEmpty()) return;
         juce::String title = song;
         bool andView = false;   // TW305: "find Mustang Sally ... view" in one go
-        if (title.toLowerCase().endsWith (" view")) { title = title.dropLastCharacters (5).trim(); andView = title.isNotEmpty(); }
+        {   // (TW318: or "ver", "vedi", "zeig", "voir", "toon")
+            const juce::String lastWord = title.fromLastOccurrenceOf (" ", false, false).toLowerCase();
+            if (title.containsChar (' ') && viewWords().contains (lastWord)) { title = title.upToLastOccurrenceOf (" ", false, false).trim(); andView = title.isNotEmpty(); }
+        }
         std::cout << "VOICE heard \"find " << title << "\"" << (andView ? " then \"view\"" : "") << std::endl;
         findRestartSoon (400);   // (a fresh start: what was heard so far doesn't count again)
         if (auto & f = onFind()) f (title);
-        if (andView) juce::Timer::callAfterDelay (600, [] { viewFire(); });
+        if (andView) juce::Timer::callAfterDelay (300, [] { viewFire(); });   // (TW318: 0.6 -> 0.3 s)
     }
 
     // checks now and then: a song after "find" and then a short pause = go; a fresh start before Apple's 1-minute limit
@@ -347,8 +419,8 @@ namespace TwVoice
             if (choiceUntil != 0 && ! choiceOpen()) { choiceUntil = 0; choicePending = 0; std::cout << "VOICE no choice heard in time" << std::endl; if (! wanted()) { findLetGo(); fStatus = findWanted ? fStatus : juce::String ("Off"); } }
             if (! wanted()) { stopTimer(); return; }
             const juce::uint32 t = juce::Time::getMillisecondCounter();
-            if (choicePending > 0 && t - choicePendingMs > 900) { choiceFire(); return; }   // TW311 (a short pause: "third" isn't "thirty")
-            if (fPending.isNotEmpty() && t - fPendingMs > 1500) { findFire(); return; }
+            if (choicePending > 0 && t - choicePendingMs > 600) { choiceFire(); return; }   // TW311 (a short pause: "third" isn't "thirty"; TW318: 0.9 -> 0.6 s)
+            if (fPending.isNotEmpty() && t - fPendingMs > 800) { findFire(); return; }   // (TW318: 1.5 -> 0.8 s of quiet after the title)
             if (fTask != nil && fPending.isEmpty() && t - fStartedMs > 50000) findRestartSoon (100);
         }
     };
@@ -360,7 +432,7 @@ namespace TwVoice
         findLetGo();
         const int g = findGen;
         fStartedMs = juce::Time::getMillisecondCounter();
-        fRecognizer = [[SFSpeechRecognizer alloc] init];
+        fRecognizer = newRecognizer();   // (TW318)
         if (fRecognizer == nil || ! [fRecognizer isAvailable]) {
             fStatus = "Speech recognition isn't available right now - trying again soon.";
             findRestartSoon (10000);
@@ -382,8 +454,9 @@ namespace TwVoice
         }
         any.shouldReportPartialResults = YES;
         if (@available (macOS 10.15, *))
-            if (fRecognizer.supportsOnDeviceRecognition && ! online) any.requiresOnDeviceRecognition = YES;
-        NSMutableArray * words = [NSMutableArray arrayWithObject: @"find"];
+            if (fRecognizer.supportsOnDeviceRecognition && ! online && ! onlineOnly()) any.requiresOnDeviceRecognition = YES;
+        NSMutableArray * words = [NSMutableArray array];
+        for (auto & fw : findWords()) [words addObject: [NSString stringWithUTF8String: fw.toRawUTF8()]];   // (TW318: in every language)
         const juce::StringArray hints = findHints() ? findHints()() : juce::StringArray();
         for (int i = 0; i < juce::jmin (100, hints.size()); ++i)
             [words addObject: [NSString stringWithUTF8String: ("find " + hints[i]).toRawUTF8()]];
@@ -402,9 +475,10 @@ namespace TwVoice
 
         fTask = [[fRecognizer recognitionTaskWithRequest: any resultHandler: ^(SFSpeechRecognitionResult * result, NSError * error) {
             juce::String text;
-            if (result != nil) text = [[[result bestTranscription] formattedString] UTF8String];
+            if (result != nil) text = juce::String (juce::CharPointer_UTF8 ([[[result bestTranscription] formattedString] UTF8String]));   // (TW318: accents kept - "Bésame")
             const bool last = (result != nil && result.isFinal) || error != nil;
             const bool dictationOff = error != nil && [[error domain] isEqualToString: @"kLSRErrorDomain"] && [error code] == 201;
+            if (error != nil) std::cout << "VOICE find recognizer said: " << [[error domain] UTF8String] << " " << (int) [error code] << ": " << [[error localizedDescription] UTF8String] << std::endl;
             juce::MessageManager::callAsync ([g, text, last, dictationOff] {
                 if (g != findGen || ! wanted()) return;
                 if (findWanted && saidCloseChart (text)) {   // TW312
@@ -416,6 +490,7 @@ namespace TwVoice
                 if (viewOpen() && saidView (text)) { viewFire(); return; }   // TW305
                 if (choiceOpen()) {   // TW311
                     const int n = saidChoice (text);
+                    if (last && text.isNotEmpty()) std::cout << "VOICE heard while the list is up: \"" << text << "\"" << (n > 0 ? " = choice " + juce::String (n) : juce::String (" (not a choice)")) << std::endl;
                     if (n > 0 && n != choicePending) { choicePending = n; choicePendingMs = juce::Time::getMillisecondCounter(); }
                     if (last && choicePending > 0) { choiceFire(); return; }
                 }
@@ -430,7 +505,7 @@ namespace TwVoice
             });
         }] retain];
         fStatus = juce::String (findWanted ? "Listening for \"find\"" : choiceOpen() ? "Listening for a choice" : "Listening for \"view\"") + (viewOpen() && findWanted ? " and \"view\"" : "") + (choiceOpen() && findWanted ? " and a choice" : "")
-                + (online ? " (Apple's online recognition)" : " (on this Mac)");
+                + (online || onlineOnly() ? " (Apple's online recognition)" : " (on this Mac)");
         std::cout << "VOICE " << fStatus << (testFile.isNotEmpty() ? " - test recording " + testFile : juce::String()) << std::endl;
     }
 
@@ -497,4 +572,22 @@ namespace TwVoice
     }
 
     std::function<void()> & onCloseChart() { static std::function<void()> f; return f; }
+
+    // TW318: the language listened for - a change starts listening afresh in the new language
+    void setLanguage (const juce::String & code)
+    {
+        const juce::String c = languageCodes().contains (code) ? code : juce::String ("en");
+        if (c == lang || (lang.isEmpty() && c == "en")) { lang = c; return; }
+        lang = c;
+        online = false;   // (the new language may work on this Mac)
+        std::cout << "VOICE language: " << languageName (lang) << std::endl;
+        if (wanted()) findRestartSoon (300);
+    }
+    juce::String language() { return lang.isEmpty() ? juce::String ("en") : lang; }
+    juce::StringArray languageCodes() { return { "en", "es", "it", "de", "fr", "nl" }; }
+    juce::String languageName (const juce::String & c)
+    {
+        return c == "es" ? u8 ("Espa\xc3\xb1ol") : c == "it" ? juce::String ("Italiano") : c == "de" ? juce::String ("Deutsch")
+             : c == "fr" ? u8 ("Fran\xc3\xa7" "ais") : c == "nl" ? juce::String ("Nederlands") : juce::String ("English");
+    }
 }

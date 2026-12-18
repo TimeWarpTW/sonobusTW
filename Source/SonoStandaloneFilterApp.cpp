@@ -246,7 +246,8 @@ public:
     String testBgPicture;        // --test-bg-picture <file> <strength %> [size %] [blur %]: use that background picture (TW168)
     String testWhosHerePic;      // --test-whoshere-pic <file.png> (TW234)
     String testSendDelay;        // --test-send-delay <dir> <ms>: pictures before/after setting Send Delay to everyone
-    bool testTabletSearch = false;   // --test-tablet-search: the tablet search, with what it does to the Wi-Fi (TW316)
+    bool testTabletSearch = false;
+    String testVoiceLang;   // --test-voice-lang <es|it|de|fr|nl>: the voice language for the other voice tests (TW318)   // --test-tablet-search: the tablet search, with what it does to the Wi-Fi (TW316)
     String testAddList;   // --test-add-list "add:<link>:yes;menu;x:<list>;paste:<link>:no;find:<list>:<title>" (TW315), one step every 7 s
     bool testListMenu = false;   // --test-list-menu: remembered list 305Keepers, then what the Songlist menu shows (TW314)
     String testVoiceClose;       // --test-voice-close <recording>: a chart in the Chart window, then the recording is heard (TW312)
@@ -730,6 +731,7 @@ public:
             }
             if (arglist.containsOption("--test-list-menu")) testListMenu = true;
             if (arglist.containsOption("--test-tablet-search")) testTabletSearch = true;
+            if (arglist.containsOption("--test-voice-lang")) { const int idx = arglist.indexOfOption("--test-voice-lang"); if (idx >= 0 && idx + 1 < arglist.size()) testVoiceLang = arglist[idx + 1].text.trim(); }
             if (arglist.containsOption("--test-add-list")) {
                 const int idx = arglist.indexOfOption("--test-add-list");
                 if (idx >= 0 && idx + 1 < arglist.size()) testAddList = arglist[idx + 1].text.trim();
@@ -1673,6 +1675,7 @@ public:
                             Timer::callAfterDelay(7000, [] { std::cout << "CLOSETEST before: Chart window " << (ChartView::isOpen() ? "open" : "closed") << ", Call a song " << (SongWindow::isOpen() ? "open" : "closed") << std::endl; TwVoice::setFindListening(true); });
                             Timer::callAfterDelay(20000, [] { std::cout << "CLOSETEST after: Chart window " << (ChartView::isOpen() ? "open" : "closed") << ", Call a song " << (SongWindow::isOpen() ? "open" : "closed") << std::endl; });
                         }
+                        if (testVoiceLang.isNotEmpty()) TwVoice::setLanguage(testVoiceLang);   // TW318
                         if (testVoiceChoice.isNotEmpty()) {   // TW311
                             auto * proc = sonoproc;
                             const String title = testVoiceChoice.upToFirstOccurrenceOf("|", false, false);

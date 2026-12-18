@@ -1038,6 +1038,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         t.removeEmptyStrings();
         return t;
     };
+    TwVoice::setLanguage(processor.getVoiceLanguage());   // TW318
     if (processor.getVoiceFind()) TwVoice::setFindListening(true);
     ChartView::mainWindowArea() = [this]() { return getScreenBounds(); };
     ChartView::onChanged() = [this]() { if (mSongBanner) mSongBanner->updateChartButton(); };

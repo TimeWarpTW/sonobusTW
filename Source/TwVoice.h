@@ -42,6 +42,13 @@ namespace TwVoice
     void stopChoice();
     std::function<void (int n)> & onChoice();
 
+    // TW318: the language listened for: "" or "en" English, "es" Spanish, "it" Italian, "de" German, "fr" French,
+    // "nl" Dutch. The command words of all six are understood whichever is chosen (find/busca/cerca/such/cherche/zoek ...)
+    void setLanguage (const juce::String & code);
+    juce::String language();
+    juce::StringArray languageCodes();               // the choices, in menu order
+    juce::String languageName (const juce::String & code);   // in its own language ("Español")
+
     // TW312: while "Listen for find" is on, "close chart" said: onCloseChart() (it decides if there's a chart to close)
     std::function<void()> & onCloseChart();
 }

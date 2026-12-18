@@ -23,5 +23,10 @@ namespace TwVoice
     void stopChoice() {}
     std::function<void (int)> & onChoice() { static std::function<void (int)> f; return f; }
     std::function<void()> & onCloseChart() { static std::function<void()> f; return f; }
+    static juce::String lang;
+    void setLanguage (const juce::String & c) { lang = c; }
+    juce::String language() { return lang; }
+    juce::StringArray languageCodes() { return { "en", "es", "it", "de", "fr", "nl" }; }
+    juce::String languageName (const juce::String & c) { return c == "es" ? juce::String (juce::CharPointer_UTF8 ("Espa\xc3\xb1ol")) : c == "it" ? juce::String ("Italiano") : c == "de" ? juce::String ("Deutsch") : c == "fr" ? juce::String (juce::CharPointer_UTF8 ("Fran\xc3\xa7" "ais")) : c == "nl" ? juce::String ("Nederlands") : juce::String ("English"); }
 }
 #endif

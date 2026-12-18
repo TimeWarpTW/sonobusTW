@@ -715,6 +715,9 @@ public:
     // TW304: always listening for "find" + a song's name (Call a song > More options > Voice)
     void setVoiceFind (bool yes) { mState.state.setProperty("twVoiceFind", yes, nullptr); }
     bool getVoiceFind() const { return (bool) mState.state.getProperty("twVoiceFind", false); }
+    // TW318: the language voice listens for ("en", "es", "it", "de", "fr", "nl")
+    void setVoiceLanguage (const String & code) { mState.state.setProperty("twVoiceLang", code, nullptr); }
+    String getVoiceLanguage() const { return mState.state.getProperty("twVoiceLang", "en").toString(); }
     void setUgPro (bool yes) { mState.state.setProperty("twUgPro", yes, nullptr); }
     bool getUgPro() const { return (bool) mState.state.getProperty("twUgPro", false); }
     float getRemotePeerJitterBufferForUs(int index) const;   // their listening buffer for our sound (ms, -1 = unknown)

@@ -952,6 +952,23 @@ public:
             updateTabletAddress();
         };
         addAndMakeVisible(voiceFindToggle);
+        // TW318: the language your voice is listened for in
+        voiceLangLabel.setText(TRANS("Voice language:"), dontSendNotification);
+        addAndMakeVisible(voiceLangLabel);
+        {
+            const auto codes = TwVoice::languageCodes();
+            for (int i = 0; i < codes.size(); ++i) voiceLangChoice.addItem(TwVoice::languageName(codes[i]), i + 1);
+            voiceLangChoice.setSelectedId(jmax(0, codes.indexOf(proc.getVoiceLanguage())) + 1, dontSendNotification);
+        }
+        voiceLangChoice.setTooltip(TRANS("The language your voice is listened for in (song titles and the words below). English words (find, view, close chart, third choice) always work too. Spanish: busca / ver / cierra la partitura / tercera. Italian: cerca / vedi / chiudi lo spartito / terza. German: such / zeig / schliess die Noten / dritte. French: cherche / voir / ferme la partition / troisieme. Dutch: zoek / toon / sluit de akkoorden / derde."));
+        voiceLangChoice.onChange = [this] {
+            const String code = TwVoice::languageCodes()[voiceLangChoice.getSelectedId() - 1];
+            proc.setVoiceLanguage(code);
+            TwVoice::setLanguage(code);
+            std::cout << "VOICE language setting: " << code << std::endl;
+        };
+        addAndMakeVisible(voiceLangChoice);
+        if (! TwVoice::available()) voiceLangChoice.setEnabled(false);
         voiceFindStatus.setFont(Font(12.0f));
         voiceFindStatus.setColour(Label::textColourId, Colour(0xffa9c8e8));
         addAndMakeVisible(voiceFindStatus);
@@ -1076,7 +1093,7 @@ public:
     {
         moreOpen() = open;
         moreButton.setButtonText((open ? String(CharPointer_UTF8("\xe2\x96\xbe  ")) : String(CharPointer_UTF8("\xe2\x96\xb8  "))) + TRANS("More options"));
-        for (Component * c : std::initializer_list<Component*> { &leaderLabel, &leaderButton, &sitesLabel, &forgetSitesButton, &ugProLabel, &ugProToggle, &ugListsToggle, &voiceLabel, &voiceFindToggle, &voiceFindStatus,
+        for (Component * c : std::initializer_list<Component*> { &leaderLabel, &leaderButton, &sitesLabel, &forgetSitesButton, &ugProLabel, &ugProToggle, &ugListsToggle, &voiceLabel, &voiceFindToggle, &voiceFindStatus, &voiceLangLabel, &voiceLangChoice,
                                                                  &pagesLabel, &pagesChoice, &chartWhereLabel, &chartWhere, &chartScreen, &logButton, &clearButton })   // (TW317: Let charts pop up always shows)
             c->setVisible(open);
         tabletAddress.setVisible(open && proc.getChartTablet());   // TW288
@@ -1154,8 +1171,11 @@ public:
             {
                 auto vrow = row();   // TW304
                 voiceLabel.setBounds(vrow.removeFromLeft(108));
-                voiceFindToggle.setBounds(vrow.removeFromLeft(250));
-                voiceFindStatus.setBounds(vrow);
+                voiceFindToggle.setBounds(vrow);
+                auto lrow = row();   // TW318
+                voiceLangLabel.setBounds(lrow.removeFromLeft(108));
+                voiceLangChoice.setBounds(lrow.removeFromLeft(130).reduced(0, 2));
+                voiceFindStatus.setBounds(lrow.withTrimmedLeft(8));
             }
             {
                 auto prow = row();   // TW200
@@ -1651,7 +1671,41 @@ public:
     }
     void twTestPaste (const String & text) { titleEdit.setText(text, true); }
     // TW304: a song name said after "find": into the box, as if typed (the search runs)
-    void sayTitle (const String & song) { lastVoiceMs() = Time::getMillisecondCounter(); linkEdit.clear(); lastLinkText.clear(); prefillLink.clear(); titleEdit.setText(song, true); titleEdit.moveCaretToEnd(); }
+    void sayTitle (const String & song) { lastVoiceMs() = Time::getMillisecondCounter(); linkEdit.clear(); lastLinkText.clear(); prefillLink.clear(); titleEdit.setText(song, true); titleEdit.moveCaretToEnd(); startEarlySearch(); }
+
+    // TW318: a title heard by voice is looked up straight away, so "view" has the answer ready (or nearly)
+    struct Early { String key; bool ready = false; SongSearch::Result r; std::function<void (const SongSearch::Result &)> waiting; };
+    std::shared_ptr<Early> early;
+    static String earlyKey (int list, const String & t) { return String(list) + "|" + t.trim().toLowerCase(); }
+    void startEarlySearch()
+    {
+        early.reset();
+        const String t = typedTitle();
+        const int list = selectedList();
+        if (t.isEmpty() || linkEdit.getText().trim().isNotEmpty() || randomPick() || !listAllowed(list) || list == SongSearch::webPage) return;
+        auto e = std::make_shared<Early>();
+        e->key = earlyKey(list, t);
+        early = e;
+        std::cout << "SONGSEARCH voice: looking up \"" << t << "\" early (before \"view\")" << std::endl;
+        SongSearch::find(list, t, [e] (const SongSearch::Result & r) {
+            e->ready = true; e->r = r;
+            if (auto w = e->waiting) { e->waiting = nullptr; w(r); }
+        }, historyMatches());
+    }
+    // the search for the green button: the early one if it's for the same song and list, else a new one
+    void findMaybeEarly (int list, const String & title, std::function<void (const SongSearch::Result &)> cb)
+    {
+        if (early != nullptr && early->key == earlyKey(list, title)) {
+            auto e = early;
+            early.reset();
+            std::cout << "SONGSEARCH using the early lookup (" << (e->ready ? "already there" : "still coming") << ")" << std::endl;
+            if (e->ready) MessageManager::callAsync([cb, r = e->r] { cb(r); });
+            else e->waiting = cb;
+            return;
+        }
+        early.reset();
+        SongSearch::find(list, title, cb, historyMatches());
+    }
     // TW311: when you last used your voice here ("find ..." or "view"): a "Which one?" list soon after listens for "third choice"
     static uint32 & lastVoiceMs() { static uint32 t = 0; return t; }
     static bool voiceRecently() { return lastVoiceMs() != 0 && Time::getMillisecondCounter() - lastVoiceMs() < 90000; }
@@ -1666,7 +1720,8 @@ public:
     // TW305: "view" said: as if you pressed the green button (to everyone, or just you if someone else is chart leader)
     void sayView()
     {
-        const bool testing = SystemStats::getEnvironmentVariable("TW_VOICE_TEST_FILE", {}).isNotEmpty() || SystemStats::getEnvironmentVariable("TW_VOICE_FIND_FILE", {}).isNotEmpty();
+        const bool testing = (SystemStats::getEnvironmentVariable("TW_VOICE_TEST_FILE", {}).isNotEmpty() || SystemStats::getEnvironmentVariable("TW_VOICE_FIND_FILE", {}).isNotEmpty())
+                             && SystemStats::getEnvironmentVariable("TW_VOICE_PRESS", {}).isEmpty();   // (TW318 test copies: TW_VOICE_PRESS=1 really presses it)
         lastVoiceMs() = Time::getMillisecondCounter();   // TW311
         std::cout << "SONGSEARCH voice: \"view\" - pressing " << findButton.getButtonText() << " for \"" << titleEdit.getText() << "\"" << (testing ? " (test copy: not really pressed)" : "") << std::endl;
         if (! testing) go(true);
@@ -2376,9 +2431,9 @@ private:
         previewButton.setEnabled(false);
         setStatus(TRANS("Looking up \"") + c.title + TRANS("\" in ") + SongSearch::listName(list) + "...");
         SafePointer<SongPanel> safeThis(this);
-        SongSearch::find(list, c.title, [safeThis, list, c] (const SongSearch::Result & r) {
+        findMaybeEarly(list, c.title, [safeThis, list, c] (const SongSearch::Result & r) {   // (TW318: may already be looked up)
             if (safeThis) safeThis->searchDone(list, c, r);
-        }, historyMatches());
+        });
     }
 
     // TW227: a link that may be a page of songs (not a chart file, not a Google Drive folder)
@@ -2522,6 +2577,17 @@ private:
         std::cout << "SONGSEARCH pop-up offers:";
         for (int i = 0; i < matches.size() && i < 10; ++i) std::cout << (i ? " | " : " ") << matches.getReference(i).title << ((i == 0 && r.closest) ? " (closest)" : "");
         std::cout << std::endl;
+        // TW318: asked for by voice - no pop-up (a pop-up closes by itself as soon as another app is in front).
+        // The songs stay listed in this window, numbered: "third choice" / "number 2" picks one, or click one.
+        numberedByVoice = voiceRecently() && TwVoice::available();
+        if (numberedByVoice) {
+            std::cout << "SONGSEARCH voice: the songs are listed (numbered) in the Call a song window - no pop-up" << std::endl;
+            setStatus(TRANS("Say \"first choice\", \"number 2\" ... or click one:"));
+            recentList.updateContent(); recentList.repaint();
+            if (auto * top = getTopLevelComponent()) top->toFront(false);   // (seen, without taking your typing)
+            TwVoice::listenForChoice(jmin(10, matches.size()), 30);
+            return;
+        }
         if (!isShowing()) return;   // (test copies: a Song window that isn't on screen)
         SafePointer<SongPanel> safeThis(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&findButton).withMinimumWidth(260),
@@ -2591,9 +2657,9 @@ private:
         SonobusAudioProcessor::SongCard c;
         c.title = title;
         SafePointer<SongPanel> safeThis(this);
-        SongSearch::find(list, title, [safeThis, list, c] (const SongSearch::Result & r) {
+        findMaybeEarly(list, title, [safeThis, list, c] (const SongSearch::Result & r) {   // (TW318)
             if (safeThis) safeThis->searchDone(list, c, r);
-        }, historyMatches());
+        });
     }
 
 public:
@@ -2757,7 +2823,8 @@ private:
                 if (selected) g.fillAll(Colour(0x44e8a33d));
                 g.setColour (TwTheme::fixText(Colours::white));
                 g.setFont(Font(14.0f, Font::bold));
-                g.drawFittedText(owner->matches.getReference(row).title, 8, 0, w - 16 - xW, h, Justification::centredLeft, 1);
+                const String num = owner->numberedByVoice && row < 10 ? String(row + 1) + ".  " : String();   // TW318
+                g.drawFittedText(num + owner->matches.getReference(row).title, 8, 0, w - 16 - xW, h, Justification::centredLeft, 1);
                 paintRowX(g, w, h, row);
                 return;
             }
@@ -3038,7 +3105,7 @@ private:
     Label leaderLabel;               // TW274: "Chart leader:" (in More options)
     TextButton moreButton;           // TW274: More options (opens / closes the settings at the bottom)
     static bool & moreOpen() { static bool b = false; return b; }   // TW274: (as you left it, while SonobusTW is open)
-    static constexpr int closedHeight = 586, moreHeight = 276;   // (TW304: + Voice)
+    static constexpr int closedHeight = 586, moreHeight = 306;   // (TW304: + Voice; TW318: + Voice language)
     int moreH() const { return moreHeight - (proc.getChartTablet() ? 0 : 30) + (proc.getChartTablet() ? 30 + (proc.getTabletCloseUg() ? 30 : 0) : 0); }   // TW294: + the Android tablet lines   // TW288: the tablet address line only with Tablet      // TW274: the window's height, and what More options adds
     ComboBox chartScreen;            // TW254: 2nd screen / This screen
     bool lastLead = true;
@@ -3087,6 +3154,8 @@ private:
     Label voiceLabel;           // TW304
     ToggleButton voiceFindToggle;
     Label voiceFindStatus;
+    Label voiceLangLabel;        // TW318
+    ComboBox voiceLangChoice;
     Label listLabel;
     ListChoiceBox listChoice;   // TW217: saved songlists have an x to remove them
     bool searching = false;
@@ -3094,6 +3163,7 @@ private:
     String prefillTitle, prefillLink;       // the song showing when the window opened
     String pendingNoChart;                  // "title|list" not found: pressing again calls it without a chart
     bool showingMatches = false;            // the list shows songs found (to pick from), not recent picks
+    bool numberedByVoice = false;           // TW318: those songs came from your voice - numbered, no pop-up
     Array<SongSearch::Match> matches;
     int matchList = 0;
     bool readingDrive = false;   // TW182
