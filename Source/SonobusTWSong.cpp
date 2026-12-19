@@ -235,17 +235,44 @@ void SonobusAudioProcessor::applySongCard (const SongCard & card, const String &
     }
 }
 
-// ---- TW317: letting charts pop up ----
-void SonobusAudioProcessor::setSongAutoCharts (bool yes)
+// ---- TW317: letting charts pop up - TW320: from the people you tick, remembered by name ----
+void SonobusAudioProcessor::setPopUpFrom (const StringArray & names)
 {
-    const bool was = mChartPopUps.exchange(yes);
+    StringArray list(names);
+    list.trim(); list.removeEmptyStrings(); list.removeDuplicates(false);
+    bool changed = false;
     {
         const ScopedLock sl(mSongLock);
-        mSongTrusted = yes ? getTrustablePeers() : StringArray();
-        if (!mSongNote.isEmpty()) { mSongNote = SongCard(); ++mSongNoteChanges; }
-        std::cout << "SONG charts called by others pop up: " << (yes ? "on (until you leave the room), trusted: " + mSongTrusted.joinIntoString(", ") : String("off")) << std::endl;
+        changed = list != mSongTrusted;
+        mSongTrusted = list;
+        if (!mSongNote.isEmpty() && list.contains(mSongNote.by)) { mSongNote = SongCard(); ++mSongNoteChanges; }
     }
-    if (was != yes) ++mPopUpChanges;
+    mChartPopUps = !list.isEmpty();
+    if (changed && onPopUpFromChanged) onPopUpFromChanged(list);
+    if (changed) {
+        ++mPopUpChanges;
+        std::cout << "SONG charts pop up from: " << (list.isEmpty() ? String("nobody") : list.joinIntoString(", ")) << std::endl;
+    }
+}
+
+void SonobusAudioProcessor::loadPopUpFrom (const StringArray & names)
+{
+    StringArray list(names);
+    list.trim(); list.removeEmptyStrings(); list.removeDuplicates(false);
+    {
+        const ScopedLock sl(mSongLock);
+        mSongTrusted = list;
+    }
+    mChartPopUps = !list.isEmpty();
+    ++mPopUpChanges;
+    std::cout << "SONG charts pop up from (remembered): " << (list.isEmpty() ? String("nobody") : list.joinIntoString(", ")) << std::endl;
+}
+
+void SonobusAudioProcessor::setSongAutoCharts (bool yes)
+{
+    StringArray list;
+    if (yes) { list = getSongTrusted(); list.addArray(getTrustablePeers()); }
+    setPopUpFrom(list);
 }
 
 StringArray SonobusAudioProcessor::getTrustablePeers() const
@@ -273,14 +300,16 @@ bool SonobusAudioProcessor::songChartMayPopUp (const SongCard & c) const
 
 void SonobusAudioProcessor::trustSongCaller (const String & name)
 {
-    if (!mChartPopUps.load() || name.isEmpty() || !getTrustablePeers().contains(name)) return;
+    if (name.isEmpty() || name == getCurrentUsername()) return;
     SongCard note;
     {
         const ScopedLock sl(mSongLock);
-        mSongTrusted.addIfNotAlreadyThere(name);
-        std::cout << "SONG trusted " << name << " (until they leave)" << std::endl;
-        if (mSongNote.by == name) { note = mSongNote; mSongNote = SongCard(); ++mSongNoteChanges; }
+        if (mSongNote.by == name) note = mSongNote;
     }
+    StringArray list = getSongTrusted();
+    list.addIfNotAlreadyThere(name);
+    setPopUpFrom(list);   // (TW320: remembered)
+    std::cout << "SONG trusted " << name << std::endl;
     if (!note.isEmpty()) {
         mSongNoOpenAt = note.at;   // their song becomes the card; Open Chart shows it
         applySongCard(note, note.room);
@@ -289,11 +318,7 @@ void SonobusAudioProcessor::trustSongCaller (const String & name)
 
 void SonobusAudioProcessor::songPeerLeft (const String & name)
 {
-    const ScopedLock sl(mSongLock);
-    if (mSongTrusted.contains(name)) {
-        mSongTrusted.removeString(name);
-        std::cout << "SONG " << name << " left: no longer trusted" << std::endl;
-    }
+    const ScopedLock sl(mSongLock);   // (TW320: still trusted - remembered by name)
     if (mSongNote.by == name) { mSongNote = SongCard(); ++mSongNoteChanges; }
 }
 

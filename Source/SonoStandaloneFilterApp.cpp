@@ -1362,7 +1362,7 @@ public:
                                             std::cout << "POPUP at " << t << " s: " << pc->twTestSendOptionsWho() << ", people " << proc->getNumberRemotePeers() << std::endl;
                                 });
                         }
-                        // TW317: TW_TEST_POPUPS="sec:step;sec:step" - on (both warnings yes), on-no1, on-no2, off, call:Title|link,
+                        // TW317: TW_TEST_POPUPS="sec:step;sec:step" - (TW320) on, pick:<name>:yes|no, untick:<name>, off, call:Title|link,
                         // status, trust, cardopen
                         if (SystemStats::getEnvironmentVariable("TW_TEST_POPUPS", {}).isNotEmpty()) {
                             auto * proc = sonoproc;
@@ -1372,10 +1372,14 @@ public:
                                 Timer::callAfterDelay(sec * 1000, [proc, step] {
                                     auto * ed = dynamic_cast<SonobusAudioProcessorEditor*>(proc->getActiveEditor());
                                     std::cout << "POPUPS step " << step << std::endl;
-                                    if (step.startsWith("on")) {
-                                        popUpTestAnswers() = step == "on" ? StringArray { "yes", "yes" } : step == "on-no1" ? StringArray { "no", "no" } : StringArray { "yes", "no" };
-                                        askChartPopUps(nullptr, proc->getTrustablePeers(), [proc] (bool yes) { if (yes) proc->setSongAutoCharts(true); });
+                                    // TW320: on = everyone here ticked; pick:<name>:yes|no = tick them, answering the warning; untick:<name>; off = nobody
+                                    if (step == "on") proc->setSongAutoCharts(true);
+                                    else if (step.startsWith("pick:")) {
+                                        const String n = step.fromFirstOccurrenceOf("pick:", false, false).upToLastOccurrenceOf(":", false, false);
+                                        popUpTestAnswers() = StringArray { step.fromLastOccurrenceOf(":", false, false) };
+                                        askChartPopUpFrom(nullptr, StringArray { n }, [proc, n] (bool yes) { if (yes) { auto l = proc->getSongTrusted(); l.addIfNotAlreadyThere(n); proc->setPopUpFrom(l); } });
                                     }
+                                    else if (step.startsWith("untick:")) { auto l = proc->getSongTrusted(); l.removeString(step.fromFirstOccurrenceOf("untick:", false, false)); proc->setPopUpFrom(l); }
                                     else if (step == "off") proc->setSongAutoCharts(false);
                                     else if (step.startsWith("call:")) {
                                         SonobusAudioProcessor::SongCard c;

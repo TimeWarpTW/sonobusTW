@@ -63,6 +63,15 @@ inline void sendSongToTablet (const SonobusAudioProcessor::SongCard & card, int 
 }
 
 // The card shown at the top of the window.
+inline bool usualChartSite (const SonobusAudioProcessor::SongCard & c);   // TW320 (below)
+// TW320: "SonobusTW Chart Pop-ups.txt" in the settings folder: one name per line (test copies: one file per test name)
+inline File popUpFromFile (const String & me)
+{
+    if (ChartView::supportDir() == File()) return {};
+    return ChartView::supportDir().getChildFile(ChartView::noBrowser() ? "SonobusTW-test Chart Pop-ups " + File::createLegalFileName(me) + ".txt"
+                                                                       : String("SonobusTW Chart Pop-ups.txt"));
+}
+
 class SongBanner : public Component, public SettableTooltipClient
 {
 public:
@@ -99,10 +108,14 @@ public:
     {
         if (!note.isEmpty()) {
             const String site = URL(SonobusAudioProcessor::SongCard::cleanLink(note.link)).getDomain();
-            return note.by + TRANS(" (joined later) called \"") + note.title + TRANS("\" - this may be the song now. Their charts don't pop up unless you trust them.")
+            return note.by + TRANS(" called \"") + note.title + TRANS("\" - this may be the song now. Their charts don't pop up unless you trust them.")
                    + (site.isNotEmpty() ? TRANS("  Chart: ") + site : String());
         }
-        if (popUpHint) return TRANS("Click Open Chart to see it - charts called by others don't pop up (Call a song: \"Let charts pop up\")");
+        if (popUpHint) {   // TW320: why it didn't pop up
+            if (proc != nullptr && proc->isSongTrusted(card.by) && !usualChartSite(card))
+                return TRANS("Click Open Chart to see it - it's from a site you don't usually use, so it didn't pop up");
+            return TRANS("Click Open Chart to see it - ") + card.by + TRANS("'s charts don't pop up (Call a song: \"Charts pop up from\")");
+        }
         return {};
     }
     SonobusAudioProcessor::SongCard getNote() const { return note; }
@@ -563,57 +576,47 @@ inline std::function<void()> & songWindowCloser() { static std::function<void()>
 // TW307: puts a fresh Call a song (with this "called" callback) in the open window (set by SongWindow, below)
 inline std::function<void(std::function<void()>)> & songWindowRefresher() { static std::function<void(std::function<void()>)> f; return f; }
 
-// TW317: turning on "Let charts pop up" - two warnings (what can happen; then who will be trusted, with an
-// "I understand the risk" tick before Turn on works). done(true) only if both were answered yes.
+// TW320: a chart from a site you usually use (so a trusted name's chart may pop up): the songlists' sites, the Real Book,
+// Google Drive/Sheets, Chordie, your saved songlist pages, a file sent by the caller, or no link at all
+inline bool usualChartSite (const SonobusAudioProcessor::SongCard & c)
+{
+    if (c.chartId.isNotEmpty() || c.link.trim().isEmpty()) return true;
+    const String host = URL(SonobusAudioProcessor::SongCard::cleanLink(c.link)).getDomain().toLowerCase();
+    if (host.isEmpty()) return false;
+    auto under = [&host] (const String & d) { return host == d || host.endsWith("." + d); };
+    for (auto d : { "ultimate-guitar.com", "ricksepulveda.com", "305keepers.com", "njamp.us", "realbook.site", "drive.google.com",
+                    "docs.google.com", "chordie.com" })
+        if (under(d)) return true;
+    for (auto & pg : SongSearch::savedPages())
+        if (under(URL(pg.url).getDomain().toLowerCase())) return true;
+    return false;
+}
+
 inline StringArray & popUpTestAnswers() { static StringArray a; return a; }   // test copies: "yes"/"no" for each
-inline void askChartPopUps (Component * parent, const StringArray & names, std::function<void(bool)> done)
+// TW320: ticking someone in "Charts pop up from" (the first time after SonobusTW opens): one warning. done(true) = go ahead
+inline void askChartPopUpFrom (Component * parent, const StringArray & names, std::function<void(bool)> done)
 {
     if (! popUpTestAnswers().isEmpty()) {
-        const bool a1 = popUpTestAnswers()[0] == "yes", a2 = a1 && popUpTestAnswers()[1] == "yes";
-        std::cout << "SONG pop-up warning 1 (test): " << (a1 ? "yes" : "no") << (a1 ? String(", warning 2 (test): ") + (a2 ? "yes" : "no") : String()) << std::endl;
-        popUpTestAnswers().clear();
-        done(a2);
+        const bool yes = popUpTestAnswers()[0] == "yes";
+        popUpTestAnswers().remove(0);
+        std::cout << "SONG pop-up warning (test): " << (yes ? "yes" : "no") << std::endl;
+        done(yes);
         return;
     }
-    auto * w1 = new AlertWindow(TRANS("Let charts pop up?"),
-                                TRANS("Charts called by others will open by themselves on your screen.") + "\n\n"
-                                + TRANS("Anyone in the room using SonobusTW (only the chart leaders, once they are chosen) can make a web page or a file "
-                                        "open on your screen. A harmful link could take you to a fake sign-in page or a dangerous website.") + "\n\n"
-                                + TRANS("Off, you still see every song card and open its chart yourself with Open Chart."),
-                                MessageBoxIconType::WarningIcon, parent);
-    w1->addButton(TRANS("Continue"), 1);
-    w1->addButton(TRANS("Keep off"), 0, KeyPress(KeyPress::escapeKey));
-    w1->setAlwaysOnTop(true);
-    Component::SafePointer<Component> safeParent(parent);
-    w1->enterModalState(true, ModalCallbackFunction::create([safeParent, names, done] (int r) {
-        if (r != 1) { std::cout << "SONG pop-up warning 1: kept off" << std::endl; done(false); return; }
-        const String who = names.isEmpty()
-            ? TRANS("No one else is here yet, so no one's charts will pop up until you trust them.")
-            : TRANS("Charts from ") + names.joinIntoString(", ") + TRANS(" will pop up. Anyone who comes in later won't, until you click Trust on their song.");
-        auto * w2 = new AlertWindow(TRANS("Are you sure?"),
-                                    TRANS("Only turn this on in a room where you know and trust everyone.") + "\n\n" + who + "\n\n"
-                                    + TRANS("Never type a password or payment details into a page that popped up by itself.") + "\n\n"
-                                    + TRANS("Charts stop popping up when you leave the room or close SonobusTW."),
-                                    MessageBoxIconType::WarningIcon, safeParent.getComponent());
-        auto * sure = new ToggleButton(TRANS("I understand the risk"));
-        sure->setSize(320, 26);
-        w2->addCustomComponent(sure);
-        w2->addButton(TRANS("Turn on"), 1);
-        w2->addButton(TRANS("Keep off"), 0, KeyPress(KeyPress::escapeKey));
-        TextButton * on = nullptr;
-        for (auto * c : w2->getChildren())
-            if (auto * b = dynamic_cast<TextButton*>(c)) if (b->getButtonText() == TRANS("Turn on")) on = b;
-        if (on != nullptr) { on->setEnabled(false); Component::SafePointer<TextButton> sOn(on); sure->onClick = [sOn, sure] { if (sOn) sOn->setEnabled(sure->getToggleState()); }; }
-        w2->setAlwaysOnTop(true);
-        std::shared_ptr<ToggleButton> keep(sure);   // (the window doesn't own custom components)
-        w2->enterModalState(true, ModalCallbackFunction::create([keep, done] (int r2) {
-            const bool yes = r2 == 1 && keep->getToggleState();
-            std::cout << "SONG pop-up warning 2: " << (yes ? "turned on" : "kept off") << std::endl;
-            done(yes);
-        }), true);
-        w2->toFront(true);
+    auto * w = new AlertWindow(TRANS("Let their charts pop up?"),
+                               TRANS("Charts called by ") + names.joinIntoString(", ") + TRANS(" will open by themselves on your screen - in every session, until you untick them.") + "\n\n"
+                               + TRANS("Only tick people you know. SonobusTW goes by the name, so someone else using the same name could do it too - "
+                                       "but a chart from a site you don't usually use never pops up (you get Open Chart on the song card instead).") + "\n\n"
+                               + TRANS("Never type a password or payment details into a page that popped up by itself."),
+                               MessageBoxIconType::WarningIcon, parent);
+    w->addButton(TRANS("Let them pop up"), 1);
+    w->addButton(TRANS("Cancel"), 0, KeyPress(KeyPress::escapeKey));
+    w->setAlwaysOnTop(true);
+    w->enterModalState(true, ModalCallbackFunction::create([done] (int r) {
+        std::cout << "SONG pop-up warning: " << (r == 1 ? "yes" : "cancelled") << std::endl;
+        done(r == 1);
     }), true);
-    w1->toFront(true);
+    w->toFront(true);
 }
 
 class SongPanel : public Component, public FileDragAndDropTarget, private TextEditor::Listener, private Timer
@@ -799,22 +802,12 @@ public:
         keyLabel.setText(TRANS("Your key:"), dontSendNotification);
         keyLabel.setFont(Font(13.0f));
         addChildComponent(keyLabel);
-        // TW317: "Let charts pop up" - only after two warnings, and only until you leave the room or quit
-        autoToggle.setButtonText(TRANS("Let charts pop up"));
-        autoToggle.setTooltip(TRANS("When someone else calls a song, its chart (a web page or a file) opens by itself on your screen. "
-                                    "Off: you see the song card and click Open Chart yourself. Turns off again when you leave the room or close SonobusTW."));
-        autoToggle.setToggleState(proc.getSongAutoCharts(), dontSendNotification);
+        // TW320: "Charts pop up from:" - tick the people whose charts may open by themselves (remembered by name)
+        autoToggle.setTooltip(TRANS("Pick whose charts open by themselves on your screen when they call a song (tick as many as you like - remembered for next time). "
+                                    "Anyone else: you see the song card and click Open Chart yourself. A chart from a site you don't usually use never pops up."));
+        updatePopUpButton();
         popUpsSeen = proc.getPopUpChanges();
-        autoToggle.onClick = [this] {
-            if (! autoToggle.getToggleState()) { proc.setSongAutoCharts(false); return; }
-            autoToggle.setToggleState(false, dontSendNotification);   // (until both warnings say yes)
-            SafePointer<SongPanel> safe(this);
-            SonobusAudioProcessor * pp = &proc;
-            askChartPopUps(this, proc.getTrustablePeers(), [safe, pp] (bool yes) {
-                if (yes) pp->setSongAutoCharts(true);
-                if (safe) safe->autoToggle.setToggleState(pp->getSongAutoCharts(), dontSendNotification);
-            });
-        };
+        autoToggle.onClick = [this] { showPopUpFromMenu(); };
         addAndMakeVisible(autoToggle);
         // TW174: where charts show up
         chartWhereLabel.setText(TRANS("Show charts in:"), dontSendNotification);
@@ -1210,7 +1203,7 @@ public:
             mrow.removeFromLeft(12);
             stayToggle.setBounds(mrow.removeFromLeft(120));   // TW307
             mrow.removeFromLeft(8);
-            autoToggle.setBounds(mrow.removeFromLeft(160));   // TW317
+            autoToggle.setBounds(mrow.reduced(0, 2));   // TW317 / TW320: Charts pop up from
         }
         r.removeFromBottom(8);
         requestsLabel.setBounds(r.removeFromTop(18));   // TW196
@@ -2242,10 +2235,76 @@ private:
         if (proc.getSetListChangeCount() != setListSeen) refreshSetList();   // TW270 (e.g. Next on the main window)
         if (proc.getPopUpChanges() != popUpsSeen) {   // TW317: e.g. off by itself on leaving the room
             popUpsSeen = proc.getPopUpChanges();
-            autoToggle.setToggleState(proc.getSongAutoCharts(), dontSendNotification);
+            updatePopUpButton();
         }
+        if (peersSeen != proc.getNumberRemotePeers()) { peersSeen = proc.getNumberRemotePeers(); updatePopUpButton(); }   // (who's here changed)
     }
     int tabletTick = 0;
+    int peersSeen = -1;   // TW320
+
+    // TW320: the button's text: who's ticked (here now), or nobody
+    void updatePopUpButton()
+    {
+        const StringArray on = proc.getSongTrusted(), here = proc.getTrustablePeers();
+        StringArray shown;
+        for (auto & n : on) if (here.contains(n)) shown.add(n);
+        String t = TRANS("Charts pop up from: ");
+        if (on.isEmpty()) t << TRANS("nobody");
+        else if (shown.isEmpty()) t << TRANS("no one here");
+        else t << shown.joinIntoString(", ");
+        autoToggle.setButtonText(t + String(CharPointer_UTF8(" \xe2\x96\xbe")));
+    }
+    // TW320: the list: everyone here (ticked = their charts pop up), then remembered people not here now; Everyone here / Nobody
+    static bool & popUpWarned() { static bool b = false; return b; }   // (the warning, once per launch)
+    void showPopUpFromMenu()
+    {
+        const StringArray on = proc.getSongTrusted(), here = proc.getTrustablePeers();
+        PopupMenu m;
+        m.addSectionHeader(TRANS("Whose charts pop up on your screen?"));
+        if (here.isEmpty()) m.addItem(-1, TRANS("(no one else is here)"), false, false);
+        for (int i = 0; i < here.size(); ++i) m.addItem(i + 1, here[i], true, on.contains(here[i]));
+        StringArray away;
+        for (auto & n : on) if (!here.contains(n)) away.add(n);
+        if (!away.isEmpty()) {
+            m.addSectionHeader(TRANS("Remembered (not here now)"));
+            for (int i = 0; i < away.size(); ++i) m.addItem(500 + i, away[i], true, true);
+        }
+        m.addSeparator();
+        m.addItem(900, TRANS("Everyone here"), !here.isEmpty());
+        m.addItem(901, TRANS("Nobody"), !on.isEmpty());
+        SafePointer<SongPanel> safe(this);
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&autoToggle).withMinimumWidth(240),
+                        [safe, here, away] (int r) { if (safe) safe->popUpPicked(r, here, away); });
+    }
+    void popUpPicked (int r, const StringArray & here, const StringArray & away)
+    {
+        if (r <= 0) return;
+        StringArray on = proc.getSongTrusted();
+        StringArray add;
+        if (r == 901) on.clear();
+        else if (r == 900) add = here;
+        else if (r >= 500 && r - 500 < away.size()) on.removeString(away[r - 500]);
+        else if (isPositiveAndBelow(r - 1, here.size())) {
+            const String n = here[r - 1];
+            if (on.contains(n)) on.removeString(n); else add.add(n);
+        }
+        auto done = [this, on, add] (bool yes) mutable {
+            if (yes) on.addArray(add);
+            proc.setPopUpFrom(on);
+            updatePopUpButton();
+        };
+        add.removeEmptyStrings();
+        for (auto & n : on) add.removeString(n);
+        if (add.isEmpty() || popUpWarned()) { done(true); if (r != 900 && r != 901) reopenPopUpMenu(); return; }
+        SafePointer<SongPanel> safe(this);
+        askChartPopUpFrom(this, add, [safe, done, r] (bool yes) mutable {
+            if (!safe) return;
+            if (yes) popUpWarned() = true;
+            done(yes);
+            if (yes && r != 900) safe->reopenPopUpMenu();
+        });
+    }
+    void reopenPopUpMenu() { SafePointer<SongPanel> safe(this); MessageManager::callAsync([safe] { if (safe && safe->isShowing()) safe->showPopUpFromMenu(); }); }   // (tick another)
     int popUpsSeen = 0;   // TW317
     // TW262: kept current (every 2 s), so a new network (e.g. a phone's hotspot) shows its address
     int adbTick = 0;
@@ -3113,7 +3172,7 @@ private:
     SongRequestList requestsView { proc };                // TW196: the request list
     String pickedRequest;                                 // TW196: the request the leader put in the song box
     Label keyLabel;
-    ToggleButton autoToggle;
+    TextButton autoToggle;   // TW320: "Charts pop up from: ... v"
     Label chartWhereLabel;
     ComboBox chartWhere;
     Label pagesLabel;      // TW200

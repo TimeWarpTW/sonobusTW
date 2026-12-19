@@ -232,6 +232,7 @@ public:
     bool twTestCardShown() const;
     String twTestClickCardX();   // test copies: what's under the card's x, then click it
     void twTestCloseCard();
+    String mPopUpLoadedFor;   // TW320
     void twTestTrustNote();   // TW317
     String twTestNoteText() const;   // TW317
     void twTestChartButton();   // TW174: press the song card's orange chart button

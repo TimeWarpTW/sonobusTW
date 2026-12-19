@@ -997,6 +997,13 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     ChartView::inApp() = processor.getChartsInApp();
     ChartView::scrollPages() = processor.getChartScrollPages();   // TW200
     ChartView::supportDir() = processor.getSupportDir();   // TW216: where remembered not-secure websites are kept
+    // TW320: whose charts pop up - remembered by name in their own file, saved the moment you tick someone
+    mPopUpLoadedFor = processor.getCurrentUsername();
+    processor.loadPopUpFrom(StringArray::fromLines(popUpFromFile(mPopUpLoadedFor).loadFileAsString()));
+    processor.onPopUpFromChanged = [this] (const StringArray & names) {
+        const File f = popUpFromFile(processor.getCurrentUsername());
+        if (f != File()) f.replaceWithText(names.joinIntoString("\n"));
+    };
     ChartView::otherScreen() = processor.getChartOtherScreen();   // TW254
     if (processor.getChartTablet()) TabletChart::server().start();   // TW261
     SongSearch::ugPro() = processor.getUgPro();   // TW286
@@ -2300,6 +2307,7 @@ SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
     TabletChart::server().stop();   // TW261
     TwVoice::setFindListening(false);   // TW304
     TwVoice::onFind() = nullptr;
+    processor.onPopUpFromChanged = nullptr;   // TW320
     TwVoice::onView() = nullptr;
     TwVoice::onChoice() = nullptr;
     TwVoice::onCloseChart() = nullptr;
@@ -4071,6 +4079,11 @@ String SonobusAudioProcessorEditor::twTestNextText() const { return mSongBanner 
 void SonobusAudioProcessorEditor::updateSongBanner()
 {
     if (!mSongBanner) return;
+    // TW320: test copies keep a list per name - read it again once the name is set
+    if (ChartView::noBrowser() && processor.getCurrentUsername() != mPopUpLoadedFor) {
+        mPopUpLoadedFor = processor.getCurrentUsername();
+        processor.loadPopUpFrom(StringArray::fromLines(popUpFromFile(mPopUpLoadedFor).loadFileAsString()));
+    }
     const int ch = processor.getSongChangeCount();
     bool show = processor.getSongCardShown();
     const int slc = processor.getSetListChangeCount();   // TW270
@@ -4092,7 +4105,12 @@ void SonobusAudioProcessorEditor::updateSongBanner()
     }
     // TW317: someone else's chart opens by itself only if you let charts pop up and trust the caller ("for everyone"
     // calls - Lounge Songs, Play for everyone - no longer open it on their own)
-    const bool mayPopUp = processor.songChartMayPopUp(c) && c.at != processor.getSongNoOpenAt();
+    // TW320: ... and only from a site you usually use (Ultimate Guitar, the Lounge, 305Keepers, NJAMP, the Real Book,
+    // Google Drive/Sheets, Chordie, your saved songlists, or a file sent by the caller) - else Open Chart on the card
+    const bool usualSite = usualChartSite(c);
+    const bool mayPopUp = processor.songChartMayPopUp(c) && c.at != processor.getSongNoOpenAt() && usualSite;
+    if (ch != mSongShownChange && mSongShownChange >= 0 && processor.songChartMayPopUp(c) && !usualSite)
+        std::cout << "CHART not opening for \"" << c.title << "\" called by " << c.by << ": not a site you usually use (" << URL(c.link).getDomain() << ")" << std::endl;
     // TW261: every called song goes to the tablet page - TW317: only your own and charts allowed to pop up
     if (ch != mSongShownChange && mSongShownChange >= 0 && !c.isEmpty()) {
         if (mayPopUp || c.by == processor.getCurrentUsername()) sendSongToTablet(c, processor.getSongJazzKey());
@@ -4105,7 +4123,7 @@ void SonobusAudioProcessorEditor::updateSongBanner()
     }
     // TW317: the note under the card (a song from someone you don't trust), or the "didn't pop up" hint
     {
-        const bool hint = !c.isEmpty() && c.by != processor.getCurrentUsername() && !processor.getSongAutoCharts();
+        const bool hint = !c.isEmpty() && c.by != processor.getCurrentUsername() && (!processor.isSongTrusted(c.by) || !usualSite);   // (TW320)
         const auto n = processor.getSongNote();
         const int nc = processor.getSongNoteChanges();
         if (nc != mSongNoteSeen || hint != mSongHintSeen || ch != mSongShownChange) {

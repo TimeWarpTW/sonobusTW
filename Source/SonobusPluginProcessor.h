@@ -674,12 +674,17 @@ public:
     // TW317: "Let charts pop up" - charts called by others open by themselves only if you turned this on (after two
     // warnings), only from the people in the room when you did (or whom you trust later), and only until you leave
     // the room or quit: never saved (the old saved "Open chart that was called" is ignored)
+    // TW320: replaced by "Charts pop up from": the people you tick (any number), remembered by name between sessions.
+    // getSongAutoCharts() = anyone ticked; setSongAutoCharts(false) = nobody, (true) = everyone here now (test copies)
     void setSongAutoCharts (bool yes);
     bool getSongAutoCharts() const { return mChartPopUps.load(); }
-    StringArray getTrustablePeers() const;          // who would be trusted if turned on now (everyone here but you)
+    void setPopUpFrom (const StringArray & names);   // (message thread) ticked names, saved in the settings
+    void loadPopUpFrom (const StringArray & names);  // (message thread) the remembered ones (the editor reads them from their file)
+    std::function<void(const StringArray &)> onPopUpFromChanged;   // (the editor saves them to their file at once)
+    StringArray getTrustablePeers() const;          // everyone here but you
     bool isSongTrusted (const String & name) const;
     StringArray getSongTrusted() const { const ScopedLock sl(mSongLock); return mSongTrusted; }
-    void trustSongCaller (const String & name);    // also makes their noted song the card (it doesn't pop up)
+    void trustSongCaller (const String & name);    // ticks them (remembered); their noted song becomes the card (it doesn't pop up)
     SongCard getSongNote() const { const ScopedLock sl(mSongLock); return mSongNote; }   // a song from someone you don't trust
     int getSongNoteChanges() const { return mSongNoteChanges.load(); }
     int getPopUpChanges() const { return mPopUpChanges.load(); }
