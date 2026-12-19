@@ -598,7 +598,7 @@ namespace SongSearch
         const var first = ultimateGuitarPage(title, 1);
         const var second = p2.get(), third = p3.get();
         if (!first.isArray()) { r.failed = true; return r; }
-        var results;
+        var results = Array<var>();   // TW321: an empty list, not nothing - no results at all used to crash here
         for (auto * pg : { &first, &second, &third })
             if (pg->isArray()) for (auto & t : *pg->getArray()) results.append(t);
         rememberOfficial(results);   // TW286
