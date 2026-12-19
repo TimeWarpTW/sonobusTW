@@ -983,6 +983,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSongBanner->proc = &processor;
     mSongBanner->onClick = [this]() { showSongPanel(); };
     mSongBanner->onNext = [this]() { callNextFromSetList(); };   // TW270
+    mSongBanner->onWantsHeight = [this] { updateLayout(); resized(); };   // TW322 (the card's height is set in updateLayout)
     mSongBanner->onTrust = [this] (const SonobusAudioProcessor::SongCard & n) { processor.trustSongCaller(n.by); };   // TW317
     mSongBanner->onClose = [this]() {
         processor.setSongCardShown(false);
@@ -4132,7 +4133,7 @@ void SonobusAudioProcessorEditor::updateSongBanner()
             mSongHintSeen = hint;
             mSongBanner->setNote(n, hint);
             if (!n.isEmpty()) { processor.setSongCardShown(true); show = true; }
-            if (hadRow != mSongBanner->hasNoteRow()) resized();
+            if (hadRow != mSongBanner->hasNoteRow()) { updateLayout(); resized(); }   // (TW322: updateLayout too, or the height stays)
         }
     }
     if (show || c.isEmpty()) mSongUnseen = false;
@@ -7296,8 +7297,10 @@ void SonobusAudioProcessorEditor::updateLayout()
     mainBox.flexDirection = FlexBox::Direction::column;    
     mainBox.items.add(FlexItem(midboxminwidth, midboxminheight, middleBox).withMargin(3).withFlex(0)); minheight += midboxminheight;
     if (mSongBannerShown) {
-        const int bh = mSongBanner->hasNoteRow() ? 70 : 42;   // TW317: taller with the note's row
-        mainBox.items.add(FlexItem(120, bh, *mSongBanner).withMargin(3).withFlex(0)); minheight += bh + 6;
+        // TW317: taller with the note's row - TW322: one steady height (room for 2 lines); in a narrow window the buttons get
+        // their own row; never squeezed
+        const int bh = mSongBanner->heightFor(mSongBanner->getWidth() > 0 ? mSongBanner->getWidth() : getWidth() - 6);
+        mainBox.items.add(FlexItem(120, bh, *mSongBanner).withMargin(3).withFlex(0, 0).withMinHeight((float) bh)); minheight += bh + 6;
     }
     mainBox.items.add(FlexItem(120, 50, *mMainViewport).withMargin(3).withFlex(3)); minheight += 50 + 6;
     mainBox.items.add(FlexItem(10, 2).withFlex(0)); minheight += 2;

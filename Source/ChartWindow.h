@@ -14,6 +14,7 @@ namespace ChartView
 {
     // test copies: never open a real web browser, just say what would open
     inline bool & noBrowser() { static bool b = false; return b; }
+    inline bool & announceOnly() { static bool b = false; return b; }   // TW322: your calls don't open your chart (Call a song: Announce only)
     inline File & supportDir() { static File f; return f; }   // TW216: SonobusTW's settings folder
     inline void openInBrowser (const String & url)
     {

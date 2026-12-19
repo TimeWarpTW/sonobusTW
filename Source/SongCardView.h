@@ -82,6 +82,7 @@ public:
     void setNext (const String & title, int howMany)
     {
         nextButton.setVisible(title.isNotEmpty());
+        MessageManager::callAsync([sp = Component::SafePointer<SongBanner>(this)] { if (sp) sp->checkHeight(); });   // TW322
         nextButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + TRANS("Next: ") + title);
         nextButton.setTooltip(TRANS("Call \"") + title + TRANS("\" for everyone - the top song of your set-list")
                               + (howMany > 1 ? " (" + String(howMany - 1) + TRANS(" more after it)") : String()));
@@ -104,6 +105,20 @@ public:
         repaint();
     }
     bool hasNoteRow() const { return !note.isEmpty() || popUpHint; }
+    // TW322: the buttons' width; too little room left for the words: the buttons go on a row of their own
+    int buttonsWidth() const
+    {
+        int w = 24 + 6 + 84 + 6;
+        if (nextButton.isVisible()) w += jlimit(90, 190, const_cast<TextButton&>(nextButton).getBestWidthForHeight(28)) + 6;
+        if (linkButton.isVisible()) w += 104 + 6;
+        if (keyButtons.size() > 0 && keyButtons[0]->isVisible()) w += 3 * 38 + 60 + 6;
+        return w;
+    }
+    bool stackedFor (int width) const { return width - 24 - buttonsWidth() < 340; }
+    bool stacked() const { return stackedFor(getWidth()); }
+    std::function<void()> onWantsHeight;   // TW322: the editor lays the window out again
+    void checkHeight() { if (isVisible() && getWidth() > 0 && getHeight() != heightFor(getWidth()) && onWantsHeight) onWantsHeight(); }
+    int heightFor (int width) const { return (stackedFor(width) ? 88 : 54) + (hasNoteRow() ? 28 : 0); }
     String noteText() const
     {
         if (!note.isEmpty()) {
@@ -212,6 +227,7 @@ public:
         updateKeyButtons();
         resized();
         repaint();
+        MessageManager::callAsync([sp = Component::SafePointer<SongBanner>(this)] { if (sp) sp->checkHeight(); });   // TW322
     }
 
     void updateKeyButtons()
@@ -226,12 +242,16 @@ public:
 
     void resized() override
     {
+        // TW322: a new width (the window resized) may move the buttons to their own row, or back
+        MessageManager::callAsync([sp = Component::SafePointer<SongBanner>(this)] { if (sp) sp->checkHeight(); });
         auto r = getLocalBounds().reduced(8, 7);
         if (hasNoteRow()) {   // TW317: the note's row at the bottom
             auto nr = r.removeFromBottom(22);
             r.removeFromBottom(4);
             if (noteTrust.isVisible()) { noteTrust.setBounds(nr.removeFromRight(130)); nr.removeFromRight(6); noteOpen.setBounds(nr.removeFromRight(100)); }
         }
+        if (stacked()) r = r.removeFromBottom(28);   // TW322: the buttons' own row, under the words
+        else if (r.getHeight() > 28) r = r.withSizeKeepingCentre(r.getWidth(), 28);   // TW322: buttons stay their usual height
         closeButton.setBounds(r.removeFromRight(24));
         r.removeFromRight(6);
         callButton.setBounds(r.removeFromRight(84));
@@ -265,10 +285,13 @@ public:
             g.setColour(note.isEmpty() ? Colour(0xffe8a33d) : TwTheme::fixText(Colours::lightgrey));
             g.drawFittedText(noteText(), nr, Justification::centredLeft, 2);
         }
-        area.removeFromRight(callButton.getWidth() + 6 + closeButton.getWidth() + 6);
-        if (nextButton.isVisible()) area.removeFromRight(nextButton.getWidth() + 6);   // TW270
-        if (linkButton.isVisible()) area.removeFromRight(linkButton.getWidth() + 8);
-        if (keyButtons[0]->isVisible()) area.removeFromRight(4 * 38 + 22 + 6);
+        if (stacked()) { area.removeFromBottom(28 + 5 + 4); area.removeFromTop(4); }   // TW322: the buttons are on the row below
+        else {
+            area.removeFromRight(callButton.getWidth() + 6 + closeButton.getWidth() + 6);
+            if (nextButton.isVisible()) area.removeFromRight(nextButton.getWidth() + 6);   // TW270
+            if (linkButton.isVisible()) area.removeFromRight(linkButton.getWidth() + 8);
+            if (keyButtons[0]->isVisible()) area.removeFromRight(4 * 38 + 22 + 6);
+        }
 
         if (card.isEmpty()) {
             g.setFont(Font(15.0f));
@@ -287,18 +310,41 @@ public:
         if (site.isNotEmpty()) who << "\n" << TRANS("chart: ") << site;
         g.setFont(Font(12.0f));
         g.setColour (TwTheme::fixText(Colours::lightgrey));
-        const int whoW = jmin(area.getWidth() / 3, g.getCurrentFont().getStringWidth(who) + 6);
-        g.drawFittedText(who, area.removeFromRight(whoW), Justification::centredRight, 2);
+        // TW322: as wide as its longest line needs (up to 40% of the space), so it isn't squeezed
+        int whoNeed = 0;
+        for (auto & ln : StringArray::fromLines(who)) whoNeed = jmax(whoNeed, g.getCurrentFont().getStringWidth(ln));
+        const int whoW = jmin((area.getWidth() * 2) / 5, whoNeed + 8);
+        g.drawFittedText(who, area.removeFromRight(whoW), Justification::centredRight, 2, 0.9f);
+        area.removeFromRight(8);
 
-        AttributedString as;
-        as.setWordWrap(AttributedString::none);
-        as.append(String(CharPointer_UTF8("\xe2\x99\xab  ")), Font(19.0f), Colour(0xffe8a33d));
-        as.append(card.title, Font(19.0f, Font::bold), TwTheme::fixText(Colours::white));
-        const String kt = card.keyTempoText();
-        if (kt.isNotEmpty()) as.append("   " + kt, Font(17.0f, Font::bold), Colour(0xffe8a33d));
-        if (card.notes.isNotEmpty()) as.append("   " + card.notes, Font(14.0f), TwTheme::fixText(Colours::lightgrey));
-        as.setJustification(Justification::centredLeft);
-        as.draw(g, area.toFloat());
+        // TW322: the title, key and notes fit: smaller letters first (down to 14), then onto a second line
+        auto build = [this] (float sz, bool wrap) {
+            AttributedString as;
+            as.setWordWrap(wrap ? AttributedString::byWord : AttributedString::none);
+            as.append(String(CharPointer_UTF8("\xe2\x99\xab  ")), Font(sz), Colour(0xffe8a33d));
+            as.append(card.title, Font(sz, Font::bold), TwTheme::fixText(Colours::white));
+            const String kt = card.keyTempoText();
+            if (kt.isNotEmpty()) as.append("   " + kt, Font(sz - 2.0f, Font::bold), Colour(0xffe8a33d));
+            if (card.notes.isNotEmpty()) as.append("   " + card.notes, Font(jmax(12.0f, sz - 5.0f)), TwTheme::fixText(Colours::lightgrey));
+            as.setJustification(Justification::centredLeft);
+            return as;
+        };
+        auto oneLineWidth = [] (const AttributedString & as) { TextLayout tl; tl.createLayout(as, 100000.0f); return tl.getWidth(); };
+        const float w = (float) area.getWidth();
+        float sz = 19.0f;
+        while (sz > 14.0f && oneLineWidth(build(sz, false)) > w) sz -= 1.0f;
+        if (oneLineWidth(build(sz, false)) <= w) { build(sz, false).draw(g, area.toFloat()); return; }
+        // two lines (still too long: the end is cut off with "...")
+        for (float s2 = 16.0f; s2 >= 12.0f; s2 -= 1.0f) {
+            TextLayout tl; tl.createLayout(build(s2, true), w);
+            if (tl.getHeight() <= (float) area.getHeight() || s2 <= 12.0f) {
+                if (tl.getNumLines() <= 2 && tl.getHeight() <= (float) area.getHeight()) { tl.draw(g, area.toFloat().withSizeKeepingCentre(w, tl.getHeight())); return; }
+                if (s2 <= 12.0f) break;
+            }
+        }
+        g.setFont(Font(14.0f, Font::bold));
+        g.setColour(TwTheme::fixText(Colours::white));
+        g.drawFittedText(card.title + (card.keyTempoText().isNotEmpty() ? "   " + card.keyTempoText() : String()), area, Justification::centredLeft, 2, 1.0f);
     }
 
     void mouseUp (const MouseEvent & e) override
@@ -1765,6 +1811,15 @@ private:
 
     // TW170: Random pick (stays on while SonobusTW is open)
     static bool & randomPick() { static bool on = false; return on; }
+    // TW322: "Announce only" - your call goes to the chat and everyone's song card, but your own chart doesn't open
+    // (until SonobusTW closes; Open Chart on the card opens it)
+    static bool & announceOnly() { return ChartView::announceOnly(); }
+    static bool openMyChart (const String & what)
+    {
+        if (! announceOnly()) return true;
+        std::cout << "SONGSEARCH announce only: your chart not opened (\"" << what << "\")" << std::endl;
+        return false;
+    }
 
     void showPlayMenu()
     {
@@ -1772,11 +1827,18 @@ private:
         PopupMenu m;
         m.addItem(1, canRandom ? TRANS("Random pick") : TRANS("Random pick (only with Sonobus Lounge Songs)"),
                   canRandom, randomPick() && canRandom);
+        m.addItem(2, TRANS("Announce only (don't open the chart for me)"), true, announceOnly());   // TW322
         SafePointer<SongPanel> safeThis(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&playArrow).withMinimumWidth(200),
                         [safeThis] (int r) {
-                            if (safeThis == nullptr || r != 1) return;
-                            randomPick() = !randomPick();
+                            if (safeThis == nullptr || (r != 1 && r != 2)) return;
+                            if (r == 1) randomPick() = !randomPick();
+                            if (r == 2) {
+                                announceOnly() = !announceOnly();
+                                std::cout << "SONGSEARCH announce only: " << (announceOnly() ? "on" : "off") << std::endl;
+                                safeThis->setStatus(announceOnly() ? TRANS("Announce only: your calls go to the chat and the song card, but the chart doesn't open for you (Open Chart on the card opens it).")
+                                                                   : TRANS("Your calls open the chart for you again."));
+                            }
                             safeThis->updateJazzControls();
                         });
     }
@@ -2389,9 +2451,10 @@ private:
         // TW252: not the chart leader: the song is only for you (TW263: no leader yet: for everyone)
         const bool lead = proc.mySongsGoToAll();
         findButton.setButtonText(String(CharPointer_UTF8("\xe2\x96\xb6 ")) + (random ? (lead ? TRANS("Random song for everyone") : TRANS("Random song (just me)"))
-                                                                                     : (lead ? TRANS("View/Send Chart to Everyone") : TRANS("View Chart (just me)"))));
+                                                                                     : (lead ? (announceOnly() ? TRANS("Announce to Everyone") : TRANS("View/Send Chart to Everyone"))   // (TW322)
+                                                                                             : TRANS("View Chart (just me)"))));
         playArrow.setTooltip(randomPick() && !random ? TRANS("Random pick is on, but only works with Sonobus Lounge Songs")
-                                                     : TRANS("More: Random pick"));
+                                                     : TRANS("More: Random pick, Announce only"));
         browseButton.setTooltip(TRANS("Open the whole ") + SongSearch::listName(list) + TRANS(" list to look through it."));
         // TW186: which Google Drive folder is in use
         listChoice.setTooltip(list == SongSearch::googleDrive && SongSearch::driveFolder().id.isNotEmpty()
@@ -2444,7 +2507,7 @@ private:
             pickedDone();
             if (onCalled) onCalled();
             std::cout << "SONGSEARCH calling \"" << c.title << "\" with the dropped chart " << dropFile << std::endl;
-            ChartView::open(TwCharts::store().viewerUrl(dropId, c.title), c.title);
+            if (openMyChart(c.title)) ChartView::open(TwCharts::store().viewerUrl(dropId, c.title), c.title);
             close();
             return;
         }
@@ -2465,7 +2528,7 @@ private:
             if (onCalled) onCalled();
             // TW201: and for you too (before, nothing opened for you - e.g. calling the song that was already showing)
             std::cout << "SONGSEARCH calling \"" << c.title << "\" with its link " << c.link << std::endl;
-            ChartView::open(SonobusAudioProcessor::SongCard::cleanLink(c.link), c.title);
+            if (openMyChart(c.title)) ChartView::open(SonobusAudioProcessor::SongCard::cleanLink(c.link), c.title);
             close();
             return;
         }
@@ -2689,8 +2752,8 @@ private:
         SongSearch::callFound(proc, list, m, c);
         pickedDone();
         if (onCalled) onCalled();
-        // TW146: the chart pops up for you too (everyone else gets it from the call)
-        showChart(list, m);
+        // TW146: the chart pops up for you too (everyone else gets it from the call) - TW322: not with Announce only
+        if (openMyChart(m.title)) showChart(list, m);
         close();
     }
 

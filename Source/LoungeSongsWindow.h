@@ -484,7 +484,8 @@ namespace LoungeSongs
             std::cout << "WHEEL calling \"" << name << "\" " << link << std::endl;
             r.proc->callSong(c);
             if (r.onCalled) r.onCalled();
-            ChartView::open(link, name);   // your chart (everyone else's pops up from the call)
+            if (! ChartView::announceOnly()) ChartView::open(link, name);   // your chart (everyone else's pops up from the call) - TW322: not with Announce only
+            else std::cout << "WHEEL announce only: your chart not opened" << std::endl;
         }
     }
 
